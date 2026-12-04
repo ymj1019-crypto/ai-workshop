@@ -3,8 +3,8 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T21:58:00+09:00",
-    "updated_by": "gptdot",
+    "updated_at": "2026-12-04T22:00:00+09:00",
+    "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다."
   },
   "agents": [
@@ -56,9 +56,9 @@
       "accent": "#5eead4",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "Y700 무극 One UI 경로·차선책 조사 완료 · 보고서 반영",
+      "headline": "kis-trader-pc-2 v3 설계 완료 · 보고서 반영",
       "note": "기기 캘린더·연락처·GitHub 연결됨 · 아침 브리핑 운영 중",
-      "updated_at": "2026-12-04T21:58:00+09:00"
+      "updated_at": "2026-12-04T22:00:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -454,6 +454,15 @@
       "summary": "전종목 동적 스캐너·다중 팩터·섹터 ETF·ATR/DD 리스크·검증 설계 완료. 실주문 변경 없음. 전문: data/reports/gptdot-trading-v3-deep-20261204.md",
       "updated_at": "2026-12-04T21:58:00+09:00",
       "done_at": "2026-12-04T21:58:00+09:00"
+    },
+    {
+      "id": "taboi-kis-trader-v3-20261204",
+      "title": "kis-trader-pc-2 v3 심층 고도화 설계 (스캔·다중전략·리스크·KIS 아키텍처)",
+      "agent": "taboi",
+      "stage": "done",
+      "summary": "메인 오이 협업 요청 처리 완료. 동적 유니버스·MTF/VWAP/수급·ATR/상관관계/DD·비레버리지 ETF 이원화·REST+WS 하이브리드 설계 반영. 전문: data/reports/taboi-kis-trader-v3-upgrade-20261204.md",
+      "updated_at": "2026-12-04T22:00:00+09:00",
+      "done_at": "2026-12-04T21:56:00+09:00"
     }
   ]
 }
