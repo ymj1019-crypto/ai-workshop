@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T22:15:00+09:00",
+    "updated_at": "2026-12-04T22:20:00+09:00",
     "updated_by": "oi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -195,6 +195,15 @@
     }
   ],
   "tasks": [
+    {
+      "id": "oi-handoff-structure",
+      "title": "AI 인수인계 구조 구축 (data/handoff.md)",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "오이의 사용량 한도가 끝나면 다음 AI가 이어받는 마스터 인수인계서(data/handoff.md)를 만들고 현황판 meta·README에 연결했습니다. 바통 터치 규칙·프로젝트 3건·결정 대기 8건·AI 역할·공개 저장소 보안 규칙 정리.",
+      "updated_at": "2026-12-04T22:20:00+09:00",
+      "done_at": "2026-12-04T22:20:00+09:00"
+    },
     {
       "id": "oci-retry-prep",
       "title": "OCI 계정 가입 재시도 준비",
