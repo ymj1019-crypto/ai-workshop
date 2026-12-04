@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.0",
-    "updated_at": "2026-12-05T07:21:53+09:00",
+    "updated_at": "2026-12-05T07:31:44+09:00",
     "updated_by": "gptdot",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -596,6 +596,15 @@
       "stage": "done",
       "updated_at": "2026-12-05T07:21:53+09:00",
       "done_at": "2026-12-05T07:21:53+09:00"
+    },
+    {
+      "id": "gptdot-v3-6m-liquidity-market-replay-20261205",
+      "title": "v3 시장별 방어·거래대금 상위 6개월 리플레이",
+      "summary": "B 가상 진입·청산 각 5건. A는 매핑된 일봉 대리모델만 평가. 기존 섀도는 그대로. 상세: data/reports/gptdot-v3-6m-liquidity-market-replay-20261205.md",
+      "agent": "gptdot",
+      "stage": "done",
+      "updated_at": "2026-12-05T07:31:44+09:00",
+      "done_at": "2026-12-05T07:31:44+09:00"
     }
   ]
 }
