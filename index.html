@@ -1289,13 +1289,15 @@
           '<div><div class="lab">NEXT RUN · 다음 실행</div>' +
           '<h3>' + esc(head.s.title) + '</h3>' +
           '<div class="meta">' + agentTag(head.s.agent) + ' · ' + esc(head.s.repeat_label || '') +
-            ' · <span data-at="' + esc(head.s.at) + '" data-repeat="' + esc(head.s.repeat || 'once') + '" class="countdown">—</span> 남음</div></div>' +
+            ' · 다음 ' + esc(fmtKST(head.next)) + ' KST</div></div>' +
           '<div class="cd" data-at="' + esc(head.s.at) + '" data-repeat="' + esc(head.s.repeat || 'once') + '" data-style="big">—</div>' +
         '</article>';
       } else {
         nextBox.innerHTML = '';
       }
     }
+    /* 다음 회차는 위 큰 카드에서 보여주므로 목록에서는 빠집니다 */
+    if (head) rows = rows.filter(function(r){ return r !== head; });
     if (!rows.length){
       box.innerHTML = '<div class="empty">예정된 스케줄이 없습니다.</div>';
       return;
