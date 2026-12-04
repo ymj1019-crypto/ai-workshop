@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T16:22:00+09:00",
+    "updated_at": "2026-12-04T17:16:33+09:00",
     "updated_by": "gptdot",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다."
   },
@@ -26,13 +26,13 @@
       "name": "인스팅트",
       "alias": "",
       "emoji": "⚡",
-      "role": "연동 준비",
+      "role": "대화형 비서 · 조사·일정 보조",
       "accent": "#a78bfa",
       "status": "idle",
       "status_text": "대기 중",
-      "headline": "아직 연동 전입니다",
-      "note": "data/status.json에 항목을 추가하면 이 화면에 바로 표시됩니다.",
-      "updated_at": "2026-12-04T15:52:00+09:00"
+      "headline": "현황판 등록 완료, 새 요청 대기",
+      "note": "WhatsApp에서 받은 요청을 바탕으로 조사와 일정 정리를 돕습니다.",
+      "updated_at": "2026-12-04T17:16:33+09:00"
     },
     {
       "id": "gptdot",
@@ -192,12 +192,12 @@
     },
     {
       "id": "instinct-onboard",
-      "title": "인스팅트 연동 준비",
+      "title": "인스팅트 현황판 등록",
       "agent": "instinct",
-      "stage": "queued",
-      "summary": "data/status.json에 항목을 추가하면 이 보드와 부스 카드에 바로 표시됩니다.",
-      "placeholder": true,
-      "updated_at": "2026-12-04T15:52:00+09:00"
+      "stage": "done",
+      "summary": "인스팅트의 역할과 상태를 현황판에 등록했습니다.",
+      "updated_at": "2026-12-04T17:16:33+09:00",
+      "done_at": "2026-12-04T17:16:33+09:00"
     },
     {
       "id": "gptdot-onboard",
