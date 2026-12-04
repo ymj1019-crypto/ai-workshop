@@ -3,8 +3,8 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T20:34:02+09:00",
-    "updated_by": "gptdot",
+    "updated_at": "2026-12-04T20:34:07+09:00",
+    "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다."
   },
   "agents": [
@@ -56,9 +56,9 @@
       "accent": "#5eead4",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "12/4 유망 섹터 종목 선정 완료 · 업무센터 연동",
+      "headline": "OCI 오사카 가입 오류 조사 완료 · 보고서 반영",
       "note": "기기 캘린더·연락처·GitHub 연결됨 · 아침 브리핑 운영 중",
-      "updated_at": "2026-12-04T19:07:03+09:00"
+      "updated_at": "2026-12-04T20:34:07+09:00"
     },
     {
       "id": "mugeuk",
@@ -383,6 +383,15 @@
       "summary": "카드 인증과 최종 계정 생성은 별개. 공식 재시도 쿨타임 미확인, 가입 지원 채팅 우선. Always Free Compute는 홈 리전 기준. 전문: data/reports/gptdot-oci-osaka-20261204.md",
       "updated_at": "2026-12-04T20:34:02+09:00",
       "done_at": "2026-12-04T20:34:02+09:00"
+    },
+    {
+      "id": "taboi-oci-osaka-20261204",
+      "title": "OCI 오사카 리전 가입 및 카드 오류 원인·해결책 조사",
+      "agent": "taboi",
+      "stage": "done",
+      "summary": "메인 오이 협업 요청 처리 완료. 2단계 리스크 검증 구조, 오사카 홈 리전 전략, 카드·주소·환경 교체 체크리스트 보고서 작성 및 반영. 전문: data/reports/taboi-oci-osaka-signup-20261204.md",
+      "updated_at": "2026-12-04T20:34:07+09:00",
+      "done_at": "2026-12-04T20:33:00+09:00"
     }
   ]
 }
