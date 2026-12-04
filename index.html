@@ -326,6 +326,7 @@
     padding:12px 16px; border-radius:12px; font-size:12.5px;
     background:color-mix(in srgb, var(--hot) 12%, transparent); border:1px solid color-mix(in srgb, var(--hot) 38%, transparent); color:var(--text);
   }
+  .load-error[hidden]{display:none}
   .load-error .ico{font-size:15px}
   .load-error button{cursor:pointer; padding:5px 12px; border-radius:8px; border:1px solid var(--line-2); background:var(--panel-2); font-size:11.5px; font-weight:600}
 
@@ -837,18 +838,17 @@
   }
   function fmtKST(d){
     if (!d || isNaN(d)) return '—';
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
-      hour:'2-digit', minute:'2-digit', hourCycle:'h23'
-    }).format(d).replace(',', '');
+    return KST_LONG.format(d);
   }
   function fmtKSTShort(d){
     if (!d || isNaN(d)) return '—';
-    return new Intl.DateTimeFormat('en-GB', {
-      timeZone:'Asia/Seoul', month:'2-digit', day:'2-digit',
-      hour:'2-digit', minute:'2-digit', hourCycle:'h23'
-    }).format(d);
+    var f = KST_LONG.format(d);
+    return f.length >= 11 ? f.slice(-11) : f;   /* 2026-12-04 22:38 → 12-04 22:38 */
   }
+  var KST_LONG = new Intl.DateTimeFormat('sv-SE', {
+    timeZone:'Asia/Seoul', year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+  });
   function relTime(ts){
     var d = new Date(ts); if (isNaN(d)) return '';
     var ms = Date.now() - d.getTime();
@@ -1195,7 +1195,7 @@
     if (fv) fv.textContent = 'v' + (m.version || '2.0.0') + (m.updated_by ? ' · ' + m.updated_by : '');
     var fu = document.getElementById('footUpdated');
     if (fu) fu.textContent = m.updated_at ? '데이터 ' + fmtKST(new Date(m.updated_at)) + ' KST' : '—';
-    document.title = (m.title || 'AI OFFICE 70.3') + ' · 업무센터 현황판 v2';
+    document.title = (m.title || 'AI OFFICE 70.3') + ' · 70.3 스테이지';
   }
   function renderMetrics(){
     var box = document.getElementById('metrics');
@@ -1366,8 +1366,17 @@
     var box = document.getElementById('boardCols');
     if (!box || !STATE.data) return;
     var tasks = scopedList('tasks');
+    var DONE_LIMIT = 8;
     box.innerHTML = STAGE_COLS.map(function(st){
       var list = tasks.filter(function(t){ return t.stage === st.key; });
+      if (st.key === 'done'){
+        list = list.slice().sort(function(a, b){
+          return new Date(b.done_at || b.updated_at || 0) - new Date(a.done_at || a.updated_at || 0);
+        });
+      }
+      var total = list.length;
+      var hidden = 0;
+      if (st.key === 'done' && total > DONE_LIMIT){ hidden = total - DONE_LIMIT; list = list.slice(0, DONE_LIMIT); }
       var cards = list.map(function(t){
         var meta = agentTag(t.agent);
         if (t.priority === 'high') meta += '<span class="pri">우선</span>';
@@ -1384,8 +1393,9 @@
         '</div>';
       }).join('');
       return '<div class="col" data-stage="' + st.key + '">' +
-        '<div class="col-head"><b>' + esc(st.label) + '</b><span class="col-count">' + list.length + '</span></div>' +
+        '<div class="col-head"><b>' + esc(st.label) + '</b><span class="col-count">' + total + '</span></div>' +
         (cards || '<div class="empty">' + esc(st.hint) + '</div>') +
+        (hidden ? '<div class="empty">최근 ' + DONE_LIMIT + '건만 표시 · 그 외 ' + hidden + '건</div>' : '') +
       '</div>';
     }).join('');
   }
