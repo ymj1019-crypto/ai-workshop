@@ -559,11 +559,11 @@
       padding-top:16px;
     }
     .stage-top{grid-column:1; grid-row:1; flex-direction:column; align-items:stretch; gap:12px}
-    .top-right{align-items:stretch; flex:1 1 auto}
+    .top-right{align-items:stretch; flex:0 0 auto}
     .top-pills{justify-content:flex-start}
     .booths{grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px}
     .stage-center{grid-column:1; grid-row:2; align-self:start; padding:6px 0 2px}
-    .rail{grid-column:1; grid-row:3; align-self:start; flex-direction:row; overflow-x:auto; gap:6px; padding-bottom:4px; scrollbar-width:none}
+    .rail{grid-column:1; grid-row:3; align-self:start; flex-direction:row; overflow-x:auto; gap:6px; padding-bottom:4px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
     .rail::-webkit-scrollbar{display:none}
     .rail-head{display:none}
     .rail-item{flex:0 0 auto; width:auto; padding:7px 11px}
@@ -571,7 +571,7 @@
     .rail-ctrls{margin-top:0; flex:0 0 auto; flex-wrap:nowrap}
     .rail-btn{white-space:nowrap}
     .dock-wrap{grid-column:1; grid-row:4; margin-top:2px}
-    .dock{justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:none}
+    .dock{justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
     .dock::-webkit-scrollbar{display:none}
     .plate{flex:0 0 auto}
     .stage-caption{max-width:none}
