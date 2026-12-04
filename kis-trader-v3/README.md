@@ -1,0 +1,81 @@
+# kis-trader-v3 — v3 설계 계산 모듈 (표준 라이브러리만)
+
+`data/reports/final-trading-v3-blueprint-20261204.md` 청사진의 부속 코드입니다.
+집 PC(`C:\kis-trader-pc-2`)에 복사해 쓰는 것을 전제로, **주문을 내지 않는 계산·정책 모듈만**
+담았습니다. 외부 패키지 없이 파이썬 3.8+ 표준 라이브러리로 동작합니다.
+
+| 파일 | 역할 |
+|---|---|
+| `scanner.py` | KIS 순위 API 파라미터 빌더(거래대금·등락률·체결강도), `TokenBucket` 유량 제어(실전 14/s·신규 2/s), 오류 분류(`EGW00201`·`EGW00300`·`EGW00123`·`MCA05918`·HTTP 429/5xx), `RetryPolicy` 지수 백오프, `TokenManager` Single-flight 토큰, `OrderRetryGuard` 주문 재전송 전 대사, L1/L2 가격·유동성·상한가 필터, 후보 합집합 |
+| `sector.py` | 섹터 바스켓 20일 모멘텀·상대강도, 클러스터 돌파(3종목+) 감지, 비레버리지 국내주식형 현물 ETF 필터(AUM·거래대금·스프레드·괴리율), LP 호가 공백 시간대(09:00~09:05, 15:20~15:30) 차단 |
+| `strategy_v3.py` | 시장 체제(normal/caution/danger), 전략 B(섹터 후발 눌림목), 전략 A(클러스터 섹터 ETF), 100점 팩터 점수, +3% 추격 금지, 고정 -7%/+20%/60일 청산 + 1R 이후 5분봉 VWAP 이탈 정리 |
+| `risk.py` | 계좌 1% 리스크 사이징(1회 약 21만 원, 상한 30만 원), 섹터 상한 2종목, 일 -1.5%/-3%·주 -4%·5연패 중단, DD 램프(-3%/-5%/-8%) |
+| `test_v3.py` | 위 4개 모듈의 단위 테스트 76개(네트워크·실계좌 불필요) |
+
+## 테스트 실행
+
+저장소 루트에서:
+
+```
+python3 -m unittest discover -s work/ai-workshop-repo/kis-trader-v3 -v
+```
+
+폴더 안에서:
+
+```
+cd work/ai-workshop-repo/kis-trader-v3
+python3 -m unittest test_v3 -v
+```
+
+2026-12-04 실행 결과: **76개 테스트 전부 통과**(`Ran 76 tests ... OK`).
+네트워크를 쓰지 않으므로 장 마감·휴장일에도 그대로 돌릴 수 있습니다.
+
+## DRY_RUN 기본 원칙
+
+- **`DRY_RUN=true`가 기본값입니다.** 이 폴더의 모듈은 주문 함수 자체를 갖지 않으므로,
+  실행기(`auto_trader.py`)가 `DRY_RUN` 분기를 지우기 전에는 실주문이 나갈 수 없습니다.
+- 실주문 전환은 청사진 §8 게이트(G1 → G3-1 섀도 → G3-2 소액 → G3-3)를 통과한 뒤
+  **사용자가 직접** 합니다.
+- 앱키·계좌번호·비밀번호는 이 폴더나 문서에 넣지 않습니다. `.env` 또는 OS 자격증명
+  저장소에 두고 로그에서는 마스킹합니다.
+- 검증 중에는 실전 앱키 + 로컬 가상 체결을 씁니다(모의 계좌는 순위 API 미지원이라
+  v3 스캔을 검증할 수 없음).
+
+## 실행기에 붙이는 순서 (요약)
+
+```
+08:20  L1: 일봉 캐시 갱신 → scanner.l1_pass() → 감시풀 200~300
+08:40  sector.sector_momentum() → 강한 섹터 목록
+08:50  strategy_v3.market_regime() → normal/caution/danger
+09:00  WebSocket 41슬롯 구독(보유 + 후보 32 + 체결통보 1)
+09:05  strategy_v3.strategy_b_signal() → 점수 상위 → 09:05~09:20 진입
+       (strategy_v3.chase_allowed()로 +3% 초과 스킵)
+09:05~15:20  5분마다 L2 스캔(scanner.scan_requests() 5~6콜)
+             클러스터 감지 시 sector.detect_clusters() → ETF 1건
+             보유: strategy_v3.decide_exit() 로 손절/익절/시간/VWAP 정리
+15:20  당일 손익 기록, 1분봉 저장 마감
+```
+
+REST 호출은 반드시 `scanner.TokenBucket` 하나를 통과시키고, 주문·잔고는 스캔보다
+우선순위를 높입니다. 주문 타임아웃이 나면 `OrderRetryGuard.submit(order_fn, lookup_fn)`로
+당일 주문체결조회를 먼저 확인한 뒤에만 재전송합니다.
+
+## 파라미터
+
+- 필터·가격대: `scanner.FilterParams`, `scanner.RATE_PROFILES`
+- 전략·청산·점수: `strategy_v3.PARAMS`, `strategy_v3.FACTOR_WEIGHTS`
+- 리스크·DD: `risk.DEFAULTS`
+- ETF 필터: `sector.ETF_*`
+
+값은 모두 **설계 기준 가정치**입니다. 실계좌 금액·종목·수익률이 아니며, 게이트를
+통과하며 조정하는 출발점입니다.
+
+## 아직 확인해야 하는 것
+
+1. `FID_TRGT_EXLS_CLS_CODE` 10자리 순서 — 자료마다 설명이 달라(7·8·10번째 ETF·ETN·SPAC
+   vs 2·5·8·10번째) **실호출로 1회 대조**해야 합니다. 기본값은 `0000001101`입니다.
+2. 실제 섹터 ETF 코드·AUM·괴리율 — `sector.SECTOR_ETF_MAP_EXAMPLE`은 예시입니다.
+   운영은 `data/sectors.json`에서 읽고 매일 갱신하세요.
+3. KIS 유량 정책(실전 18/s, 신규 3일 3/s, 모의 1/s) — 공지가 바뀌면 `RATE_PROFILES`만 수정.
+4. 과거 분봉 백테스트는 KIS로 불가능합니다(당일 분봉 30건/콜). 1분봉을 매일 저장해
+   6개월 뒤 5분봉 VWAP 규칙을 재검증합니다.

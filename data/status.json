@@ -2,9 +2,9 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "1.0.0",
-    "updated_at": "2026-12-04T23:25:00+09:00",
-    "updated_by": "taboi",
+    "version": "3.0.0",
+    "updated_at": "2026-12-05T02:45:00+09:00",
+    "updated_by": "oi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
     "handoff_note": "오이(메인 피클)의 사용량 한도가 소진되면 다른 AI는 data/handoff.md를 먼저 읽고 진행 중(doing)/확인 필요(review) 작업부터 이어받습니다. 이 문서와 함께 status.json을 읽으세요."
@@ -19,9 +19,9 @@
       "accent": "#7ee787",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "자동매매 실행 확인, Y700 대안 롬 비교, 주간 리포트 준비",
-      "note": "예약 작업 4건 운영 중 · 오늘 20:04 OCI 가입 재시도",
-      "updated_at": "2026-12-04T15:52:00+09:00"
+      "headline": "v3 청사진 완성, 업무센터 3탭 개편, Y700 대안 롬 정리",
+      "note": "예약 작업 4건 운영 중 · 12/7(월) OCI 티켓 답장 확인",
+      "updated_at": "2026-12-05T02:45:00+09:00"
     },
     {
       "id": "instinct",
@@ -72,28 +72,28 @@
       "status": "idle",
       "status_text": "연동 완료 · 대기 중",
       "headline": "업무센터 현황판 연결 완료 — 요청 대기 중",
-      "note": "피클 간 모든 정보 공유 연결 완료",
+      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능",
       "updated_at": "2026-12-04T18:21:51+09:00"
     }
   ],
   "decisions": [
     {
       "id": "y700-rom-choice",
-      "title": "Y700 대안 롬 — 어느 쪽부터 볼까요",
+      "title": "Y700 대안 롬, 어느 쪽부터 볼까요?",
       "agent": "oi",
-      "summary": "정식 One UI 9 포팅롬 배포글이 내려갔습니다. 남은 후보는 네이버 카페 '미스토리'의 회원 전용 글(One UI 계열)과 Evolution X 12.4(Android 17) 두 가지입니다. 둘 중 어느 쪽을 먼저 확인할지 정해 주세요.",
-      "copy_prompt": "Y700 무극은 차선책(탭갤 068+모페 또는 Evolution X 12.4)으로 진행해 줘. 설치 순서와 초기화·유심 주의사항도 같이 정리해 줘.",
+      "summary": "공식 배포글이 내려가서 남은 선택지는 탭갤 068 위에 삼성 앱만 얹는 모페 패처와 Evolution X 12.4 둘입니다. 위험이 낮고 되돌리기 쉬운 쪽부터 보는 걸 추천합니다.",
+      "copy_prompt": "Y700 무극은 모페 패처(탭갤 068 기반)로 먼저 진행해 줘. 설치 순서와 초기화·유심 주의사항도 같이 정리해 줘.",
       "asked_at": "2026-12-04T15:52:00+09:00",
       "options": [
         {
-          "id": "mistori",
-          "label": "미스토리 카페 글부터 확인",
+          "id": "mofe-patch",
+          "label": "모페 패처 (탭갤 068 기반)",
           "recommended": true,
-          "message": "Y700은 미스토리 카페 글부터 볼게. 가입·열람 방법과 글에 올라온 롬 정보 정리해줘."
+          "message": "Y700은 모페 패처로 갈게. 탭갤 068 설치부터 삼성 앱 얹는 순서까지 정리해줘."
         },
         {
           "id": "evolutionx",
-          "label": "Evolution X 12.4로 진행",
+          "label": "Evolution X 12.4 (Android 17)",
           "recommended": false,
           "message": "Y700은 Evolution X 12.4로 갈게. 설치 절차와 초기화·유심 주의사항 정리해줘."
         },
@@ -106,30 +106,58 @@
       ]
     },
     {
-      "id": "kis-openapi-test",
-      "title": "한투 OpenAPI — 집 PC 테스트 이어서 진행",
+      "id": "kis-v3-shadow-start",
+      "title": "한투 앱키 재발급하고 v3 섀도 운용 시작할까요?",
       "agent": "oi",
-      "summary": "앱키 재발급과 실행 환경 설정이 남아 있어 계좌 연결이 아직 확인되지 않았습니다. 오늘 저녁에 이어서 확인할지, 주말로 미룰지 정해 주세요.",
-      "copy_prompt": "한투 OpenAPI는 오늘 밤 집 PC에서 이어서 확인해 줘. 앱키 재발급부터 계좌 연결 확인까지 진행해 줘.",
-      "asked_at": "2026-12-04T15:52:00+09:00",
+      "summary": "5개 AI 설계를 합친 v3 청사진과 실행 모듈 초안이 준비됐습니다. 앱키를 새로 발급하고 집 PC에서 모의(DRY_RUN)로 4주 운용을 시작할지 정해 주세요.",
+      "copy_prompt": "한투 앱키 재발급부터 v3 섀도(DRY_RUN) 시작까지 진행해 줘. 실주문은 켜지 말고 4주 기록만 남겨 줘.",
+      "asked_at": "2026-12-05T02:45:00+09:00",
       "options": [
         {
-          "id": "tonight",
-          "label": "오늘 저녁에 이어서 확인",
+          "id": "start",
+          "label": "앱키 재발급 후 v3 섀도 시작",
           "recommended": true,
-          "message": "한투 OpenAPI는 오늘 저녁 집 PC에서 이어서 확인하자. 키 재발급부터 같이 진행해줘."
+          "message": "앱키 재발급하고 v3를 DRY_RUN으로 시작하자. 실주문은 절대 켜지 말고 4주 기록 남겨줘."
         },
         {
           "id": "weekend",
-          "label": "주말에 몰아서",
+          "label": "주말에 집 PC에서 직접 확인",
           "recommended": false,
-          "message": "한투 OpenAPI 테스트는 주말에 몰아서 하자. 그때 다시 알려줘."
+          "message": "주말에 집 PC에서 직접 확인할게. 그때 앱키 재발급부터 같이 진행하자."
         },
         {
           "id": "hold",
           "label": "일단 보류",
           "recommended": false,
-          "message": "한투 OpenAPI 테스트는 잠시 보류할게. 진행할 때 다시 챙겨줘."
+          "message": "v3 섀도 시작은 일단 보류할게. 준비되면 다시 알려줘."
+        }
+      ]
+    },
+    {
+      "id": "dashboard-miniapp-sync",
+      "title": "업무센터 3탭 개편, 앱 안 결정 화면도 연결할까요?",
+      "agent": "taboi",
+      "summary": "공개 페이지는 3탭으로 다시 정리됐고, 고른 답은 공유나 복사로 피클에 보낼 수 있습니다. 앱 안에 결정만 모은 작은 화면을 따로 만들지 정해 주세요.",
+      "copy_prompt": "업무센터 3탭 개편안대로 앱 안 결정 화면도 만들어 줘. 결정 카드만 담고, 고른 답은 내 메시지로 보내지게 해 줘.",
+      "asked_at": "2026-12-05T02:45:00+09:00",
+      "options": [
+        {
+          "id": "use-first",
+          "label": "3탭 화면 먼저 써볼게",
+          "recommended": true,
+          "message": "3탭 화면 먼저 써볼게. 불편한 점 정리되면 앱 안 화면 이야기하자."
+        },
+        {
+          "id": "build-now",
+          "label": "앱 안 결정 화면도 바로 만들어줘",
+          "recommended": false,
+          "message": "앱 안 결정 화면도 바로 만들어줘. 결정 카드만 담고 고른 답이 내 메시지로 가게 해줘."
+        },
+        {
+          "id": "enough",
+          "label": "지금 상태로 충분해",
+          "recommended": false,
+          "message": "지금 상태로 충분해. 앱 안 화면은 나중에 필요하면 말할게."
         }
       ]
     }
@@ -201,9 +229,9 @@
       "agent": "oi",
       "at": "2026-12-05T02:35:00+09:00",
       "repeat": "once",
-      "repeat_label": "12/5(토) 02:35 1회",
-      "status": "active",
-      "note": "v3 설계 반영·백테스트 준비 (심야 1회)"
+      "repeat_label": "12/5(토) 02:35 완료",
+      "status": "done",
+      "note": "v3 설계 반영·청사진·모듈 초안 완료"
     },
     {
       "id": "trading-v3-report",
@@ -228,6 +256,24 @@
   ],
   "tasks": [
     {
+      "id": "oi-dashboard-v3-redesign-20261204",
+      "title": "업무센터 3탭 개편 및 터치→피클 전달 UX 반영",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "결정·진행·AI 3탭으로 화면을 다시 짜고 중복 요약·대표 명패·상세 모달을 걷어냈습니다. 결정 버튼은 '오이에게 보내기'로 이름을 맞추고 공유·복사 후 선택/보냄 상태만 남깁니다.",
+      "updated_at": "2026-12-05T02:45:00+09:00",
+      "done_at": "2026-12-05T02:45:00+09:00"
+    },
+    {
+      "id": "oi-trading-v3-blueprint-20261204",
+      "title": "5개 AI 통합 자동매매 v3 청사진 및 kis-trader-v3 모듈 초안 완성",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "5개 AI 설계를 하나로 합친 v3 청사진과 실행 모듈 초안(스캐너·섹터 ETF·리스크·테스트)을 정리했습니다. 채택한 것과 버린 것을 표로 남겼고 실주문은 꺼 둔 상태입니다. 전문: data/reports/final-trading-v3-blueprint-20261204.md",
+      "updated_at": "2026-12-05T02:40:00+09:00",
+      "done_at": "2026-12-05T02:40:00+09:00"
+    },
+    {
       "id": "taboi-dashboard-redesign-20261204",
       "title": "업무센터 대시보드 전면 개편 및 원터치 전달 UX 조사",
       "agent": "taboi",
@@ -247,10 +293,10 @@
     },
     {
       "id": "oi-handoff-structure",
-      "title": "AI 인수인계 구조 구축 (data/handoff.md)",
+      "title": "AI 인수인계 구조 구축",
       "agent": "oi",
       "stage": "done",
-      "summary": "오이의 사용량 한도가 끝나면 다음 AI가 이어받는 마스터 인수인계서(data/handoff.md)를 만들고 현황판 meta·README에 연결했습니다. 바통 터치 규칙·프로젝트 3건·결정 대기 8건·AI 역할·공개 저장소 보안 규칙 정리.",
+      "summary": "오이의 사용량 한도가 끝나면 다음 AI가 이어받는 마스터 인수인계서를 만들고 현황판과 안내 문서에 연결했습니다. 바통 터치 규칙·프로젝트 3건·결정 대기 8건·AI 역할·공개 저장소 보안 규칙 정리.",
       "updated_at": "2026-12-04T22:20:00+09:00",
       "done_at": "2026-12-04T22:20:00+09:00"
     },
@@ -275,10 +321,10 @@
     },
     {
       "id": "gptdot-onboard",
-      "title": "점점 연동 테스트 (status.json 반영)",
+      "title": "점점 연동 테스트",
       "agent": "gptdot",
       "stage": "done",
-      "summary": "data/status.json에 점점(검토 담당) 항목과 이 테스트 카드를 반영하고 원격 현황판 표시까지 확인했습니다.",
+      "summary": "현황판에 점점(검토 담당) 항목과 이 테스트 카드를 반영하고 표시까지 확인했습니다.",
       "updated_at": "2026-12-04T16:15:32+09:00",
       "done_at": "2026-12-04T16:15:32+09:00"
     },
@@ -296,7 +342,7 @@
       "title": "Y700 대안 롬 비교 조사",
       "agent": "oi",
       "stage": "doing",
-      "summary": "미스토리 카페 글과 Evolution X 12.4의 조건·설치 난이도·유심 영향 비교 정리 중.",
+      "summary": "탭갤 068 에디션 위에 모페 패처로 삼성 앱만 얹는 조합과 Evolution X 12.4의 조건·설치 난이도·유심 영향 비교 정리 중.",
       "progress": 40,
       "updated_at": "2026-12-04T15:52:00+09:00"
     },
@@ -323,7 +369,7 @@
       "title": "Y700 롬 최종 선택",
       "agent": "oi",
       "stage": "review",
-      "summary": "미스토리(One UI 계열) / Evolution X 12.4 중 어느 쪽으로 갈지 결정 대기.",
+      "summary": "모페 패처(탭갤 068 기반) / Evolution X 12.4 중 어느 쪽으로 갈지 결정 대기.",
       "updated_at": "2026-12-04T15:52:00+09:00"
     },
     {
@@ -494,7 +540,7 @@
       "title": "Y700 무극 TB324ZC One UI 포팅롬 조사 · 점점",
       "agent": "gptdot",
       "stage": "done",
-      "summary": "One UI 9 원본과 일치하는 공개 미러 미확인, 미스토리 첨부 미확인. 무극용 Evolution X 12.4 배포 목록 확인. 전문: data/reports/gptdot-wuji-oneui-20261204.md",
+      "summary": "One UI 9 원본과 일치하는 공개 미러 미확인, 카페 회원 글 첨부도 현재는 삭제됨. 무극용 Evolution X 12.4 배포 목록 확인. 전문: data/reports/gptdot-wuji-oneui-20261204.md",
       "updated_at": "2026-12-04T21:51:30+09:00",
       "done_at": "2026-12-04T21:51:30+09:00"
     },
@@ -503,7 +549,7 @@
       "title": "Y700 무극(TB324ZC) One UI 포팅롬 입수 경로 및 차선책 조사",
       "agent": "taboi",
       "stage": "done",
-      "summary": "메인 오이 협업 요청 처리 완료. 공개 미러 소멸 및 미스토리 회원 글 확인, 12/4 fastboot 주의점과 탭갤 068·Evolution X 12.4 차선책 보고서 반영. 전문: data/reports/taboi-y700-wuji-oneui9-20261204.md",
+      "summary": "메인 오이 협업 요청 처리 완료. 공개 미러 소멸과 카페 회원 글 삭제 확인, 12/4 fastboot 주의점 및 탭갤 068·모페 패처·Evolution X 12.4 차선책 보고서 반영. 전문: data/reports/taboi-y700-wuji-oneui9-20261204.md",
       "updated_at": "2026-12-04T21:58:00+09:00",
       "done_at": "2026-12-04T21:52:00+09:00"
     },
