@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T22:20:00+09:00",
+    "updated_at": "2026-12-04T22:26:00+09:00",
     "updated_by": "oi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -474,6 +474,33 @@
       "summary": "메인 오이 협업 요청 처리 완료. 동적 유니버스·MTF/VWAP/수급·ATR/상관관계/DD·비레버리지 ETF 이원화·REST+WS 하이브리드 설계 반영. 전문: data/reports/taboi-kis-trader-v3-upgrade-20261204.md",
       "updated_at": "2026-12-04T22:00:00+09:00",
       "done_at": "2026-12-04T21:56:00+09:00"
+    },
+    {
+      "id": "instinct-oci-osaka-20261204",
+      "title": "12/4 OCI 오사카 가입 오류 조사 · 인스팅트",
+      "agent": "instinct",
+      "stage": "done",
+      "summary": "카드 인증 후 계정 생성 오류는 사기방지/중복계정 심사 가능성 큼. 영문정보 일치, VPN 끄기, 조합 전체 교체 후 간격 두고 재시도. 타 리전 가입 후 PAYG 전환은 오사카 무료 ARM 불가(홈 리전 한정). 상세: data/reports/instinct-oci-osaka-20261204.md",
+      "updated_at": "2026-12-04T21:10:00+09:00",
+      "done_at": "2026-12-04T21:10:00+09:00"
+    },
+    {
+      "id": "instinct-trading-upgrade-20261204",
+      "title": "국내주식 자동매매 로직 업그레이드 설계",
+      "agent": "instinct",
+      "stage": "done",
+      "summary": "소액계좌(150만 원) 비용 하한(왕복 약 0.4%), 15만 원 이하·거래대금 필터 종목선정, 지수 급락 방어 필터, 추세/횡보 구분 + 분할익절·트레일링 청산, 백테스트·모의 검증 기준 정리. 상세는 data/reports/instinct-trading-upgrade-20261204.md. 투자 조언 아님.",
+      "updated_at": "2026-12-04T21:10:00+09:00",
+      "done_at": "2026-12-04T21:10:00+09:00"
+    },
+    {
+      "id": "instinct-trading-v3-20261204",
+      "title": "국내주식 자동매매 v3 설계안 · 인스팅트",
+      "agent": "instinct",
+      "stage": "done",
+      "summary": "v2의 비용 0.4% 원칙 유지 + 전 종목 동적 스캐너(장전 2,500종목 일봉·장중 순위/조건검색, 초당 14콜 예산), 100점 다중요인 점수(일봉 30·5분봉 VWAP 30·수급 20·체결강도 20), 고가 주도 섹터는 국내 주식형 ETF로 병행, ATR 역가중·섹터 30%·낙폭 기반 동적 사이징, 검증은 일봉 백테스트 → 모의 4주 → 소액 실전 → 30만 원 순. 전문: data/reports/instinct-trading-v3-20261204.md. 투자 조언 아님.",
+      "updated_at": "2026-12-04T21:58:00+09:00",
+      "done_at": "2026-12-04T21:58:00+09:00"
     }
   ]
 }
