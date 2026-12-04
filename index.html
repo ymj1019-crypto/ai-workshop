@@ -161,8 +161,8 @@
 
   .roster{
     display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
-    gap:clamp(8px,1.1vw,14px); width:100%; max-width:880px;
-    margin-top:clamp(14px,2.1vw,26px);
+    gap:clamp(8px,1vw,15px); width:100%; max-width:980px;
+    margin-top:clamp(14px,2.1vw,24px);
   }
   .char{
     position:relative; display:block; cursor:pointer; text-align:left; padding:0;
@@ -192,9 +192,20 @@
   .char .info{position:absolute; left:0; right:0; bottom:0; z-index:2; padding:10px 11px 11px}
   .char .nm{display:flex; align-items:center; gap:6px; font-size:13.5px; font-weight:800; letter-spacing:-.01em; color:#fff}
   .char .nm .led{width:6px; height:6px; border-radius:50%; background:var(--ct); box-shadow:0 0 9px var(--ct); flex:none}
-  .char .rl{margin-top:3px; font-size:10px; color:rgba(216,228,242,.68); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .char .st{margin-top:6px; font-family:var(--mono); font-size:9.5px; letter-spacing:.02em; color:rgba(226,236,248,.72)}
+  .char .rl{display:block; margin-top:3px; font-size:10px; color:rgba(216,228,242,.7); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .char .st{display:block; margin-top:6px; font-family:var(--mono); font-size:9.5px; letter-spacing:.02em; color:rgba(226,236,248,.78)}
   .char .st b{color:var(--ct); font-weight:700}
+
+  .hero-stats{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:clamp(14px,2vw,22px)}
+  .hstat{
+    display:inline-flex; align-items:baseline; gap:6px; padding:6px 12px; border-radius:10px;
+    background:rgba(8,13,19,.46); border:1px solid rgba(255,255,255,.12);
+    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+    font-size:11px; color:rgba(219,231,244,.72);
+  }
+  .hstat b{font-family:var(--mono); font-size:15px; font-weight:700; color:#fff}
+  .hstat.hot b{color:var(--warn)}
+  .hstat .k{font-family:var(--mono); font-size:9px; letter-spacing:.14em; color:rgba(255,255,255,.38)}
 
   /* --- dock --- */
   .dock-wrap{grid-column:1/-1; grid-row:3; display:flex; flex-direction:column; gap:8px; min-width:0}
@@ -548,6 +559,10 @@
     .char .nm{font-size:10.5px; gap:4px; justify-content:center}
     .char .nm .led{width:5px; height:5px}
     .char .rl,.char .st,.char .rk{display:none}
+    .hero-stats{margin-top:12px; gap:5px}
+    .hstat{font-size:10px; padding:5px 9px}
+    .hstat b{font-size:13px}
+    .hstat .k{display:none}
     .dock-wrap{grid-column:1; grid-row:3; margin-top:2px}
     .dock{justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
     .dock::-webkit-scrollbar{display:none}
@@ -633,6 +648,7 @@
       <h2 class="hero-title">오늘의 레이스, <em>다섯 명의 비서</em></h2>
       <p class="hero-sub">수영 1.9km · 사이클 90km · 런 21.1km — 캐릭터를 누르면 그 AI의 역할과 진행 상황이 열립니다</p>
       <div class="roster" id="roster" role="group" aria-label="AI 비서 캐릭터 — 누르면 상세가 열립니다"></div>
+      <div class="hero-stats" id="heroStats"></div>
     </div>
 
     <div class="dock-wrap">
@@ -1093,6 +1109,24 @@
       '<span class="p-r">결재·승인은 여기서 · 결정 ' + (STATE.data ? STATE.data.decisions.length : 0) + '건 대기</span></span>';
     dock.innerHTML = '';
     dock.appendChild(lead);
+  }
+  function paintHeroStats(){
+    var box = document.getElementById('heroStats');
+    if (!box) return;
+    if (!STATE.data){ box.innerHTML = ''; return; }
+    var c = computeSummary(STATE.data, null);
+    var active = (STATE.data.schedules || []).filter(function(s){ return s.status !== 'paused'; });
+    var next = null, now = new Date();
+    active.forEach(function(s){
+      var n = nextOccurrence(s, now);
+      if (n && (!next || n < next.at)) next = { at:n, s:s };
+    });
+    box.innerHTML =
+      '<span class="hstat">진행 중<b>' + c.doing + '</b></span>' +
+      '<span class="hstat hot">결정 대기<b>' + c.decisions + '</b></span>' +
+      '<span class="hstat">완료<b>' + c.done + '</b></span>' +
+      '<span class="hstat">예약 일정<b>' + active.length + '</b>' +
+        (next ? '<span class="k">· 다음 ' + esc(fmtKSTShort(next.at)) + '</span>' : '') + '</span>';
   }
   function paintDockBadge(){
     var badge = document.getElementById('leadBadge');
@@ -1688,6 +1722,7 @@
     buildRoster();
     buildDock();
     paintDockBadge();
+    paintHeroStats();
     paintBoothSubs();
   }
 
@@ -1721,6 +1756,7 @@
         /* 데이터가 없어도 무대는 계속 돌아가야 하므로 기본 캐릭터·명패를 그립니다 */
         buildRoster();
         buildDock();
+        paintHeroStats();
       });
   }
 
