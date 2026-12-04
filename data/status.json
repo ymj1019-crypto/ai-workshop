@@ -3,8 +3,8 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T15:52:00+09:00",
-    "updated_by": "oi",
+    "updated_at": "2026-12-04T16:01:00+09:00",
+    "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다."
   },
   "agents": [
@@ -46,6 +46,19 @@
       "headline": "아직 연동 전입니다",
       "note": "data/status.json에 항목을 추가하면 이 화면에 바로 표시됩니다.",
       "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "taboi",
+      "name": "탭오이",
+      "alias": "피클",
+      "emoji": "🩵",
+      "role": "개인 비서 · 일정/정리",
+      "accent": "#5eead4",
+      "status": "working",
+      "status_text": "작업 중",
+      "headline": "업무센터 현황판 연동, 안 쓰는 사이트 탈퇴 준비",
+      "note": "기기 캘린더·연락처·GitHub 연결됨 · 아침 브리핑 운영 중",
+      "updated_at": "2026-12-04T16:01:00+09:00"
     }
   ],
   "decisions": [
@@ -154,6 +167,16 @@
       "repeat_label": "일시정지",
       "status": "paused",
       "note": "환불 답장 대기 · 감시 중단 상태"
+    },
+    {
+      "id": "taboi-morning-briefing",
+      "title": "아침 브리핑 (날씨·일정)",
+      "agent": "taboi",
+      "at": "2026-12-05T08:27:00+09:00",
+      "repeat": "daily",
+      "repeat_label": "매일 08:27",
+      "status": "active",
+      "note": "서울 날씨·미세먼지·오늘 일정 요약"
     }
   ],
   "tasks": [
@@ -251,6 +274,22 @@
       "stage": "done",
       "summary": "광고·알림 메일을 매주 분류해 정리하는 예약 작업 등록.",
       "done_at": "2026-11-30T16:46:00+09:00"
+    },
+    {
+      "id": "taboi-workcenter-miniapp",
+      "title": "업무센터 현황판 미니앱 제작",
+      "agent": "taboi",
+      "stage": "done",
+      "summary": "계정별 담당자·넘기기/이어받기·요약 복사 기능을 담은 공유 미니앱 등록 완료.",
+      "done_at": "2026-12-04T14:41:00+09:00"
+    },
+    {
+      "id": "taboi-account-cleanup",
+      "title": "안 쓰는 사이트 탈퇴 정리",
+      "agent": "taboi",
+      "stage": "queued",
+      "summary": "메일함 연결 또는 PASS 본인확인 내역 확보 후 가입 사이트 목록 추출 대기.",
+      "updated_at": "2026-12-04T16:01:00+09:00"
     }
   ]
 }
