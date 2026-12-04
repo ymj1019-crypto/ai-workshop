@@ -80,9 +80,9 @@
     position:relative; z-index:2; height:100%;
     padding:clamp(14px,2vw,26px) clamp(14px,3vw,40px) clamp(12px,1.6vw,20px);
     display:grid;
-    grid-template-columns:250px minmax(0,1fr);
+    grid-template-columns:minmax(0,1fr);
     grid-template-rows:auto minmax(0,1fr) auto;
-    column-gap:clamp(16px,2.4vw,40px); row-gap:8px;
+    row-gap:10px;
     max-width:1560px; margin:0 auto;
   }
 
@@ -137,88 +137,64 @@
   .booth .b-t{display:block; font-size:12.5px; font-weight:700; letter-spacing:-.01em; white-space:nowrap}
   .booth .b-s{display:block; margin-top:2px; font-size:10.5px; color:rgba(214,226,240,.62); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 
-  /* --- rail --- */
-  .rail{grid-column:1; grid-row:2; align-self:center; display:flex; flex-direction:column; gap:6px; min-width:0}
-  .rail-head{
-    font-family:var(--mono); font-size:9.5px; letter-spacing:.22em; color:rgba(255,255,255,.42);
-    padding:0 2px 4px;
+  /* --- AI 비서 캐릭터 무대 --- */
+  .stage-hero{
+    grid-column:1; grid-row:2; align-self:center; min-height:0;
+    display:flex; flex-direction:column; align-items:center; text-align:center;
   }
-  .rail-item{
-    position:relative; display:flex; align-items:center; gap:11px; width:100%; text-align:left; cursor:pointer;
-    padding:8px 12px 8px 10px; border-radius:12px; border:1px solid transparent;
-    background:rgba(9,14,20,.38); color:rgba(230,238,248,.74);
-    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
-    transition:background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease;
+  .hero-eyebrow{
+    display:inline-flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center;
+    margin:0 0 10px; font-family:var(--mono); font-size:10px; letter-spacing:.2em; color:rgba(219,231,244,.74);
   }
-  .rail-item:hover{background:rgba(16,24,33,.62); color:#fff; transform:translateX(2px)}
-  .rail-item:focus-visible{outline:2px solid var(--stage-tint); outline-offset:2px}
-  .rail-item .rn{
-    flex:none; width:24px; height:24px; border-radius:8px; display:grid; place-items:center;
-    font-family:var(--mono); font-size:10.5px; font-weight:700;
-    color:rgba(226,236,248,.8); background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.12);
-    transition:all .18s ease;
-  }
-  .rail-item .rt{display:flex; flex-direction:column; min-width:0}
-  .rail-item .rt b{font-size:12.5px; font-weight:700; letter-spacing:-.01em}
-  .rail-item .rt em{font-style:normal; font-family:var(--mono); font-size:9.5px; letter-spacing:.06em; color:rgba(200,214,230,.55)}
-  .rail-item.is-done .rn{color:#04120c; background:rgba(126,231,135,.72); border-color:transparent}
-  .rail-item.is-on{
-    background:rgba(255,255,255,.1); border-color:rgba(255,255,255,.24); color:#fff;
-    box-shadow:inset 2px 0 0 var(--stage-tint);
-  }
-  .rail-item.is-on .rn{color:#04120c; background:var(--stage-tint); border-color:transparent}
-  .rail-item.is-on .rt em{color:rgba(255,255,255,.72)}
-  .rail-ctrls{display:flex; gap:6px; margin-top:8px; padding:0 2px; flex-wrap:wrap}
-  .rail-btn{
-    flex:1 1 auto; cursor:pointer; padding:6px 9px; border-radius:9px; font-size:10.5px; font-weight:600; letter-spacing:.02em;
-    color:rgba(226,236,248,.78); background:rgba(9,14,20,.44); border:1px solid rgba(255,255,255,.14);
-    transition:background .18s ease, color .18s ease, border-color .18s ease; white-space:nowrap;
-  }
-  .rail-btn:hover{background:rgba(24,34,46,.72); color:#fff}
-  .rail-btn b{font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; color:var(--stage-tint)}
-  .rail-btn[aria-pressed="false"] b{color:rgba(255,255,255,.45)}
-
-  /* --- stage center --- */
-  .stage-center{grid-column:2; grid-row:2; align-self:center; padding:6px 0 10px; max-width:720px}
-  .eyebrow{
-    display:inline-flex; align-items:center; gap:8px; margin:0 0 10px;
-    font-family:var(--mono); font-size:10px; letter-spacing:.26em; color:rgba(219,231,244,.7);
-  }
-  .eyebrow .pulse{
+  .hero-eyebrow .pulse{
     width:6px; height:6px; border-radius:50%; background:var(--stage-tint);
     box-shadow:0 0 0 0 var(--stage-tint); animation:pulse 2.4s infinite;
   }
+  .hero-eyebrow #stageLabel{color:var(--stage-tint); letter-spacing:.14em}
   @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,255,255,.35)}70%{box-shadow:0 0 0 9px rgba(255,255,255,0)}100%{box-shadow:0 0 0 0 rgba(255,255,255,0)}}
-  .stage-num{
-    display:flex; align-items:baseline; gap:8px; font-family:var(--mono); color:var(--stage-tint);
-    font-size:13px; letter-spacing:.1em; margin-bottom:2px;
+  .hero-title{
+    margin:0; font-size:clamp(19px,2.3vw,29px); font-weight:800; letter-spacing:-.03em; line-height:1.25;
+    color:#fff; text-shadow:0 14px 36px rgba(0,0,0,.62);
   }
-  .stage-num span{font-size:14px; font-weight:700}
-  .stage-num i{font-style:normal; color:rgba(255,255,255,.38); font-size:11px}
-  .stage-name{
-    margin:0; font-size:clamp(40px,6.2vw,82px); line-height:1.02; font-weight:800; letter-spacing:-.035em;
-    color:#fff; text-shadow:0 16px 40px rgba(0,0,0,.55);
+  .hero-title em{font-style:normal; color:var(--stage-tint)}
+  .hero-sub{margin:8px 0 0; font-size:12px; color:rgba(220,230,242,.68); line-height:1.65; max-width:56ch}
+
+  .roster{
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr));
+    gap:clamp(8px,1.1vw,14px); width:100%; max-width:880px;
+    margin-top:clamp(14px,2.1vw,26px);
   }
-  .stage-name em{
-    font-style:normal; font-weight:300; font-size:.42em; letter-spacing:-.01em; color:var(--stage-tint);
-    margin-left:.16em; font-family:var(--mono); vertical-align:.16em;
+  .char{
+    position:relative; display:block; cursor:pointer; text-align:left; padding:0;
+    border-radius:16px; overflow:hidden; isolation:isolate;
+    background:rgba(9,14,20,.5); border:1px solid rgba(255,255,255,.15);
+    backdrop-filter:blur(14px) saturate(1.1); -webkit-backdrop-filter:blur(14px) saturate(1.1);
+    box-shadow:0 22px 44px -30px rgba(0,0,0,.95);
+    transition:transform .22s ease, border-color .22s ease, box-shadow .22s ease;
   }
-  .stage-caption{
-    margin:12px 0 0; max-width:46ch; font-size:clamp(13px,1.15vw,15px); color:rgba(232,240,250,.82); line-height:1.7;
+  .char::after{
+    content:""; position:absolute; inset:auto 0 0 0; height:52%; z-index:1; pointer-events:none;
+    background:linear-gradient(180deg, transparent, rgba(4,7,11,.55) 42%, rgba(4,7,11,.94) 100%);
   }
-  .stage-note{
-    margin:12px 0 0; padding-left:11px; border-left:2px solid var(--stage-tint);
-    font-size:12px; color:rgba(219,231,244,.6); font-style:italic; max-width:42ch;
+  .char:hover{transform:translateY(-6px); border-color:var(--ct); box-shadow:0 28px 52px -26px var(--ct)}
+  .char:focus-visible{outline:2px solid var(--ct); outline-offset:3px}
+  .char .rk{
+    position:absolute; top:8px; left:8px; z-index:3; font-size:11px; line-height:1;
+    padding:4px 6px; border-radius:7px; background:rgba(4,7,11,.55);
+    border:1px solid rgba(255,255,255,.18); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px);
   }
-  .stage-stats{display:flex; flex-wrap:wrap; gap:8px; margin-top:18px}
-  .sstat{
-    display:inline-flex; align-items:baseline; gap:6px; padding:6px 11px; border-radius:10px;
-    background:rgba(8,13,19,.46); border:1px solid rgba(255,255,255,.12);
-    backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
-    font-size:11px; color:rgba(219,231,244,.7);
+  .char .ph{position:relative; display:block; aspect-ratio:3/4; overflow:hidden; background:rgba(255,255,255,.03)}
+  .char .ph img{
+    width:100%; height:100%; object-fit:cover; object-position:50% 20%; display:block;
+    transform:scale(1.02); transition:transform .4s ease, filter .3s ease;
   }
-  .sstat b{font-family:var(--mono); font-size:15px; font-weight:700; color:#fff}
-  .sstat.hot b{color:var(--warn)}
+  .char:hover .ph img{transform:scale(1.07)}
+  .char .info{position:absolute; left:0; right:0; bottom:0; z-index:2; padding:10px 11px 11px}
+  .char .nm{display:flex; align-items:center; gap:6px; font-size:13.5px; font-weight:800; letter-spacing:-.01em; color:#fff}
+  .char .nm .led{width:6px; height:6px; border-radius:50%; background:var(--ct); box-shadow:0 0 9px var(--ct); flex:none}
+  .char .rl{margin-top:3px; font-size:10px; color:rgba(216,228,242,.68); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .char .st{margin-top:6px; font-family:var(--mono); font-size:9.5px; letter-spacing:.02em; color:rgba(226,236,248,.72)}
+  .char .st b{color:var(--ct); font-weight:700}
 
   /* --- dock --- */
   .dock-wrap{grid-column:1/-1; grid-row:3; display:flex; flex-direction:column; gap:8px; min-width:0}
@@ -554,27 +530,28 @@
     .stage{height:auto; min-height:100svh; padding-bottom:18px}
     .stage-inner{
       grid-template-columns:minmax(0,1fr);
-      grid-template-rows:auto auto auto auto;
-      row-gap:18px; height:auto; min-height:100svh;
+      grid-template-rows:auto auto auto;
+      row-gap:16px; height:auto; min-height:100svh;
       padding-top:16px;
     }
     .stage-top{grid-column:1; grid-row:1; flex-direction:column; align-items:stretch; gap:12px}
     .top-right{align-items:stretch; flex:0 0 auto}
     .top-pills{justify-content:flex-start}
     .booths{grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px}
-    .stage-center{grid-column:1; grid-row:2; align-self:start; padding:6px 0 2px}
-    .rail{grid-column:1; grid-row:3; align-self:start; flex-direction:row; overflow-x:auto; gap:6px; padding-bottom:4px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
-    .rail::-webkit-scrollbar{display:none}
-    .rail-head{display:none}
-    .rail-item{flex:0 0 auto; width:auto; padding:7px 11px}
-    .rail-item .rt em{display:none}
-    .rail-ctrls{margin-top:0; flex:0 0 auto; flex-wrap:nowrap}
-    .rail-btn{white-space:nowrap}
-    .dock-wrap{grid-column:1; grid-row:4; margin-top:2px}
+    .stage-hero{grid-column:1; grid-row:2; align-self:start; padding:2px 0 0}
+    .hero-sub{font-size:11.5px; max-width:34ch}
+    .roster{grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px; margin-top:14px; max-width:none}
+    .char{border-radius:12px}
+    .char .ph{aspect-ratio:1/1.18}
+    .char .ph img{object-position:50% 16%}
+    .char .info{padding:5px 4px 6px; text-align:center}
+    .char .nm{font-size:10.5px; gap:4px; justify-content:center}
+    .char .nm .led{width:5px; height:5px}
+    .char .rl,.char .st,.char .rk{display:none}
+    .dock-wrap{grid-column:1; grid-row:3; margin-top:2px}
     .dock{justify-content:flex-start; flex-wrap:nowrap; overflow-x:auto; padding-bottom:4px; scrollbar-width:none; -webkit-overflow-scrolling:touch}
     .dock::-webkit-scrollbar{display:none}
     .plate{flex:0 0 auto}
-    .stage-caption{max-width:none}
     .decision-list,.schedule-list{grid-template-columns:minmax(0,1fr)}
   }
   @media (max-width:640px){
@@ -587,8 +564,8 @@
     .wrap{padding:0 14px}
     .sn-tools #updated{display:none}
     .brand-mark{width:44px; height:44px; border-radius:12px; font-size:13px}
-    .stage-name{font-size:clamp(34px,10vw,48px)}
-    .stage-name em{display:block; margin-left:0; font-size:.36em; vertical-align:0; margin-top:2px}
+    .hero-title{font-size:18px}
+    .hero-eyebrow{font-size:9px; letter-spacing:.14em}
     .sch-next{padding:15px 16px}
     .modal{padding:10px}
     .modal-card{padding:16px 16px 18px; max-height:92vh}
@@ -599,17 +576,15 @@
     .stage-inner{padding-top:12px; padding-bottom:10px; row-gap:4px}
     .brand-mark{width:44px; height:44px; border-radius:12px; font-size:13px}
     .brand-sub{display:none}
-    .stage-name{font-size:clamp(34px,5vw,58px)}
-    .stage-caption{margin-top:8px; font-size:12.5px; line-height:1.6}
-    .stage-note{display:none}
-    .stage-stats{margin-top:10px}
+    .hero-title{font-size:clamp(17px,2vw,24px)}
+    .roster{margin-top:12px; max-width:720px}
+    .char .info{padding:8px 9px 9px}
     .booth{min-height:50px; padding:7px 10px 8px}
-    .rail-item{padding:6px 11px 6px 9px}
     .plate{min-height:40px; padding:6px 12px 6px 10px}
   }
   @media (min-width:901px) and (max-height:660px){
     .stage{min-height:600px}
-    .stage-caption{display:none}
+    .hero-sub{display:none}
   }
 
   @media (prefers-reduced-motion: reduce){
@@ -645,20 +620,19 @@
             <span data-theme-ico>🌙</span><span data-theme-label>다크</span>
           </button>
           <button class="tpill tbtn" type="button" id="heroRefresh" title="data/status.json 다시 읽기" aria-label="데이터 새로고침">↻</button>
+          <button class="tpill tbtn" type="button" id="bgToggle" aria-pressed="true" title="배경 자동 순환" aria-label="배경 자동 순환 켜기/끄기"><span id="bgIco">⏸</span></button>
         </div>
         <div class="booths" id="booths" role="group" aria-label="주요 프로젝트 부스"></div>
       </div>
     </div>
 
-    <nav class="rail" id="rail" aria-label="70.3 코스 5단계"></nav>
-
-    <div class="stage-center">
-      <p class="eyebrow"><span class="pulse" aria-hidden="true"></span> TRIATHLON 70.3 · AI WORKSHOP</p>
-      <div class="stage-num"><span id="stNum">01</span><i>/ 05</i></div>
-      <h2 class="stage-name"><span id="stName">수영</span> <em id="stDist">1.9km</em></h2>
-      <p class="stage-caption" id="stCap"></p>
-      <p class="stage-note" id="stNote"></p>
-      <div class="stage-stats" id="stageStats"></div>
+    <div class="stage-hero">
+      <p class="hero-eyebrow">
+        <span class="pulse" aria-hidden="true"></span> TRIATHLON 70.3 · AI WORKSHOP · <span id="stageLabel">수영 1.9km</span>
+      </p>
+      <h2 class="hero-title">오늘의 레이스, <em>다섯 명의 비서</em></h2>
+      <p class="hero-sub">수영 1.9km · 사이클 90km · 런 21.1km — 캐릭터를 누르면 그 AI의 역할과 진행 상황이 열립니다</p>
+      <div class="roster" id="roster" role="group" aria-label="AI 비서 캐릭터 — 누르면 상세가 열립니다"></div>
     </div>
 
     <div class="dock-wrap">
@@ -774,24 +748,36 @@
     branch: 'main'
   };
 
-  /* ---------- 70.3 코스 5단계 ---------- */
+  /* ---------- 배경 스테이지 3장 ---------- */
   var STAGES = [
-    { n:'01', key:'swim', name:'수영', dist:'1.9km', img:'assets/stage-swim.webp', tint:'#4fe3c1',
-      caption:'새벽 오픈워터. 웻수트 입고 부표 라인을 따라 1.9km — 몸이 가장 먼저 말을 듣지 않는 구간.',
-      note:'호흡을 세고, 앞사람 발을 따라가면 물이 조금 짧아집니다.' },
-    { n:'02', key:'t1', name:'T1 바꿈터', dist:'전환', img:'assets/stage-swim.webp', tint:'#4fe3c1',
-      caption:'물에서 올라와 자전거로. 웻수트를 벗고 헬멧·글러브 — 1분이 3분을 만드는 곳.',
-      note:'젖은 손으로 버클을 잠그는 30초가 레이스의 리듬을 정합니다.' },
-    { n:'03', key:'bike', name:'사이클', dist:'90km', img:'assets/stage-bike.webp', tint:'#ffb257',
-      caption:'해안 도로, 에어로 자세로 90km. 파워를 아끼면서도 뒤처지지 않는 페이스.',
-      note:'페이스를 참는 사람이 마지막 런에서 웃습니다.' },
-    { n:'04', key:'t2', name:'T2 바꿈터', dist:'전환', img:'assets/stage-bike.webp', tint:'#ffb257',
-      caption:'자전거에서 런으로. 신발·모자, 뻣뻣한 다리를 깨우는 30초의 전환.',
-      note:'여기서부터는 남은 힘의 싸움입니다.' },
-    { n:'05', key:'run', name:'런 · 피니시', dist:'21.1km', img:'assets/stage-run.webp', tint:'#ff8080',
-      caption:'해안 도로 하프 마라톤, 그리고 마지막 400m. 피니시 게이트 불빛이 보이면 끝이 보입니다.',
-      note:'보고는 피니시 라인에서 — 기록보다 완주의 순서.' }
+    { key:'swim', label:'수영 1.9km', img:'assets/stage-swim.webp', tint:'#4fe3c1' },
+    { key:'bike', label:'사이클 90km', img:'assets/stage-bike.webp', tint:'#ffb257' },
+    { key:'run',  label:'런 21.1km',  img:'assets/stage-run.webp',  tint:'#ff8080' }
   ];
+
+  /* ---------- AI 비서 캐릭터 ---------- */
+  var CHAR_ORDER = ['oi', 'taboi', 'mugeuk', 'gptdot', 'instinct'];
+  var CHAR_IMG = {
+    oi:'assets/chars/oi.webp',
+    taboi:'assets/chars/taboi.webp',
+    mugeuk:'assets/chars/mugeuk.webp',
+    gptdot:'assets/chars/gptdot.webp',
+    instinct:'assets/chars/instinct.webp'
+  };
+  var CHAR_FALLBACK = {
+    oi:{ name:'오이', role:'개인 비서 · 실행 담당', emoji:'🥒', accent:'#7ee787' },
+    taboi:{ name:'탭오이', role:'개인 비서 · 일정/정리', emoji:'🩵', accent:'#5eead4' },
+    mugeuk:{ name:'무극이', role:'개인 비서 · 태블릿 보조', emoji:'📱', accent:'#f472b6' },
+    gptdot:{ name:'점점', role:'검토 담당', emoji:'🤖', accent:'#7cc4ff' },
+    instinct:{ name:'인스팅트', role:'대화형 비서 · 조사·일정 보조', emoji:'⚡', accent:'#a78bfa' }
+  };
+  var CHAR_CAPTION = {
+    oi:'수영 · 오늘의 실행',
+    taboi:'바이크 · 일정과 정리',
+    mugeuk:'T2 · 기기와 기록',
+    gptdot:'검토 · 결과 점검',
+    instinct:'런 · 조사와 정리'
+  };
 
   /* ---------- 프로젝트 부스 4개 ---------- */
   var BOOTHS = [
@@ -1008,9 +994,9 @@
       layer.setAttribute('data-layer', String(i));
       bg.appendChild(layer);
     });
-    paintStage(0, true);
+    paintStage(0);
   }
-  function paintStage(i, silent){
+  function paintStage(i){
     STATE.stage = i;
     var s = STAGES[i];
     var stage = document.getElementById('stage');
@@ -1019,58 +1005,40 @@
     for (var k = 0; k < layers.length; k++){
       layers[k].classList.toggle('on', Number(layers[k].getAttribute('data-layer')) === i);
     }
-    var num = document.getElementById('stNum');
-    var name = document.getElementById('stName');
-    var dist = document.getElementById('stDist');
-    var cap = document.getElementById('stCap');
-    var note = document.getElementById('stNote');
-    if (num) num.textContent = s.n;
-    if (name) name.textContent = s.name;
-    if (dist) dist.textContent = s.dist;
-    if (cap) cap.textContent = s.caption;
-    if (note) note.textContent = s.note;
-    var items = document.querySelectorAll('.rail-item');
-    for (var j = 0; j < items.length; j++){
-      var idx = Number(items[j].getAttribute('data-stage'));
-      items[j].classList.toggle('is-on', idx === i);
-      items[j].classList.toggle('is-done', idx < i);
-      items[j].setAttribute('aria-current', idx === i ? 'step' : 'false');
-    }
-    if (!silent) { /* 배경 전환은 CSS가 처리 */ }
+    var label = document.getElementById('stageLabel');
+    if (label) label.textContent = s.label;
   }
-  function buildRail(){
-    var rail = document.getElementById('rail');
-    if (!rail) return;
-    var head = el('div', 'rail-head', '70.3 COURSE');
-    rail.appendChild(head);
-    STAGES.forEach(function(s, i){
-      var b = el('button', 'rail-item' + (i === 0 ? ' is-on' : ''));
-      b.type = 'button';
-      b.setAttribute('data-stage', String(i));
-      b.setAttribute('aria-label', s.n + ' ' + s.name + ' ' + s.dist + ' 스테이지로 전환');
-      b.innerHTML = '<span class="rn" aria-hidden="true">' + s.n + '</span>' +
-        '<span class="rt"><b>' + esc(s.name) + '</b><em>' + esc(s.dist) + '</em></span>';
-      rail.appendChild(b);
-    });
-    var ctrls = el('div', 'rail-ctrls');
-    var autoBtn = el('button', 'rail-btn');
-    autoBtn.type = 'button';
-    autoBtn.id = 'autoBtn';
-    autoBtn.setAttribute('aria-pressed', 'true');
-    autoBtn.innerHTML = '자동 순환 <b>ON</b>';
-    var nextBtn = el('button', 'rail-btn', '다음 →');
-    nextBtn.type = 'button';
-    nextBtn.id = 'nextBtn';
-    ctrls.appendChild(autoBtn);
-    ctrls.appendChild(nextBtn);
-    rail.appendChild(ctrls);
+  function buildRoster(){
+    var box = document.getElementById('roster');
+    if (!box) return;
+    var html = CHAR_ORDER.map(function(id){
+      var fb = CHAR_FALLBACK[id] || { name:id, role:'', emoji:'🤖', accent:'#7ee787' };
+      var a = (STATE.data ? agentOf(id) : null) || fb;
+      var c = STATE.data ? computeSummary(STATE.data, id) : { doing:0, done:0, review:0 };
+      var tint = a.accent || fb.accent;
+      var name = a.name || fb.name;
+      var role = a.role || fb.role;
+      return '<button class="char" type="button" data-char="' + esc(id) + '" style="--ct:' + esc(tint) + '"' +
+        ' aria-label="' + esc(name) + ' · ' + esc(role) + ' 상세 열기">' +
+        '<span class="rk" aria-hidden="true">' + esc(a.emoji || fb.emoji) + '</span>' +
+        '<span class="ph"><img src="' + esc(CHAR_IMG[id]) + '" alt="' + esc(name) + ' 철인3종 캐릭터" width="600" height="800" loading="lazy" decoding="async"></span>' +
+        '<span class="info">' +
+          '<span class="nm">' + esc(name) + '<i class="led" aria-hidden="true"></i></span>' +
+          '<span class="rl">' + esc(role) + '</span>' +
+          '<span class="st"><b>' + c.doing + '</b> 진행 · <b>' + c.done + '</b> 완료</span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+    box.innerHTML = html;
   }
   function setAuto(on, announce){
     STATE.auto = on;
-    var btn = document.getElementById('autoBtn');
+    var btn = document.getElementById('bgToggle');
     if (btn){
       btn.setAttribute('aria-pressed', String(on));
-      btn.innerHTML = '자동 순환 <b>' + (on ? 'ON' : 'OFF') + '</b>';
+      var ico = document.getElementById('bgIco');
+      if (ico) ico.textContent = on ? '⏸' : '▶';
+      btn.setAttribute('aria-label', on ? '배경 자동 순환 끄기' : '배경 자동 순환 켜기');
     }
     clearInterval(STATE.timer);
     STATE.timer = null;
@@ -1078,9 +1046,9 @@
       STATE.timer = setInterval(function(){
         if (document.hidden) return;
         paintStage((STATE.stage + 1) % STAGES.length);
-      }, 7000);
+      }, 8000);
     }
-    if (announce) toast(on ? '자동 순환을 켰어요 · 7초마다 구간이 바뀝니다' : '자동 순환을 멈췄어요 · 구간을 직접 고르세요');
+    if (announce) toast(on ? '배경 자동 순환을 켰어요 · 8초마다 무대가 바뀝니다' : '배경 자동 순환을 멈췄어요');
   }
   function buildBooths(){
     var box = document.getElementById('booths');
@@ -1115,19 +1083,6 @@
   function buildDock(){
     var dock = document.getElementById('dock');
     if (!dock) return;
-    dock.innerHTML = '';
-    (STATE.data ? STATE.data.agents : []).forEach(function(a){
-      var b = el('button', 'plate');
-      b.type = 'button';
-      b.setAttribute('data-plate', a.id);
-      b.setAttribute('style', '--pt:' + (a.accent || '#7ee787'));
-      b.setAttribute('aria-label', a.name + ' 명패 · 상세 보기');
-      b.innerHTML = '<span class="p-e" aria-hidden="true">' + esc(a.emoji || '🤖') + '</span>' +
-        '<span class="p-b"><span class="p-n">' + esc(a.name) +
-          '<span class="led" aria-hidden="true"></span></span>' +
-          '<span class="p-r">' + esc(a.role || '') + '</span></span>';
-      dock.appendChild(b);
-    });
     var lead = el('button', 'plate is-lead');
     lead.type = 'button';
     lead.setAttribute('data-plate', '__lead');
@@ -1135,7 +1090,8 @@
     lead.setAttribute('aria-label', '대표 · 최종 결정 명패 · 결정 안건 열기');
     lead.innerHTML = '<span class="p-e" aria-hidden="true">👑</span>' +
       '<span class="p-b"><span class="p-n">대표 · 최종 결정 <span class="p-badge" id="leadBadge">0</span></span>' +
-      '<span class="p-r">결재·승인은 여기서</span></span>';
+      '<span class="p-r">결재·승인은 여기서 · 결정 ' + (STATE.data ? STATE.data.decisions.length : 0) + '건 대기</span></span>';
+    dock.innerHTML = '';
     dock.appendChild(lead);
   }
   function paintDockBadge(){
@@ -1146,26 +1102,6 @@
     badge.style.background = n ? 'rgba(255,212,121,.9)' : 'rgba(255,255,255,.1)';
     badge.style.color = n ? '#2a1e05' : 'rgba(255,255,255,.7)';
   }
-  function paintStageStats(){
-    var box = document.getElementById('stageStats');
-    if (!box) return;
-    if (!STATE.data){ box.innerHTML = ''; return; }
-    var c = computeSummary(STATE.data, null);
-    var active = (STATE.data.schedules || []).filter(function(s){ return s.status !== 'paused'; });
-    var next = null;
-    var now = new Date();
-    active.forEach(function(s){
-      var n = nextOccurrence(s, now);
-      if (n && (!next || n < next.at)) next = { at:n, s:s };
-    });
-    box.innerHTML =
-      '<span class="sstat">진행 중<b>' + c.doing + '</b></span>' +
-      '<span class="sstat hot">결정 대기<b>' + c.decisions + '</b></span>' +
-      '<span class="sstat">완료<b>' + c.done + '</b></span>' +
-      '<span class="sstat">예약 일정<b>' + active.length + '</b>' +
-        (next ? ' · 다음 ' + esc(fmtKSTShort(next.at).slice(6)) : '') + '</span>';
-  }
-
   /* ================= SUMMARY / METRICS ================= */
   function renderFilters(){
     var box = document.getElementById('filters');
@@ -1749,10 +1685,10 @@
     renderSchedules();
     renderBoard();
     renderReports();
+    buildRoster();
     buildDock();
     paintDockBadge();
     paintBoothSubs();
-    paintStageStats();
   }
 
   /* ================= DATA ================= */
@@ -1782,9 +1718,9 @@
       .catch(function(err){
         showError(err);
         try { console.error('[ai-office] 데이터 로드 실패', err); } catch (e) {}
-        /* 데이터가 없어도 스테이지는 계속 돌아가야 하므로 기본 명패를 그립니다 */
+        /* 데이터가 없어도 무대는 계속 돌아가야 하므로 기본 캐릭터·명패를 그립니다 */
+        buildRoster();
         buildDock();
-        paintStageStats();
       });
   }
 
@@ -1828,22 +1764,11 @@
       var themeBtn = t.closest('[data-theme-toggle]');
       if (themeBtn){ toggleTheme(); return; }
 
-      var stageBtn = t.closest('.rail-item[data-stage]');
-      if (stageBtn){
-        paintStage(Number(stageBtn.getAttribute('data-stage')));
-        if (STATE.auto){ setAuto(true); }  /* 자동 순환 타이머를 다시 시작 */
-        return;
-      }
+      var charBtn = t.closest('[data-char]');
+      if (charBtn){ openAgent(charBtn.getAttribute('data-char')); return; }
 
-      var autoBtn = t.closest('#autoBtn');
-      if (autoBtn){ setAuto(!STATE.auto, true); return; }
-
-      var nextBtn = t.closest('#nextBtn');
-      if (nextBtn){
-        paintStage((STATE.stage + 1) % STAGES.length);
-        if (STATE.auto) setAuto(true);
-        return;
-      }
+      var bgBtn = t.closest('#bgToggle');
+      if (bgBtn){ setAuto(!STATE.auto, true); return; }
 
       var boothBtn = t.closest('[data-booth]');
       if (boothBtn){ openBooth(boothBtn.getAttribute('data-booth')); return; }
@@ -1909,7 +1834,7 @@
   function boot(){
     applyTheme(readTheme());
     buildStage();
-    buildRail();
+    buildRoster();
     buildBooths();
     buildDock();
     bindUI();
