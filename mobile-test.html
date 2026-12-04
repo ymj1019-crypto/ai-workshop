@@ -3,6 +3,11 @@
 <style>body{margin:0;background:#222;display:flex;gap:20px;padding:20px;justify-content:center;align-items:flex-start}
 iframe{border:0;background:#fff;box-shadow:0 20px 50px #000}</style></head>
 <body>
-<iframe src="./?v=chars1" width="390" height="844" title="390 preview"></iframe>
-<iframe src="./?v=chars1" width="430" height="932" title="430 preview"></iframe>
+<iframe id="a" width="390" height="844" title="390 preview"></iframe>
+<iframe id="b" width="430" height="932" title="430 preview"></iframe>
+<script>
+  var q = './?t=' + Date.now();
+  document.getElementById('a').src = q;
+  document.getElementById('b').src = q;
+</script>
 </body></html>
