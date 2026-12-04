@@ -1,0 +1,631 @@
+{
+  "period": {
+    "start": "2021-12-21",
+    "end": "2026-12-04"
+  },
+  "universe_size": 50,
+  "signal_study": {
+    "T2_트렌드": {
+      "signals": 13551,
+      "tp20_rate": 25.6,
+      "sl7_rate": 64.3,
+      "open_after_60d_rate": 10.1,
+      "median_days_to_exit": 10,
+      "avg_net_on_closed": 0.37,
+      "avg_mae_pct": -6.86,
+      "median_price": 100000.0,
+      "share_price_over_150k": 36.3,
+      "share_price_over_300k_unbuyable": 13.5,
+      "median_turnover_eok": 501.0
+    },
+    "T3_돌파": {
+      "signals": 1972,
+      "tp20_rate": 29.2,
+      "sl7_rate": 62.5,
+      "open_after_60d_rate": 8.3,
+      "median_days_to_exit": 9,
+      "avg_net_on_closed": 1.31,
+      "avg_mae_pct": -6.79,
+      "median_price": 93900.0,
+      "share_price_over_150k": 34.1,
+      "share_price_over_300k_unbuyable": 12.7,
+      "median_turnover_eok": 1254.0
+    },
+    "T1_반등": {
+      "signals": 31,
+      "tp20_rate": 41.9,
+      "sl7_rate": 48.4,
+      "open_after_60d_rate": 9.7,
+      "median_days_to_exit": 15,
+      "avg_net_on_closed": 5.21,
+      "avg_mae_pct": -6.24,
+      "median_price": 111700.0,
+      "share_price_over_150k": 45.2,
+      "share_price_over_300k_unbuyable": 12.9,
+      "median_turnover_eok": 338.0
+    }
+  },
+  "signal_study2": {
+    "T2_트렌드 | 전체": {
+      "n": 13551,
+      "win_rate": 33.5,
+      "expectancy_pct": 0.8
+    },
+    "T2_트렌드 | 지수20일선위": {
+      "n": 9183,
+      "win_rate": 36.0,
+      "expectancy_pct": 1.53
+    },
+    "T2_트렌드 | 15만이하": {
+      "n": 8634,
+      "win_rate": 35.7,
+      "expectancy_pct": 1.14
+    },
+    "T2_트렌드/지수위 | 15만이하": {
+      "n": 5583,
+      "win_rate": 39.2,
+      "expectancy_pct": 2.14
+    },
+    "T2_트렌드 | 지수20일선아래": {
+      "n": 4368,
+      "win_rate": 28.3,
+      "expectancy_pct": -0.74
+    },
+    "T2_트렌드/지수아래 | 15만이하": {
+      "n": 3051,
+      "win_rate": 29.1,
+      "expectancy_pct": -0.69
+    },
+    "T3_돌파 | 전체": {
+      "n": 1972,
+      "win_rate": 35.7,
+      "expectancy_pct": 1.54
+    },
+    "T3_돌파 | 지수20일선위": {
+      "n": 1493,
+      "win_rate": 37.7,
+      "expectancy_pct": 2.06
+    },
+    "T3_돌파 | 15만이하": {
+      "n": 1300,
+      "win_rate": 37.6,
+      "expectancy_pct": 1.9
+    },
+    "T3_돌파/지수위 | 15만이하": {
+      "n": 942,
+      "win_rate": 40.6,
+      "expectancy_pct": 2.61
+    },
+    "T2_트렌드 | 15만~30만": {
+      "n": 3093,
+      "win_rate": 31.9,
+      "expectancy_pct": 0.54
+    },
+    "T2_트렌드/지수위 | 15만~30만": {
+      "n": 2211,
+      "win_rate": 33.8,
+      "expectancy_pct": 1.1
+    },
+    "T2_트렌드/지수아래 | 15만~30만": {
+      "n": 882,
+      "win_rate": 27.2,
+      "expectancy_pct": -0.84
+    },
+    "T3_돌파 | 15만~30만": {
+      "n": 422,
+      "win_rate": 32.5,
+      "expectancy_pct": 0.68
+    },
+    "T3_돌파/지수위 | 15만~30만": {
+      "n": 341,
+      "win_rate": 32.8,
+      "expectancy_pct": 0.86
+    },
+    "T2_트렌드 | 30만초과": {
+      "n": 1824,
+      "win_rate": 26.3,
+      "expectancy_pct": -0.36
+    },
+    "T2_트렌드/지수위 | 30만초과": {
+      "n": 1389,
+      "win_rate": 26.7,
+      "expectancy_pct": -0.2
+    },
+    "T2_트렌드/지수아래 | 30만초과": {
+      "n": 435,
+      "win_rate": 25.1,
+      "expectancy_pct": -0.87
+    },
+    "T1_반등 | 전체": {
+      "n": 31,
+      "win_rate": 51.6,
+      "expectancy_pct": 5.06
+    },
+    "T1_반등 | 지수20일선아래": {
+      "n": 24,
+      "win_rate": 50.0,
+      "expectancy_pct": 4.17
+    },
+    "T1_반등 | 15만이하": {
+      "n": 17,
+      "win_rate": 52.9,
+      "expectancy_pct": 4.35
+    },
+    "T1_반등/지수아래 | 15만이하": {
+      "n": 16,
+      "win_rate": 56.2,
+      "expectancy_pct": 5.08
+    },
+    "T3_돌파 | 지수20일선아래": {
+      "n": 479,
+      "win_rate": 29.4,
+      "expectancy_pct": -0.09
+    },
+    "T3_돌파/지수아래 | 15만이하": {
+      "n": 358,
+      "win_rate": 29.9,
+      "expectancy_pct": 0.02
+    },
+    "T3_돌파 | 30만초과": {
+      "n": 250,
+      "win_rate": 31.2,
+      "expectancy_pct": 1.12
+    },
+    "T3_돌파/지수위 | 30만초과": {
+      "n": 210,
+      "win_rate": 32.9,
+      "expectancy_pct": 1.55
+    },
+    "T3_돌파/지수아래 | 15만~30만": {
+      "n": 81,
+      "win_rate": 30.9,
+      "expectancy_pct": -0.06
+    },
+    "T1_반등 | 15만~30만": {
+      "n": 10,
+      "win_rate": 70.0,
+      "expectancy_pct": 11.58
+    },
+    "T1_반등/지수아래 | 15만~30만": {
+      "n": 5,
+      "win_rate": 60.0,
+      "expectancy_pct": 8.89
+    },
+    "T1_반등 | 지수20일선위": {
+      "n": 7,
+      "win_rate": 57.1,
+      "expectancy_pct": 8.1
+    },
+    "T1_반등/지수위 | 15만~30만": {
+      "n": 5,
+      "win_rate": 80.0,
+      "expectancy_pct": 14.27
+    },
+    "T3_돌파/지수아래 | 30만초과": {
+      "n": 40,
+      "win_rate": 22.5,
+      "expectancy_pct": -1.13
+    },
+    "T1_반등 | 30만초과": {
+      "n": 4,
+      "win_rate": 0.0,
+      "expectancy_pct": -8.24
+    },
+    "T1_반등/지수위 | 30만초과": {
+      "n": 1,
+      "win_rate": 0.0,
+      "expectancy_pct": -7.33
+    },
+    "T1_반등/지수아래 | 30만초과": {
+      "n": 3,
+      "win_rate": 0.0,
+      "expectancy_pct": -8.55
+    },
+    "T1_반등/지수위 | 15만이하": {
+      "n": 1,
+      "win_rate": 0.0,
+      "expectancy_pct": -7.33
+    }
+  },
+  "portfolio": {
+    "V0_기존로직(10종목,20%익절/-7%손절)": {
+      "trades": 230,
+      "per_year": 38.3,
+      "win_rate": 31.3,
+      "avg_net_pct": 1.16,
+      "avg_win": 19.96,
+      "avg_loss": -7.41,
+      "pf": 1.23,
+      "final_equity": 2021992,
+      "return_pct": 34.8,
+      "mdd_pct": 33.4,
+      "avg_hold_days": 17.6,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 101,
+          "avg": 2.94
+        },
+        "T2_트렌드": {
+          "n": 123,
+          "avg": -0.33
+        },
+        "T1_반등": {
+          "n": 6,
+          "avg": 1.53
+        }
+      },
+      "yearly_pct": {
+        "2021": -0.2,
+        "2022": -26.1,
+        "2023": 9.6,
+        "2024": 29.9,
+        "2025": 26.2,
+        "2026": 1.8
+      }
+    },
+    "V0b_기존로직(넓은 50종목)": {
+      "trades": 389,
+      "per_year": 64.8,
+      "win_rate": 28.8,
+      "avg_net_pct": 0.43,
+      "avg_win": 19.88,
+      "avg_loss": -7.43,
+      "pf": 1.08,
+      "final_equity": 1898569,
+      "return_pct": 26.6,
+      "mdd_pct": 39.0,
+      "avg_hold_days": 18.6,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 164,
+          "avg": 0.9
+        },
+        "T2_트렌드": {
+          "n": 221,
+          "avg": 0.11
+        },
+        "T1_반등": {
+          "n": 4,
+          "avg": -0.58
+        }
+      },
+      "yearly_pct": {
+        "2021": 4.3,
+        "2022": -33.9,
+        "2023": 15.8,
+        "2024": 6.9,
+        "2025": 33.8,
+        "2026": 10.9
+      }
+    },
+    "V1_+시장체제필터": {
+      "trades": 299,
+      "per_year": 49.8,
+      "win_rate": 29.4,
+      "avg_net_pct": 0.58,
+      "avg_win": 19.62,
+      "avg_loss": -7.36,
+      "pf": 1.11,
+      "final_equity": 2034552,
+      "return_pct": 35.6,
+      "mdd_pct": 24.3,
+      "avg_hold_days": 20.8,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 164,
+          "avg": 2.46
+        },
+        "T2_트렌드": {
+          "n": 134,
+          "avg": -1.66
+        },
+        "T1_반등": {
+          "n": 1,
+          "avg": -7.31
+        }
+      },
+      "yearly_pct": {
+        "2021": 4.3,
+        "2022": -4.1,
+        "2023": 19.8,
+        "2024": -7.3,
+        "2025": 19.4,
+        "2026": 2.2
+      }
+    },
+    "V2_+가격15만/거래대금50억": {
+      "trades": 298,
+      "per_year": 49.7,
+      "win_rate": 35.2,
+      "avg_net_pct": 2.13,
+      "avg_win": 19.64,
+      "avg_loss": -7.39,
+      "pf": 1.45,
+      "final_equity": 3356795,
+      "return_pct": 123.8,
+      "mdd_pct": 12.8,
+      "avg_hold_days": 20.1,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 163,
+          "avg": 2.53
+        },
+        "T2_트렌드": {
+          "n": 134,
+          "avg": 1.72
+        },
+        "T1_반등": {
+          "n": 1,
+          "avg": -7.31
+        }
+      },
+      "yearly_pct": {
+        "2021": 4.3,
+        "2022": 1.8,
+        "2023": 18.0,
+        "2024": 0.1,
+        "2025": 42.5,
+        "2026": 25.3
+      }
+    },
+    "V3_+ATR손절·분할익절·트레일·시간청산": {
+      "trades": 597,
+      "per_year": 99.5,
+      "win_rate": 51.6,
+      "avg_net_pct": 0.15,
+      "avg_win": 5.83,
+      "avg_loss": -5.9,
+      "pf": 1.05,
+      "final_equity": 1713802,
+      "return_pct": 14.3,
+      "mdd_pct": 24.6,
+      "avg_hold_days": 7.5,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 261,
+          "avg": 0.56
+        },
+        "T2_트렌드": {
+          "n": 335,
+          "avg": -0.14
+        },
+        "T1_반등": {
+          "n": 1,
+          "avg": -8.3
+        }
+      },
+      "yearly_pct": {
+        "2021": 3.2,
+        "2022": -1.0,
+        "2023": -0.3,
+        "2024": -6.1,
+        "2025": 1.7,
+        "2026": 17.4
+      }
+    },
+    "V4_+T3/T1만(추세돌파·눌림목)": {
+      "trades": 431,
+      "per_year": 71.8,
+      "win_rate": 53.6,
+      "avg_net_pct": 0.51,
+      "avg_win": 5.99,
+      "avg_loss": -5.81,
+      "pf": 1.19,
+      "final_equity": 2069262,
+      "return_pct": 38.0,
+      "mdd_pct": 21.3,
+      "avg_hold_days": 7.1,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 430,
+          "avg": 0.53
+        },
+        "T1_반등": {
+          "n": 1,
+          "avg": -8.3
+        }
+      },
+      "yearly_pct": {
+        "2021": 3.9,
+        "2022": 4.9,
+        "2023": 5.9,
+        "2024": -7.5,
+        "2025": 9.8,
+        "2026": 17.6
+      }
+    },
+    "V5_V4+일일손실-1.5%중단": {
+      "trades": 429,
+      "per_year": 71.5,
+      "win_rate": 53.6,
+      "avg_net_pct": 0.52,
+      "avg_win": 5.99,
+      "avg_loss": -5.81,
+      "pf": 1.19,
+      "final_equity": 2086141,
+      "return_pct": 39.1,
+      "mdd_pct": 19.8,
+      "avg_hold_days": 7.1,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 428,
+          "avg": 0.54
+        },
+        "T1_반등": {
+          "n": 1,
+          "avg": -8.3
+        }
+      },
+      "yearly_pct": {
+        "2021": 3.9,
+        "2022": 5.8,
+        "2023": 5.9,
+        "2024": -7.0,
+        "2025": 9.4,
+        "2026": 17.5
+      }
+    },
+    "V6_2ATR손절+1.5R절반+3ATR트레일+30일": {
+      "trades": 310,
+      "per_year": 51.7,
+      "win_rate": 45.5,
+      "avg_net_pct": 1.5,
+      "avg_win": 12.09,
+      "avg_loss": -7.34,
+      "pf": 1.37,
+      "final_equity": 2757611,
+      "return_pct": 83.8,
+      "mdd_pct": 16.9,
+      "avg_hold_days": 12.5,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 310,
+          "avg": 1.5
+        }
+      },
+      "yearly_pct": {
+        "2021": 5.4,
+        "2022": -8.3,
+        "2023": 9.7,
+        "2024": 3.7,
+        "2025": 34.6,
+        "2026": 24.2
+      }
+    },
+    "V7_T3만+고정20/7(최소변경)": {
+      "trades": 299,
+      "per_year": 49.8,
+      "win_rate": 38.1,
+      "avg_net_pct": 1.98,
+      "avg_win": 16.75,
+      "avg_loss": -7.11,
+      "pf": 1.45,
+      "final_equity": 3186594,
+      "return_pct": 112.4,
+      "mdd_pct": 11.8,
+      "avg_hold_days": 15.2,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 299,
+          "avg": 1.98
+        }
+      },
+      "yearly_pct": {
+        "2021": 6.6,
+        "2022": -4.3,
+        "2023": 23.7,
+        "2024": 5.5,
+        "2025": 39.4,
+        "2026": 14.5
+      }
+    },
+    "V8_V7+분할익절(1R절반)+4ATR트레일": {
+      "trades": 321,
+      "per_year": 53.5,
+      "win_rate": 53.0,
+      "avg_net_pct": 1.61,
+      "avg_win": 8.8,
+      "avg_loss": -6.48,
+      "pf": 1.53,
+      "final_equity": 2971212,
+      "return_pct": 98.1,
+      "mdd_pct": 11.3,
+      "avg_hold_days": 13.8,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 321,
+          "avg": 1.61
+        }
+      },
+      "yearly_pct": {
+        "2021": 5.0,
+        "2022": 9.4,
+        "2023": 15.1,
+        "2024": 9.0,
+        "2025": 15.6,
+        "2026": 18.8
+      }
+    },
+    "V9_체제필터없는 T3만": {
+      "trades": 395,
+      "per_year": 65.8,
+      "win_rate": 34.4,
+      "avg_net_pct": 1.08,
+      "avg_win": 16.76,
+      "avg_loss": -7.15,
+      "pf": 1.23,
+      "final_equity": 2603569,
+      "return_pct": 73.6,
+      "mdd_pct": 22.4,
+      "avg_hold_days": 14.7,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 395,
+          "avg": 1.08
+        }
+      },
+      "yearly_pct": {
+        "2021": 6.6,
+        "2022": -15.3,
+        "2023": 11.8,
+        "2024": 10.4,
+        "2025": 37.8,
+        "2026": 12.9
+      }
+    },
+    "V8a_제안+리스크1.0%": {
+      "trades": 321,
+      "per_year": 53.5,
+      "win_rate": 51.1,
+      "avg_net_pct": 1.5,
+      "avg_win": 9.03,
+      "avg_loss": -6.37,
+      "pf": 1.48,
+      "final_equity": 2691832,
+      "return_pct": 79.5,
+      "mdd_pct": 10.0,
+      "avg_hold_days": 13.8,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 321,
+          "avg": 1.5
+        }
+      },
+      "yearly_pct": {
+        "2021": 3.6,
+        "2022": -0.1,
+        "2023": 12.1,
+        "2024": 9.9,
+        "2025": 16.1,
+        "2026": 21.2
+      }
+    },
+    "V8b_제안+리스크0.7%": {
+      "trades": 321,
+      "per_year": 53.5,
+      "win_rate": 47.7,
+      "avg_net_pct": 1.63,
+      "avg_win": 10.39,
+      "avg_loss": -6.34,
+      "pf": 1.49,
+      "final_equity": 2225515,
+      "return_pct": 48.4,
+      "mdd_pct": 6.7,
+      "avg_hold_days": 13.8,
+      "by_signal": {
+        "T3_돌파": {
+          "n": 321,
+          "avg": 1.63
+        }
+      },
+      "yearly_pct": {
+        "2021": 1.7,
+        "2022": -0.8,
+        "2023": 8.2,
+        "2024": 8.1,
+        "2025": 11.2,
+        "2026": 13.1
+      }
+    }
+  }
+}
