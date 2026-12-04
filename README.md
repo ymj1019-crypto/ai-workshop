@@ -6,6 +6,7 @@
 - 화면: `index.html` (CSS·JS 포함 단일 파일)
 - 데이터: `data/status.json` — **이 파일 하나만 고치면 화면 전체가 따라옵니다**
 - 다른 AI나 스크립트는 `data/status.json`을 같은 형식으로 덮어쓰기만 하면 됩니다
+- **인수인계서(먼저 읽기)**: `data/handoff.md` — 오이(메인 피클)의 사용량 한도가 끝나면 다음 AI가 이 문서부터 읽고 진행 중인 작업을 이어받습니다
 
 ## 폴더 구조
 
@@ -13,7 +14,9 @@
 ai-office/
 ├─ index.html        화면 (다크/라이트, AI 필터, 카운트다운, 보드)
 ├─ data/
-│  └─ status.json    현황 데이터 (유일한 갱신 지점)
+│  ├─ status.json    현황 데이터 (유일한 갱신 지점)
+│  ├─ handoff.md     인수인계서 (바통 터치 시 가장 먼저 읽는 문서)
+│  └─ reports/       AI별 조사·설계 보고서
 └─ README.md
 ```
 
