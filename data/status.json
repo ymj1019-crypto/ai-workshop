@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T23:15:00+09:00",
+    "updated_at": "2026-12-04T23:25:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -58,9 +58,9 @@
       "accent": "#5eead4",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "결정 모달 배지 수정 · 모바일 IA 개선안 5건 반영",
+      "headline": "업무센터 3탭 재설계안 · 터치→피클 전달 UX 조사 완료",
       "note": "기기 캘린더·연락처·GitHub 연결됨 · 아침 브리핑 운영 중",
-      "updated_at": "2026-12-04T23:15:00+09:00"
+      "updated_at": "2026-12-04T23:25:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -227,6 +227,15 @@
     }
   ],
   "tasks": [
+    {
+      "id": "taboi-dashboard-redesign-20261204",
+      "title": "업무센터 대시보드 전면 개편 및 원터치 전달 UX 조사",
+      "agent": "taboi",
+      "stage": "done",
+      "summary": "3초에 읽히는 3탭(결정·진행·AI) 재설계안, 중복 렌더 7종·숫자 불일치·문구 교체표 정리. 터치→피클 전달은 정적 호스팅 한계를 분석해 4개 대안 비교, 권고는 ①복사·공유시트 정직화 → ②앱 안 미니앱 이원화 → ③필요 시 서버리스. 전문: data/reports/taboi-dashboard-redesign-20261204.md",
+      "updated_at": "2026-12-04T23:25:00+09:00",
+      "done_at": "2026-12-04T23:25:00+09:00"
+    },
     {
       "id": "taboi-sitemap-review-20261204",
       "title": "ai-workshop 모바일 UI 수정 및 사이트맵(IA) 개선 제안",
