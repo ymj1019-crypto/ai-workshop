@@ -370,10 +370,14 @@
   .opt:hover{background:color-mix(in srgb, var(--tint, var(--accent)) 12%, var(--card)); border-color:color-mix(in srgb, var(--tint, var(--accent)) 46%, transparent)}
   .opt:focus-visible{outline:2px solid var(--tint, var(--accent)); outline-offset:2px}
   .opt .k{
-    flex:none; width:18px; height:18px; border-radius:6px; display:grid; place-items:center;
-    font-family:var(--mono); font-size:10px; font-weight:700; color:var(--muted); background:var(--panel-2); border:1px solid var(--line);
+    flex:0 0 22px; width:22px; min-width:22px; height:22px; padding:0; box-sizing:border-box;
+    display:inline-flex; align-items:center; justify-content:center;
+    border-radius:7px; font-family:var(--mono); font-size:11px; font-weight:700; line-height:1;
+    font-variant-numeric:tabular-nums; text-align:center; white-space:nowrap; overflow:visible;
+    color:var(--muted); background:var(--panel-2); border:1px solid var(--line);
+    -webkit-text-size-adjust:100%; text-size-adjust:100%;
   }
-  .opt .txt{flex:1 1 auto; min-width:0; font-weight:600; letter-spacing:-.01em}
+  .opt .txt{flex:1 1 auto; min-width:0; font-weight:600; letter-spacing:-.01em; overflow-wrap:anywhere}
   .opt .rec{flex:none; font-size:9.5px; font-weight:700; color:var(--accent); border:1px solid color-mix(in srgb, var(--accent) 38%, transparent); background:color-mix(in srgb, var(--accent) 10%, transparent); padding:1px 6px; border-radius:5px}
   .opt .copy{flex:none; font-size:10px; color:var(--dim); font-family:var(--mono); letter-spacing:.02em}
   .opt.is-copied{border-color:var(--good); background:color-mix(in srgb, var(--good) 12%, var(--card))}
@@ -386,6 +390,18 @@
   .opt-sep{display:flex; align-items:center; gap:8px; margin:9px 0 2px; font-size:10px; color:var(--dim); font-family:var(--mono); letter-spacing:.12em}
   .opt-sep::after{content:""; flex:1 1 auto; height:1px; background:var(--line)}
   .hint{margin:10px 0 0; font-size:10.5px; color:var(--dim)}
+  /* 안건 전체 지시 ↔ 선택지 지시 구분 */
+  .opt-label{display:flex; align-items:baseline; gap:6px; flex-wrap:wrap; margin:0 0 6px; line-height:1.45}
+  .opt-label b{font-size:11px; font-weight:800; letter-spacing:-.01em; color:var(--text)}
+  .opt-label span{font-size:10.5px; color:var(--dim)}
+  .lead-list{display:flex; flex-direction:column; gap:9px}
+  .lead-dec{padding:12px 12px 13px; border-radius:12px; background:var(--panel-2); border:1px solid var(--line)}
+  .lead-dec .lead-top{display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:7px}
+  .lead-dec h4{margin:0 0 5px; font-size:13.5px; font-weight:800; letter-spacing:-.01em; line-height:1.4}
+  .lead-dec .lead-sum{margin:0 0 10px; font-size:11.5px; color:var(--muted); line-height:1.6}
+  .lead-dec .lead-group + .lead-group{margin-top:10px}
+  .lead-dec .opt{background:var(--card)}
+  .lead-dec .opt.is-prompt{background:color-mix(in srgb, var(--tint, var(--accent)) 12%, var(--card))}
 
   /* schedules */
   .sch-next{
@@ -589,6 +605,16 @@
     .sch-next{padding:15px 16px}
     .modal{padding:10px}
     .modal-card{padding:16px 16px 18px; max-height:92vh}
+    .hint{margin-top:8px; line-height:1.55}
+  }
+
+  /* 좁은 폰(360~430px) — 배지·선택지가 잘리지 않게 */
+  @media (max-width:430px){
+    .opt{padding:9px 10px; gap:8px}
+    .opt .copy{display:none}
+    .opt .txt{font-size:12px; line-height:1.45}
+    .opt .rec{font-size:9px; padding:1px 5px}
+    .lead-dec{padding:11px 10px 12px}
   }
 
   /* 노트북처럼 화면 높이가 낮을 때 — 스테이지가 잘리지 않게 */
@@ -1219,12 +1245,13 @@
     }
     box.innerHTML = list.map(function(d){
       var prompt = d.copy_prompt
-        ? '<button type="button" class="opt is-prompt" data-copy="' + esc(d.copy_prompt) + '" aria-label="전달 문구 복사">' +
+        ? '<p class="opt-label"><b>① 안건 전체를 그대로 지시하기</b><span>고르지 않고 이 문구만 보내도 됩니다</span></p>' +
+          '<button type="button" class="opt is-prompt" data-copy="' + esc(d.copy_prompt) + '" aria-label="안건 전체 지시 문구 복사">' +
             '<span class="k" aria-hidden="true">↗</span>' +
             '<span class="txt">이 안건 그대로 전달하기</span>' +
             '<span class="copy">문구 복사</span>' +
           '</button>' +
-          '<div class="opt-sep">또는 답을 고르기</div>'
+          '<div class="opt-sep">② 또는 아래 선택지 중 하나 고르기</div>'
         : '';
       var opts = (d.options || []).map(function(o, i){
         return '<button type="button" class="opt" data-copy="' + esc(o.message || o.label) + '" aria-label="' + esc(o.label) + ' 문구 복사">' +
@@ -1633,21 +1660,38 @@
     if (!decs.length){
       html = '<div class="modal-block"><div class="mini"><div class="mini-row"><span class="badge">완료</span><div class="body">지금 결정을 기다리는 안건이 없습니다.<span>새 안건이 올라오면 이 명패에 숫자로 표시됩니다.</span></div></div></div></div>';
     } else {
-      html = '<div class="modal-block"><h5>결정 대기 · ' + decs.length + '</h5><div class="mini">' +
+      html = '<div class="modal-block"><h5>결정 대기 · ' + decs.length + '</h5><div class="lead-list">' +
         decs.map(function(d){
-          var main = d.copy_prompt
-            ? '<button type="button" class="opt is-prompt" data-copy="' + esc(d.copy_prompt) + '" style="margin-top:6px">' +
-                '<span class="k">↗</span><span class="txt">이 안건 그대로 전달하기</span><span class="copy">문구 복사</span></button>'
+          /* ① 안건 전체를 그대로 지시하는 문구 */
+          var prompt = d.copy_prompt
+            ? '<div class="lead-group">' +
+                '<p class="opt-label"><b>① 안건 전체를 그대로 지시하기</b><span>선택하지 않고 이 문구만 보내도 됩니다</span></p>' +
+                '<button type="button" class="opt is-prompt" data-copy="' + esc(d.copy_prompt) + '" aria-label="안건 전체 지시 문구 복사">' +
+                  '<span class="k" aria-hidden="true">↗</span><span class="txt">이 안건 그대로 전달하기</span><span class="copy">문구 복사</span></button>' +
+              '</div>'
             : '';
-          var opts = (d.options || []).map(function(o){
-            return '<button type="button" class="opt" data-copy="' + esc(o.message || o.label) + '" style="margin-top:6px">' +
-              '<span class="k">›</span><span class="txt">' + esc(o.label) + '</span>' +
+          /* ② 아래 선택지 중 하나를 고르는 문구 — 섹션 카드와 같은 번호 배지(1·2·3) */
+          var opts = (d.options || []).map(function(o, i){
+            return '<button type="button" class="opt" data-copy="' + esc(o.message || o.label) + '" aria-label="' + esc(o.label) + ' 문구 복사">' +
+              '<span class="k" aria-hidden="true">' + (i + 1) + '</span><span class="txt">' + esc(o.label) + '</span>' +
               (o.recommended ? '<span class="rec">추천</span>' : '') +
               '<span class="copy">문구 복사</span></button>';
           }).join('');
-          return '<div class="mini-row"><span class="badge">' + esc(agentOf(d.agent) ? agentOf(d.agent).name : d.agent) + '</span>' +
-            '<div class="body">' + esc(d.title) + '<span>' + esc(d.summary || '') + '</span>' + main + opts + '</div></div>';
-        }).join('') + '</div></div>';
+          var optBlock = opts
+            ? '<div class="lead-group">' +
+                '<p class="opt-label"><b>' + (d.copy_prompt ? '② ' : '') + '아래 선택지 중 하나를 골라 지시하기</b><span>고른 답이 담긴 문구로 복사됩니다</span></p>' +
+                '<div class="options">' + opts + '</div>' +
+              '</div>'
+            : '';
+          return '<article class="lead-dec" style="--tint:' + esc(agentTint(d.agent)) + '">' +
+            '<div class="lead-top">' + agentTag(d.agent) +
+              (d.asked_at ? '<span class="tag">' + esc(relTime(d.asked_at)) + '</span>' : '') + '</div>' +
+            '<h4>' + esc(d.title) + '</h4>' +
+            '<p class="lead-sum">' + esc(d.summary || '') + '</p>' +
+            prompt + optBlock +
+          '</article>';
+        }).join('') + '</div>' +
+        '<p class="hint">누르면 전달 문구가 복사됩니다 · 실제 전송은 채팅에 붙여넣어 주세요</p></div>';
     }
     html += '<div class="modal-cta"><button type="button" class="opt" data-scroll="#decisions" data-close="1">' +
       '<span class="k">↓</span><span class="txt">결정 섹션으로 이동</span></button></div>';
