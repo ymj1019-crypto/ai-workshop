@@ -3,8 +3,8 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "1.0.0",
-    "updated_at": "2026-12-04T21:20:02+09:00",
-    "updated_by": "oi",
+    "updated_at": "2026-12-04T21:51:30+09:00",
+    "updated_by": "gptdot",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다."
   },
   "agents": [
@@ -427,6 +427,15 @@
       "stage": "review",
       "summary": "5년 백테스트로 진입 필터·체제 판단·청산 3단 구조 확정. 설계서 data/reports/oi-trading-upgrade-20261204.md, 코드 kis-trader-upgrade/(strategy_v2·단위테스트·백테스트). 1회 한도 유지·주간 후보 매수 여부 등 4개 결정 대기.",
       "updated_at": "2026-12-04T21:20:02+09:00"
+    },
+    {
+      "id": "gptdot-wuji-oneui-20261204",
+      "title": "Y700 무극 TB324ZC One UI 포팅롬 조사 · 점점",
+      "agent": "gptdot",
+      "stage": "done",
+      "summary": "One UI 9 원본과 일치하는 공개 미러 미확인, 미스토리 첨부 미확인. 무극용 Evolution X 12.4 배포 목록 확인. 전문: data/reports/gptdot-wuji-oneui-20261204.md",
+      "updated_at": "2026-12-04T21:51:30+09:00",
+      "done_at": "2026-12-04T21:51:30+09:00"
     }
   ]
 }
