@@ -1,0 +1,256 @@
+{
+  "schema_version": "1.0",
+  "meta": {
+    "title": "AI OFFICE · 업무센터 현황판",
+    "version": "1.0.0",
+    "updated_at": "2026-12-04T15:52:00+09:00",
+    "updated_by": "oi",
+    "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다."
+  },
+  "agents": [
+    {
+      "id": "oi",
+      "name": "오이",
+      "alias": "피클",
+      "emoji": "🥒",
+      "role": "개인 비서 · 실행 담당",
+      "accent": "#7ee787",
+      "status": "working",
+      "status_text": "작업 중",
+      "headline": "자동매매 실행 확인, Y700 대안 롬 비교, 주간 리포트 준비",
+      "note": "예약 작업 4건 운영 중 · 오늘 20:04 OCI 가입 재시도",
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "instinct",
+      "name": "인스팅트",
+      "alias": "",
+      "emoji": "⚡",
+      "role": "연동 준비",
+      "accent": "#a78bfa",
+      "status": "idle",
+      "status_text": "대기 중",
+      "headline": "아직 연동 전입니다",
+      "note": "data/status.json에 항목을 추가하면 이 화면에 바로 표시됩니다.",
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "gptdot",
+      "name": "GPT닷",
+      "alias": "",
+      "emoji": "🤖",
+      "role": "연동 준비",
+      "accent": "#7cc4ff",
+      "status": "idle",
+      "status_text": "대기 중",
+      "headline": "아직 연동 전입니다",
+      "note": "data/status.json에 항목을 추가하면 이 화면에 바로 표시됩니다.",
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    }
+  ],
+  "decisions": [
+    {
+      "id": "y700-rom-choice",
+      "title": "Y700 대안 롬 — 어느 쪽부터 볼까요",
+      "agent": "oi",
+      "summary": "정식 One UI 9 포팅롬 배포글이 내려갔습니다. 남은 후보는 네이버 카페 '미스토리'의 회원 전용 글(One UI 계열)과 Evolution X 12.4(Android 17) 두 가지입니다. 둘 중 어느 쪽을 먼저 확인할지 정해 주세요.",
+      "asked_at": "2026-12-04T15:52:00+09:00",
+      "options": [
+        {
+          "id": "mistori",
+          "label": "미스토리 카페 글부터 확인",
+          "recommended": true,
+          "message": "Y700은 미스토리 카페 글부터 볼게. 가입·열람 방법과 글에 올라온 롬 정보 정리해줘."
+        },
+        {
+          "id": "evolutionx",
+          "label": "Evolution X 12.4로 진행",
+          "recommended": false,
+          "message": "Y700은 Evolution X 12.4로 갈게. 설치 절차와 초기화·유심 주의사항 정리해줘."
+        },
+        {
+          "id": "hold",
+          "label": "일단 보류",
+          "recommended": false,
+          "message": "Y700 롬은 일단 보류할게. 새 배포글이나 미러가 올라오면 알려줘."
+        }
+      ]
+    },
+    {
+      "id": "kis-openapi-test",
+      "title": "한투 OpenAPI — 집 PC 테스트 이어서 진행",
+      "agent": "oi",
+      "summary": "앱키 재발급과 실행 환경 설정이 남아 있어 계좌 연결이 아직 확인되지 않았습니다. 오늘 저녁에 이어서 확인할지, 주말로 미룰지 정해 주세요.",
+      "asked_at": "2026-12-04T15:52:00+09:00",
+      "options": [
+        {
+          "id": "tonight",
+          "label": "오늘 저녁에 이어서 확인",
+          "recommended": true,
+          "message": "한투 OpenAPI는 오늘 저녁 집 PC에서 이어서 확인하자. 키 재발급부터 같이 진행해줘."
+        },
+        {
+          "id": "weekend",
+          "label": "주말에 몰아서",
+          "recommended": false,
+          "message": "한투 OpenAPI 테스트는 주말에 몰아서 하자. 그때 다시 알려줘."
+        },
+        {
+          "id": "hold",
+          "label": "일단 보류",
+          "recommended": false,
+          "message": "한투 OpenAPI 테스트는 잠시 보류할게. 진행할 때 다시 챙겨줘."
+        }
+      ]
+    }
+  ],
+  "schedules": [
+    {
+      "id": "oci-signup-retry",
+      "title": "OCI 계정 가입 재시도",
+      "agent": "oi",
+      "at": "2026-12-04T20:04:00+09:00",
+      "repeat": "once",
+      "repeat_label": "오늘 1회",
+      "status": "active",
+      "note": "카드사 영문 청구 주소 확인 후 재시도 · 계정이 열리면 종량제로 전환"
+    },
+    {
+      "id": "weekly-invest-report",
+      "title": "주간 30일 투자 이슈 리포트",
+      "agent": "oi",
+      "at": "2026-12-07T08:13:00+09:00",
+      "repeat": "weekly",
+      "repeat_label": "매주 월 08:13",
+      "status": "active",
+      "note": "최근 30일 이슈와 급등 조짐 3건 정리"
+    },
+    {
+      "id": "mail-cleanup",
+      "title": "메일함 자동 정리",
+      "agent": "oi",
+      "at": "2026-12-07T08:03:00+09:00",
+      "repeat": "weekly",
+      "repeat_label": "매주 월 08:03",
+      "status": "active",
+      "note": "광고·알림 메일 분류 후 정리"
+    },
+    {
+      "id": "y700-watch",
+      "title": "Y700 포팅 배포글 감시",
+      "agent": "oi",
+      "at": "2026-12-04T15:49:00+09:00",
+      "repeat": "hourly",
+      "repeat_label": "매시간",
+      "status": "active",
+      "note": "새 배포글·미러 링크 확인"
+    },
+    {
+      "id": "ironman-reply",
+      "title": "고성 70.3 답장 확인",
+      "agent": "oi",
+      "at": "2026-12-03T19:43:00+09:00",
+      "repeat": "once",
+      "repeat_label": "일시정지",
+      "status": "paused",
+      "note": "환불 답장 대기 · 감시 중단 상태"
+    }
+  ],
+  "tasks": [
+    {
+      "id": "oci-retry-prep",
+      "title": "OCI 계정 가입 재시도 준비",
+      "agent": "oi",
+      "stage": "queued",
+      "summary": "카드사 영문 청구 주소와 입력 주소를 맞춘 뒤 재시도. 계정이 열리면 종량제 전환까지 진행.",
+      "due": "오늘 20:04",
+      "priority": "high",
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "instinct-onboard",
+      "title": "인스팅트 연동 준비",
+      "agent": "instinct",
+      "stage": "queued",
+      "summary": "data/status.json에 항목을 추가하면 이 보드와 부스 카드에 바로 표시됩니다.",
+      "placeholder": true,
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "gptdot-onboard",
+      "title": "GPT닷 연동 준비",
+      "agent": "gptdot",
+      "stage": "queued",
+      "summary": "data/status.json에 항목을 추가하면 이 보드와 부스 카드에 바로 표시됩니다.",
+      "placeholder": true,
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "y700-rom-compare",
+      "title": "Y700 대안 롬 비교 조사",
+      "agent": "oi",
+      "stage": "doing",
+      "summary": "미스토리 카페 글과 Evolution X 12.4의 조건·설치 난이도·유심 영향 비교 정리 중.",
+      "progress": 40,
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "invest-report-2",
+      "title": "주간 투자 이슈 리포트 2회차 준비",
+      "agent": "oi",
+      "stage": "doing",
+      "summary": "12-07 실행 예정. 최근 30일 이슈 후보와 급등 조짐 후보를 미리 추려 두는 중.",
+      "progress": 20,
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "kis-pc-test",
+      "title": "한투 OpenAPI 집 PC 실행 확인",
+      "agent": "oi",
+      "stage": "review",
+      "summary": "앱키 재발급과 실행 스크립트 확인 대기. 계좌 연결 성공 여부는 아직 미확인.",
+      "priority": "high",
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "y700-rom-pick",
+      "title": "Y700 롬 최종 선택",
+      "agent": "oi",
+      "stage": "review",
+      "summary": "미스토리(One UI 계열) / Evolution X 12.4 중 어느 쪽으로 갈지 결정 대기.",
+      "updated_at": "2026-12-04T15:52:00+09:00"
+    },
+    {
+      "id": "done-invest-report-1",
+      "title": "30일 투자 이슈 리포트 1회차 전달",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "핵심 이슈 3건과 급등 조짐 3선 정리해 전달 완료.",
+      "done_at": "2026-12-03T20:20:00+09:00"
+    },
+    {
+      "id": "done-stock-miniapp",
+      "title": "'주식 시세·가상추적' 미니앱 등록",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "관심종목 신호와 가상매매를 기록하는 미니앱을 '내 앱'에 등록.",
+      "done_at": "2026-12-03T09:37:00+09:00"
+    },
+    {
+      "id": "done-y700-info",
+      "title": "Y700 포팅롬 V1.3.1 정보·설치 조건 정리",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "파일 정보·설치 순서·초기화 주의사항을 한 장으로 정리.",
+      "done_at": "2026-12-02T11:50:00+09:00"
+    },
+    {
+      "id": "done-mail-schedule",
+      "title": "메일함 자동 정리 예약 등록",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "광고·알림 메일을 매주 분류해 정리하는 예약 작업 등록.",
+      "done_at": "2026-11-30T16:46:00+09:00"
+    }
+  ]
+}
