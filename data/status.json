@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.0",
-    "updated_at": "2026-12-05T02:45:00+09:00",
+    "updated_at": "2026-12-05T06:48:00+09:00",
     "updated_by": "oi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -102,34 +102,6 @@
           "label": "일단 보류",
           "recommended": false,
           "message": "Y700 롬은 일단 보류할게. 새 배포글이나 미러가 올라오면 알려줘."
-        }
-      ]
-    },
-    {
-      "id": "kis-v3-shadow-start",
-      "title": "한투 앱키 재발급하고 v3 섀도 운용 시작할까요?",
-      "agent": "oi",
-      "summary": "5개 AI 설계를 합친 v3 청사진과 실행 모듈 초안이 준비됐습니다. 앱키를 새로 발급하고 집 PC에서 모의(DRY_RUN)로 4주 운용을 시작할지 정해 주세요.",
-      "copy_prompt": "한투 앱키 재발급부터 v3 섀도(DRY_RUN) 시작까지 진행해 줘. 실주문은 켜지 말고 4주 기록만 남겨 줘.",
-      "asked_at": "2026-12-05T02:45:00+09:00",
-      "options": [
-        {
-          "id": "start",
-          "label": "앱키 재발급 후 v3 섀도 시작",
-          "recommended": true,
-          "message": "앱키 재발급하고 v3를 DRY_RUN으로 시작하자. 실주문은 절대 켜지 말고 4주 기록 남겨줘."
-        },
-        {
-          "id": "weekend",
-          "label": "주말에 집 PC에서 직접 확인",
-          "recommended": false,
-          "message": "주말에 집 PC에서 직접 확인할게. 그때 앱키 재발급부터 같이 진행하자."
-        },
-        {
-          "id": "hold",
-          "label": "일단 보류",
-          "recommended": false,
-          "message": "v3 섀도 시작은 일단 보류할게. 준비되면 다시 알려줘."
         }
       ]
     },
@@ -360,9 +332,9 @@
       "title": "한투 OpenAPI 집 PC 실행 확인",
       "agent": "oi",
       "stage": "review",
-      "summary": "앱키 재발급과 실행 스크립트 확인 대기. 계좌 연결 성공 여부는 아직 미확인.",
+      "summary": "한투 새 앱키 `.env` 교체 완료 — 점점에게 `run_check`·`FID_TRGT_EXLS_CLS_CODE` 실호출 대조 및 v3 섀도 운용 시작 대기.",
       "priority": "high",
-      "updated_at": "2026-12-04T15:52:00+09:00"
+      "updated_at": "2026-12-05T06:48:00+09:00"
     },
     {
       "id": "y700-rom-pick",
