@@ -277,7 +277,7 @@
 - 한국투자증권 「해외주식 시장별 매매안내 — 매매수수료」 — <https://securities.koreainvestment.com/main/bond/research/_static/TF03ca050000.jsp>
 - SEC 「Section 31 Transaction Fee Rate Advisory for FY2026」(2026-02-27) — <https://www.sec.gov/rules-regulations/fee-rate-advisories/2026-2>
 - FINRA 「Information Notice 2026-03-17」 / SR-FINRA-2026-021(TAF 한시 면제) — <https://www.finra.org/rules-guidance/notices/information-notice-20260317>
-- 국세청 「세액계산요령 — 주식등 양도소득세」·「해외주식과 세금」·2025년 귀속 확정신고 안내 — <https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=8800&mi=12274>
-- 시세 기준: SPY·QQQ 2026-12-04 종가 — <https://stockanalysis.com/etf/spy/>, <https://stockanalysis.com/etf/qqq/>
+- 국세청 「세액계산요령 — 주식등 양도소득세」·「해외주식과 세금」·2025년 귀속 확정신고 안내 — [nts.go.kr 세액계산요령](https://www.nts.go.kr/nts/cm/cntnts/cntntsView.do?cntntsId=8800&mi=12274)
+- 시세 기준: SPY·QQQ 2026-12-04 종가 — [SPY](https://stockanalysis.com/etf/spy/), [QQQ](https://stockanalysis.com/etf/qqq/)
 
 > 공개 문서이므로 계좌번호·보유종목·실제 잔고 같은 개인 정보는 이 보고서에 담지 않았습니다.
