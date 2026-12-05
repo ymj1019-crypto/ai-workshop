@@ -116,7 +116,10 @@
     background:color-mix(in srgb, var(--c, #3182F6) 14%, #fff);
     border:1px solid var(--line);
   }
-  .av-sm{width:22px; height:22px; font-size:12px; border:0; background:color-mix(in srgb, var(--c, #3182F6) 16%, #fff)}
+  .av-sm{width:24px; height:24px; font-size:12px; border:0; background:color-mix(in srgb, var(--c, #3182F6) 16%, #fff)}
+  .av .aico{display:block}
+  .aico-in{display:inline-block; vertical-align:-4px; margin-right:3px}
+  .aico-in .aico{display:block}
   .dec-q{margin:10px 0 6px; font-size:16.5px; font-weight:700; line-height:1.4; letter-spacing:-.015em}
   .dec-sum{margin:0; font-size:13.5px; line-height:1.62; color:var(--tx-2); word-break:keep-all}
   .opts{display:grid; gap:8px; margin-top:14px}
@@ -381,7 +384,7 @@
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
     <div class="sheet-head">
       <button class="icon-btn" id="backBtn" type="button" aria-label="뒤로" hidden>‹</button>
-      <span class="av" id="sheetAv" aria-hidden="true">🥒</span>
+      <span class="av" id="sheetAv" aria-hidden="true"></span>
       <div class="sheet-id">
         <h2 id="sheetTitle">보고서</h2>
         <p id="sheetSub"></p>
@@ -514,9 +517,58 @@
     var a = agentOf(id);
     return (a && a.name) || 'AI';
   }
-  function agentEmoji(id){
+  /* ---------- agent icons (custom inline SVG) ---------- */
+  var ICON = {
+    oi:       { ink: '#8B7CF6' },
+    taboi:    { ink: '#14B8A6' },
+    mugeuk:   { ink: '#F97316' },
+    gptdot:   { ink: '#2563EB' },
+    instinct: { ink: '#F59E0B' }
+  };
+  var ICON_BODY = {
+    /* 오이 · lilac rounded ㅇ critter */
+    oi: '<circle cx="16" cy="15.6" r="9.5" fill="none" stroke="currentColor" stroke-width="2.8"/>' +
+        '<circle cx="12.7" cy="14" r="1.7" fill="currentColor"/>' +
+        '<circle cx="19.3" cy="14" r="1.7" fill="currentColor"/>' +
+        '<path d="M13.9 18.9c1.3 1.4 3 1.4 4.3 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    /* 탭오이 · mint ㅌ critter */
+    taboi: '<path d="M8.8 9.2h14.4M8.8 16h14.4M8.8 22.8h14.4M8.8 9.2v13.6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<circle cx="14.6" cy="12.6" r="1.5" fill="currentColor"/>' +
+        '<circle cx="20" cy="12.6" r="1.5" fill="currentColor"/>',
+    /* 무극이 · coral rounded ㅁ critter */
+    mugeuk: '<rect x="6.9" y="6.9" width="18.2" height="18.2" rx="6.2" fill="none" stroke="currentColor" stroke-width="2.8"/>' +
+        '<circle cx="12.7" cy="14.2" r="1.7" fill="currentColor"/>' +
+        '<circle cx="19.3" cy="14.2" r="1.7" fill="currentColor"/>' +
+        '<path d="M14.3 19.3h3.4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
+    /* 점점 · indigo multi-dot */
+    gptdot: '<circle cx="11.6" cy="11.6" r="2.9" fill="currentColor"/>' +
+        '<circle cx="20.4" cy="11.6" r="2.1" fill="currentColor" fill-opacity=".42"/>' +
+        '<circle cx="11.6" cy="20.4" r="2.1" fill="currentColor" fill-opacity=".42"/>' +
+        '<circle cx="20.4" cy="20.4" r="2.9" fill="currentColor"/>',
+    /* 인스팅트 · amber lightning */
+    instinct: '<path d="M19.6 3.4 8.2 17.6h6.1L12.4 28.6 23.8 14.4h-6.2z" fill="currentColor"/>',
+    _fallback: '<rect x="7" y="7" width="18" height="18" rx="6" fill="none" stroke="currentColor" stroke-width="2.6"/>' +
+        '<circle cx="12.7" cy="14.2" r="1.6" fill="currentColor"/>' +
+        '<circle cx="19.3" cy="14.2" r="1.6" fill="currentColor"/>'
+  };
+  function agentInk(id){
+    if (Object.prototype.hasOwnProperty.call(ICON, id)) return ICON[id].ink;
     var a = agentOf(id);
-    return (a && a.emoji) || '🤖';
+    return (a && a.accent) || '#3182F6';
+  }
+  function agentIcon(id, size){
+    var s = size || 28;
+    var body = Object.prototype.hasOwnProperty.call(ICON_BODY, id) ? ICON_BODY[id] : ICON_BODY._fallback;
+    return '<svg class="aico" width="' + s + '" height="' + s + '" viewBox="0 0 32 32" ' +
+      'shape-rendering="geometricPrecision" aria-hidden="true" focusable="false">' + body + '</svg>';
+  }
+  function agentIcoInline(id, size){
+    return '<span class="aico-in" style="color:' + esc(agentInk(id)) + '">' + agentIcon(id, size || 18) + '</span>';
+  }
+  function agentAvatar(id, size, sm){
+    var ink = agentInk(id);
+    return '<span class="av' + (sm ? ' av-sm' : '') + '" style="--c:' + esc(ink) + ';color:' + esc(ink) + '" aria-hidden="true">' +
+      agentIcon(id, size) + '</span>';
   }
 
   var STAGE = {
@@ -646,8 +698,6 @@
 
   /* ---------- decisions ---------- */
   function decisionCard(d){
-    var a = agentOf(d.agent);
-    var tint = (a && a.accent) || '#3182F6';
     var name = agentName(d.agent);
     var opts = (d.options || []).map(function(o){
       var label = o.label || '';
@@ -668,7 +718,7 @@
 
     return '<article class="card dec" data-id="' + esc(d.id) + '">' +
       '<div class="dec-meta">' +
-        '<span class="av av-sm" style="--c:' + esc(tint) + '" aria-hidden="true">' + esc(agentEmoji(d.agent)) + '</span>' +
+        agentAvatar(d.agent, 18, true) +
         '<span class="who">' + esc(name) + '</span>' +
         (d.asked_at ? '<span class="rel">' + esc(rel(d.asked_at)) + '</span>' : '') +
       '</div>' +
@@ -772,7 +822,7 @@
     var status = a.status_text || (working ? '작업 중' : '대기 중');
     var sub = plain(a.headline || a.note || '');
     return '<button class="arow" type="button" data-agent="' + esc(a.id) + '">' +
-      '<span class="av" style="--c:' + esc(a.accent || '#3182F6') + '" aria-hidden="true">' + esc(a.emoji || '🤖') + '</span>' +
+      agentAvatar(a.id, 28) +
       '<span class="arow-main">' +
         '<span class="arow-name">' + esc(a.name || 'AI') + '</span>' +
         '<span class="arow-sub">' + esc(sub || a.role || '') + '</span>' +
@@ -806,7 +856,7 @@
         '<div class="trow-top">' +
           (opts.hideStage ? '' : stageChip(t.stage)) +
           (t.priority === 'high' ? '<span class="flag">급함</span>' : '') +
-          '<span class="agt">' + esc(agentEmoji(t.agent)) + ' ' + esc(agentName(t.agent)) + '</span>' +
+          '<span class="agt">' + agentIcoInline(t.agent, 18) + esc(agentName(t.agent)) + '</span>' +
           (opts.showDoneAt && (t.done_at || t.updated_at)
             ? '<span class="due">' + esc(rel(t.done_at || t.updated_at)) + '</span>'
             : (t.due ? '<span class="due">' + esc(t.due) + '</span>' : '')) +
@@ -1052,8 +1102,9 @@
     if (top.kind === 'agent'){
       var a = agentOf(top.id) || { id: top.id };
       $('#sheetAv').hidden = false;
-      $('#sheetAv').textContent = a.emoji || '🤖';
-      $('#sheetAv').style.setProperty('--c', a.accent || '#3182F6');
+      $('#sheetAv').innerHTML = agentIcon(a.id, 30);
+      $('#sheetAv').style.setProperty('--c', agentInk(a.id));
+      $('#sheetAv').style.color = agentInk(a.id);
       $('#sheetTitle').textContent = a.name || 'AI';
       $('#sheetSub').textContent = a.role || '';
       body.innerHTML = agentBody(a);
