@@ -670,7 +670,7 @@
       '<div class="dec-meta">' +
         '<span class="av av-sm" style="--c:' + esc(tint) + '" aria-hidden="true">' + esc(agentEmoji(d.agent)) + '</span>' +
         '<span class="who">' + esc(name) + '</span>' +
-        (d.asked_at ? '<span class="rel">· ' + esc(rel(d.asked_at)) + '</span>' : '') +
+        (d.asked_at ? '<span class="rel">' + esc(rel(d.asked_at)) + '</span>' : '') +
       '</div>' +
       '<h3 class="dec-q">' + esc(plain(d.title)) + '</h3>' +
       (d.summary ? '<p class="dec-sum">' + esc(plain(d.summary)) + '</p>' : '') +
