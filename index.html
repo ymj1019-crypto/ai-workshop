@@ -54,11 +54,14 @@
     border-bottom:1px solid var(--line);
   }
   .top-in{
-    max-width:720px; margin:0 auto; padding:14px 16px 12px;
+    max-width:720px; margin:0 auto; padding:10px 16px 8px;
     display:flex; align-items:center; justify-content:space-between; gap:12px;
   }
+  .brand{min-width:0}
   .brand h1{margin:0; font-size:19px; font-weight:700; letter-spacing:-.02em; line-height:1.3}
-  .sync{display:flex; align-items:center; gap:6px; margin-top:3px; font-size:12.5px; color:var(--muted)}
+  .sync{display:flex; align-items:center; gap:6px; margin:2px 0 0; font-size:12px; color:var(--muted)}
+  .sync b{color:var(--tx); font-weight:700}
+  .sync .sum-t{color:var(--muted); font-variant-numeric:tabular-nums}
   .dot{width:6px; height:6px; border-radius:50%; background:var(--dim); flex:none; transition:background .2s}
   .dot.ok{background:#12B76A}
   .dot.load{background:#F79009; animation:blink 1.2s ease-in-out infinite}
@@ -77,10 +80,37 @@
   /* ---------- layout ---------- */
   main{max-width:720px; margin:0 auto; padding:8px 16px 0}
   .sec{margin-top:26px}
-  .sec-head{display:flex; align-items:baseline; gap:8px; padding:0 2px 10px}
+  .sec-head{display:flex; align-items:flex-start; justify-content:space-between; gap:8px; padding:0 2px 10px}
   .sec-head h2{margin:0; font-size:15.5px; font-weight:700; letter-spacing:-.015em; color:var(--tx)}
-  .sec-head .n{font-size:12.5px; color:var(--muted); font-weight:500}
+  .sec-sub{margin:2px 0 0; font-size:12px; line-height:1.45; color:var(--muted); word-break:keep-all}
+  .sec-head .n{flex:none; padding-top:2px; font-size:12.5px; color:var(--muted); font-weight:500}
   .sec-head .n:empty{display:none}
+  .subsec{margin-top:24px}
+
+  /* ---------- tabs & panels ---------- */
+  .tabs-wrap{max-width:720px; margin:0 auto; padding:0 16px 9px}
+  .tabbar{display:flex; gap:3px; padding:3px; border-radius:12px; background:var(--gray-soft)}
+  .tab{
+    flex:1; min-width:0; height:32px; display:flex; align-items:center; justify-content:center; gap:6px;
+    border-radius:9px; font-size:13px; font-weight:600; letter-spacing:-.01em; color:var(--tx-2);
+    transition:background .15s, color .15s, box-shadow .15s;
+  }
+  .tab:hover{color:var(--tx)}
+  .tab.is-on{background:var(--card); color:var(--tx); box-shadow:0 1px 2px rgba(17,24,39,.08), 0 0 0 1px rgba(17,24,39,.025)}
+  .tab-n{
+    min-width:17px; height:17px; padding:0 4px; border-radius:999px;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:10.5px; font-weight:700; font-variant-numeric:tabular-nums;
+    color:var(--muted); background:rgba(17,24,39,.055);
+  }
+  .tab-n:empty{display:none}
+  .tab.is-on .tab-n{background:var(--blue-soft); color:var(--blue-ink)}
+  .tab-n.is-zero{background:transparent; color:var(--dim)}
+  .panels{display:block}
+  .panel{display:none; margin-top:16px}
+  .panels[data-view="dec"] #panelDec,
+  .panels[data-view="prog"] #panelProg,
+  .panels[data-view="ai"] #panelAi{display:block}
   .card{
     background:var(--card); border:1px solid var(--line); border-radius:var(--r);
     box-shadow:var(--sh);
@@ -156,16 +186,17 @@
 
   /* ---------- agents ---------- */
   .arow{
-    width:100%; display:grid; grid-template-columns:34px minmax(0,1fr) auto 10px;
+    width:100%; display:grid; grid-template-columns:34px minmax(0,1fr) 12px;
     align-items:center; gap:11px; padding:12px 14px; text-align:left;
     transition:background .14s;
   }
   .arow:hover{background:var(--gray-soft-2)}
   .arow:active{background:var(--gray-soft)}
-  .arow-main{min-width:0; display:flex; flex-direction:column; gap:1px}
-  .arow-name{font-size:14px; font-weight:600; letter-spacing:-.01em}
+  .arow-main{min-width:0; display:flex; flex-direction:column; gap:2px}
+  .arow-line{display:flex; align-items:center; gap:8px; min-width:0}
+  .arow-name{min-width:0; font-size:14px; font-weight:600; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
   .arow-sub{font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
-  .arow-st{display:flex; align-items:center; gap:5px; font-size:11.5px; color:var(--muted); white-space:nowrap}
+  .arow-st{margin-left:auto; flex:none; display:flex; align-items:center; gap:5px; font-size:11.5px; color:var(--muted); white-space:nowrap}
   .sdot{width:6px; height:6px; border-radius:50%; background:var(--dim); flex:none}
   .sdot.working{background:var(--blue); animation:blink 2.4s ease-in-out infinite}
   .sdot.idle{background:#C9CDD2}
@@ -197,7 +228,67 @@
   .chip.review{background:var(--amber-soft); color:var(--amber)}
   .chip.queued{background:var(--gray-soft); color:#6B7684}
   .chip.done{background:var(--gray-soft-2); color:var(--muted)}
-  .done-note{padding:10px 16px 14px; font-size:11.5px; color:var(--dim); text-align:center}
+
+  /* ---------- review cards ---------- */
+  .rev{padding:16px}
+  .rev .flagx{font-size:11.5px; font-weight:600; color:var(--red)}
+  .rev-t{margin:9px 0 0; font-size:15.5px; font-weight:700; line-height:1.42; letter-spacing:-.015em; word-break:keep-all}
+  .rev-s{
+    margin:4px 0 0; font-size:13px; line-height:1.6; color:var(--tx-2); word-break:keep-all;
+    display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .rev-btn{
+    margin-top:12px; display:inline-flex; align-items:center; gap:4px;
+    padding:9px 13px; border-radius:10px; background:var(--blue-soft); color:var(--blue-ink);
+    font-size:13px; font-weight:600; line-height:1.3;
+  }
+  .rev-btn:hover{background:#DCEBFE}
+  .subhead{display:flex; align-items:baseline; gap:6px; padding:4px 2px 0; font-size:12.5px; color:var(--muted)}
+  .subhead .st{font-weight:600; color:var(--tx-2)}
+
+  /* ---------- progress extras ---------- */
+  .qempty{margin:0; padding:16px; text-align:center; font-size:12.5px; color:var(--dim)}
+  .qtoggle{
+    width:100%; display:flex; align-items:center; gap:6px; padding:13px 16px;
+    font-size:12.5px; font-weight:600; color:var(--tx-2); text-align:left;
+    transition:background .14s;
+  }
+  .qtoggle:hover{background:var(--gray-soft-2)}
+  .qtoggle .caret{margin-left:auto; color:var(--dim); font-size:12px; line-height:1; transition:transform .15s}
+  .qtoggle[aria-expanded="true"] .caret{transform:rotate(180deg)}
+  .qwrap > * + *{border-top:1px solid var(--line)}
+  .done-more{
+    width:100%; display:flex; align-items:center; gap:6px; padding:13px 16px;
+    font-size:12.5px; font-weight:600; color:var(--blue-ink); text-align:left;
+    transition:background .14s;
+  }
+  .done-more:hover{background:var(--gray-soft-2)}
+  .done-more .mm{color:var(--muted); font-weight:500}
+  .done-more .chev{margin-left:auto}
+
+  /* ---------- report index ---------- */
+  .fchips{
+    display:flex; gap:6px; overflow-x:auto; margin:0 0 12px; padding:0 0 2px;
+    -webkit-overflow-scrolling:touch; scrollbar-width:none;
+  }
+  .fchips::-webkit-scrollbar{display:none}
+  .fchip{
+    flex:none; display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 12px;
+    border-radius:999px; border:1px solid var(--line); background:var(--card);
+    font-size:12.5px; font-weight:600; color:var(--tx-2); white-space:nowrap;
+  }
+  .fchip .fc{font-size:11px; font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums}
+  .fchip:hover{background:var(--gray-soft-2)}
+  .fchip.is-on{background:var(--tx); border-color:var(--tx); color:#fff}
+  .fchip.is-on .fc{color:rgba(255,255,255,.72)}
+  .idx-empty{padding:44px 16px; text-align:center; font-size:13px; color:var(--muted)}
+  .mline-meta{display:flex; align-items:center; gap:6px; margin:3px 0 0; font-size:12px; color:var(--muted)}
+  .abadge{
+    display:inline-flex; align-items:center; padding:1px 7px; border-radius:999px;
+    font-size:11px; font-weight:600; line-height:1.5;
+    background:color-mix(in srgb, var(--c, #3182F6) 13%, #fff);
+    color:color-mix(in srgb, var(--c, #3182F6) 70%, #111827);
+  }
 
   /* ---------- footer ---------- */
   .foot{max-width:720px; margin:34px auto 0; padding:0 18px calc(30px + env(safe-area-inset-bottom))}
@@ -336,6 +427,17 @@
     .trow{padding:15px 18px}
     .arow{padding:13px 16px}
   }
+  @media (min-width: 900px){
+    .top-in{max-width:1160px; padding:16px 28px 14px}
+    .brand h1{font-size:20px}
+    .sync{font-size:12.5px}
+    .tabs-wrap{display:none}
+    main{max-width:1160px; padding:6px 28px 0}
+    .panels{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:22px; align-items:start}
+    .panel{display:block !important; margin-top:16px}
+    .foot{max-width:1160px; padding:0 30px 44px}
+    .subsec{margin-top:26px}
+  }
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation:none !important; transition:none !important}
   }
@@ -347,32 +449,52 @@
   <div class="top-in">
     <div class="brand">
       <h1>AI 업무센터</h1>
-      <p class="sync"><span class="dot load" id="syncDot" aria-hidden="true"></span><span id="updatedAt">불러오는 중</span></p>
+      <p class="sync"><span class="dot load" id="syncDot" aria-hidden="true"></span><span id="headSummary">불러오는 중</span></p>
     </div>
     <button class="refresh" id="refreshBtn" type="button" aria-label="새로고침"><span aria-hidden="true">↻</span></button>
+  </div>
+  <div class="tabs-wrap">
+    <div class="tabbar" id="tabBar" role="tablist" aria-label="보기 전환">
+      <button class="tab is-on" type="button" role="tab" id="tab-dec" data-tab="dec" aria-controls="panelDec" aria-selected="true">결정<span class="tab-n" data-count="dec"></span></button>
+      <button class="tab" type="button" role="tab" id="tab-prog" data-tab="prog" aria-controls="panelProg" aria-selected="false" tabindex="-1">진행<span class="tab-n" data-count="prog"></span></button>
+      <button class="tab" type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="panelAi" aria-selected="false" tabindex="-1">AI<span class="tab-n" data-count="ai"></span></button>
+    </div>
   </div>
 </header>
 
 <main>
-  <section class="sec" aria-labelledby="hDec">
-    <div class="sec-head"><h2 id="hDec">지금 정할 것</h2><span class="n" id="decCount"></span></div>
-    <div class="stack" id="decList"></div>
-  </section>
+  <div class="panels" id="panels" data-view="dec">
+    <section class="panel" id="panelDec" role="tabpanel" aria-labelledby="tab-dec">
+      <div class="sec-head">
+        <div><h2 id="hDec">결정</h2><p class="sec-sub">답을 고르거나 결과를 확인해 주세요</p></div>
+        <span class="n" id="decCount"></span>
+      </div>
+      <div class="stack" id="decList"></div>
+    </section>
 
-  <section class="sec" aria-labelledby="hAgents">
-    <div class="sec-head"><h2 id="hAgents">AI 상태</h2><span class="n" id="agentCount"></span></div>
-    <div class="card list" id="agentList"></div>
-  </section>
+    <section class="panel" id="panelProg" role="tabpanel" aria-labelledby="tab-prog">
+      <div class="sec-head">
+        <div><h2 id="hProg">진행</h2><p class="sec-sub">AI가 지금 하고 있는 일</p></div>
+        <span class="n" id="progCount"></span>
+      </div>
+      <div class="card list" id="progList"></div>
+      <section class="sec subsec" aria-labelledby="hDone">
+        <div class="sec-head">
+          <div><h2 id="hDone">최근 완료</h2><p class="sec-sub">보고서는 전체 보기에서 찾을 수 있어요</p></div>
+          <span class="n" id="doneCount"></span>
+        </div>
+        <div class="card list" id="doneList"></div>
+      </section>
+    </section>
 
-  <section class="sec" aria-labelledby="hProg">
-    <div class="sec-head"><h2 id="hProg">진행 중</h2><span class="n" id="progCount"></span></div>
-    <div class="card list" id="progList"></div>
-  </section>
-
-  <section class="sec" aria-labelledby="hDone">
-    <div class="sec-head"><h2 id="hDone">최근 완료</h2><span class="n" id="doneCount"></span></div>
-    <div class="card list" id="doneList"></div>
-  </section>
+    <section class="panel" id="panelAi" role="tabpanel" aria-labelledby="tab-ai">
+      <div class="sec-head">
+        <div><h2 id="hAi">AI</h2><p class="sec-sub">AI별 상태와 지금 하는 일</p></div>
+        <span class="n" id="agentCount"></span>
+      </div>
+      <div class="card list" id="agentList"></div>
+    </section>
+  </div>
 </main>
 
 <footer class="foot">
@@ -407,7 +529,8 @@
     repo: 'https://github.com/ymj1019-crypto/ai-workshop',
     branch: 'main'
   };
-  var ORDER = ['oi', 'taboi', 'mugeuk', 'gptdot', 'instinct', 'joy'];
+  /* 조이는 무극이 바로 뒤 — origin/main의 에이전트 id는 joy, joi id도 함께 대비 */
+  var ORDER = ['oi', 'taboi', 'mugeuk', 'joy', 'joi', 'gptdot', 'instinct'];
   var CHOICE_KEY = 'ai-office-choice-v1';
   var DONE_LIMIT = 6;
   var TZ = 'Asia/Seoul';
@@ -416,6 +539,9 @@
   var STACK = [];
   var LAST_FOCUS = null;
   var TOAST_TIMER = null;
+  var TAB = 'dec';
+  var Q_OPEN = false;
+  var IDX = { agent: '', scroll: 0 };
 
   /* ---------- helpers ---------- */
   function $(sel, root){ return (root || document).querySelector(sel); }
@@ -516,6 +642,45 @@
   function agentName(id){
     var a = agentOf(id);
     return (a && a.name) || 'AI';
+  }
+  /* ---------- view counts ---------- */
+  function byRecent(a, b){
+    var ta = toDate(a.updated_at || a.done_at), tb = toDate(b.updated_at || b.done_at);
+    return (tb ? tb.getTime() : 0) - (ta ? ta.getTime() : 0);
+  }
+  function reviewTasks(){
+    if (!S.data) return [];
+    return (S.data.tasks || []).filter(function(t){ return t.stage === 'review'; }).sort(byRecent);
+  }
+  function doingTasks(){
+    if (!S.data) return [];
+    return (S.data.tasks || []).filter(function(t){ return t.stage === 'doing'; }).sort(byRecent);
+  }
+  function needCount(){
+    if (!S.data) return 0;
+    return (S.data.decisions || []).length + reviewTasks().length;
+  }
+  function doingCount(){ return doingTasks().length; }
+
+  /* ---------- tabs ---------- */
+  function setTab(id, focus){
+    if (['dec', 'prog', 'ai'].indexOf(id) < 0) id = 'dec';
+    TAB = id;
+    var panels = $('#panels');
+    if (panels) panels.setAttribute('data-view', id);
+    all('.tab').forEach(function(b){
+      var on = b.getAttribute('data-tab') === id;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.tabIndex = on ? 0 : -1;
+      if (on && focus && b.focus) b.focus();
+    });
+    var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+    if (y > 0){
+      var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      try { window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); }
+      catch (e) { window.scrollTo(0, 0); }
+    }
   }
   /* ---------- agent icons (custom inline SVG) ---------- */
   var ICON = {
@@ -683,22 +848,31 @@
   function errorBlock(){ return emptyCard('현황을 불러오지 못했습니다', '잠시 뒤 다시 시도해 주세요.', 'is-error'); }
 
   /* ---------- header ---------- */
+  function syncLabel(d){
+    if (!d) return '';
+    if (dayKey(d) === dayKey(new Date())) return F_HM.format(d) + ' 기준';
+    return F_MD.format(d) + ' ' + F_HM.format(d) + ' 기준';
+  }
   function renderHeader(){
-    var dotEl = $('#syncDot'), upd = $('#updatedAt'), foot = $('#footSync'), next = $('#footNext');
+    var dotEl = $('#syncDot'), sum = $('#headSummary'), foot = $('#footSync'), next = $('#footNext');
+    if (!dotEl) return;
     if (S.loading){
       dotEl.className = 'dot load';
-      upd.textContent = '불러오는 중';
+      if (sum) sum.textContent = '불러오는 중';
     } else if (S.failed && !S.data){
       dotEl.className = 'dot err';
-      upd.textContent = '연결 실패';
+      if (sum) sum.textContent = '연결 실패';
     } else {
       dotEl.className = 'dot ok';
       var m = (S.data && S.data.meta) || {};
       var d = toDate(m.updated_at);
-      upd.textContent = d ? stamp(d) + ' 기준' : '방금 기준';
-      if (foot) foot.textContent = d ? '마지막 동기화 ' + stamp(d) : '';
+      var need = needCount(), doing = doingCount();
+      if (sum) sum.innerHTML = (need ? '정할 일 <b>' + need + '건</b>' : '정할 일 없음') +
+        ' · 진행 중 <b>' + doing + '건</b>' +
+        (d ? ' <span class="sum-t">· ' + esc(syncLabel(d)) + '</span>' : '');
+      if (foot) foot.textContent = '';
       var nr = nextRun();
-      if (next) next.textContent = nr ? ' · 다음 자동 실행 ' + dayStamp(nr.at) : '';
+      if (next) next.textContent = nr ? '다음 자동 실행 ' + dayStamp(nr.at) : '';
       if ($('#footNotice') && m.notice) $('#footNotice').textContent = m.notice;
     }
     document.title = 'AI 업무센터';
@@ -753,20 +927,47 @@
     if (shareBtn) shareBtn.hidden = kind === 'fail';
   }
 
+  function reviewCard(t){
+    var rep = reportPathsOf(t)[0];
+    var at = t.updated_at || t.done_at;
+    return '<article class="card rev">' +
+      '<div class="dec-meta">' +
+        agentAvatar(t.agent, 18, true) +
+        '<span class="who">' + esc(agentName(t.agent)) + '</span>' +
+        '<span class="chip review">확인 필요</span>' +
+        (t.priority === 'high' ? '<span class="flagx">급함</span>' : '') +
+        (at ? '<span class="rel">' + esc(rel(at)) + '</span>' : '') +
+      '</div>' +
+      '<h3 class="rev-t">' + esc(plain(t.title)) + '</h3>' +
+      (t.summary ? '<p class="rev-s">' + esc(plain(t.summary)) + '</p>' : '') +
+      (rep ? '<button class="rev-btn" type="button" data-report="' + esc(rep) + '" data-agent="' + esc(t.agent) + '" data-title="' + esc(plain(t.title)) + '">결과 보기 <span aria-hidden="true">›</span></button>' : '') +
+    '</article>';
+  }
+
   function renderDecisions(){
     var box = $('#decList'), count = $('#decCount');
+    if (!box) return;
     if (!S.data){
       box.innerHTML = S.failed ? errorBlock() : loadingBlock();
       count.textContent = '';
       return;
     }
     var list = S.data.decisions || [];
-    count.textContent = list.length ? list.length + '건' : '';
-    if (!list.length){
-      box.innerHTML = emptyCard('지금 정할 일 없음', '새로 정할 일이 생기면 여기에 나타납니다');
+    var revs = reviewTasks();
+    var total = list.length + revs.length;
+    count.textContent = total ? total + '건' : '';
+    if (!total){
+      box.innerHTML = emptyCard('지금 정할 일 없음', 'AI가 알아서 진행하고 있어요');
       return;
     }
-    box.innerHTML = list.map(decisionCard).join('');
+    var html = list.map(decisionCard).join('');
+    if (revs.length){
+      if (list.length){
+        html += '<div class="subhead"><span class="st">확인 부탁</span><span>' + revs.length + '건</span></div>';
+      }
+      html += revs.map(reviewCard).join('');
+    }
+    box.innerHTML = html;
     restoreChoices();
   }
 
@@ -828,14 +1029,17 @@
   function agentRow(a){
     var working = a.status === 'working';
     var status = a.status_text || (working ? '작업 중' : '대기 중');
-    var sub = plain(a.headline || a.note || '');
+    var now = doingTasks().filter(function(t){ return t.agent === a.id; })[0];
+    var sub = now ? plain(now.title) : plain(a.headline || a.role || '새 요청 기다리는 중');
     return '<button class="arow" type="button" data-agent="' + esc(a.id) + '">' +
       agentAvatar(a.id, 28) +
       '<span class="arow-main">' +
-        '<span class="arow-name">' + esc(a.name || 'AI') + '</span>' +
-        '<span class="arow-sub">' + esc(sub || a.role || '') + '</span>' +
+        '<span class="arow-line">' +
+          '<span class="arow-name">' + esc(a.name || 'AI') + '</span>' +
+          '<span class="arow-st"><i class="sdot ' + (working ? 'working' : 'idle') + '" aria-hidden="true"></i>' + esc(status) + '</span>' +
+        '</span>' +
+        '<span class="arow-sub">' + esc(sub) + '</span>' +
       '</span>' +
-      '<span class="arow-st"><i class="sdot ' + (working ? 'working' : 'idle') + '" aria-hidden="true"></i>' + esc(status) + '</span>' +
       '<span class="chev" aria-hidden="true">›</span>' +
     '</button>';
   }
@@ -883,36 +1087,44 @@
   function renderTasks(){
     var progBox = $('#progList'), doneBox = $('#doneList');
     var progN = $('#progCount'), doneN = $('#doneCount');
+    if (!progBox || !doneBox) return;
     if (!S.data){
-      progBox.innerHTML = S.failed ? errorBlock() : loadingBlock();
-      doneBox.innerHTML = S.failed ? errorBlock() : loadingBlock();
+      var block = S.failed ? errorBlock() : loadingBlock();
+      progBox.innerHTML = block;
+      doneBox.innerHTML = block;
       progN.textContent = ''; doneN.textContent = '';
       return;
     }
     var tasks = S.data.tasks || [];
-    var order = { doing: 0, review: 1, queued: 2 };
-    var active = tasks.filter(function(t){ return order[t.stage] != null; }).sort(function(a, b){
-      var d = order[a.stage] - order[b.stage];
-      if (d) return d;
-      return (toDate(b.updated_at) ? toDate(b.updated_at).getTime() : 0) - (toDate(a.updated_at) ? toDate(a.updated_at).getTime() : 0);
-    });
-    var doneAll = tasks.filter(function(t){ return t.stage === 'done'; }).sort(function(a, b){
-      return (toDate(b.done_at || b.updated_at) ? toDate(b.done_at || b.updated_at).getTime() : 0) -
-             (toDate(a.done_at || a.updated_at) ? toDate(a.done_at || a.updated_at).getTime() : 0);
-    });
+    var doing = tasks.filter(function(t){ return t.stage === 'doing'; }).sort(byRecent);
+    var queued = tasks.filter(function(t){ return t.stage === 'queued'; }).sort(byRecent);
+    var doneAll = tasks.filter(function(t){ return t.stage === 'done'; }).sort(byRecent);
     var done = doneAll.slice(0, DONE_LIMIT);
+    var reps = reportsFor(null);
 
-    progN.textContent = active.length ? active.length + '건' : '없음';
+    progN.textContent = doing.length ? doing.length + '건' : '없음';
     doneN.textContent = doneAll.length ? doneAll.length + '건' : '';
-    progBox.innerHTML = active.length
-      ? active.map(function(t){ return taskRow(t); }).join('')
-      : emptyCard('진행 중인 일 없음', '새 작업이 시작되면 여기에 나타납니다');
-    doneBox.innerHTML = done.length
-      ? done.map(function(t){ return taskRow(t, { hideStage: true, showDoneAt: true }); }).join('') +
-        (doneAll.length > done.length
-          ? '<p class="done-note">최근 ' + done.length + '건만 보여요 · 전체 ' + doneAll.length + '건</p>'
-          : '')
-      : emptyCard('아직 끝난 일이 없습니다');
+
+    var html = '';
+    if (doing.length) html += doing.map(function(t){ return taskRow(t, { hideStage: true }); }).join('');
+    else html += '<p class="qempty">지금 진행 중인 일 없음</p>';
+    if (queued.length){
+      html += '<button class="qtoggle" type="button" data-queued-toggle aria-expanded="' + (Q_OPEN ? 'true' : 'false') + '">' +
+        '<span class="qt">' + (Q_OPEN ? '대기 중인 일 접기' : '대기 중인 일 ' + queued.length + '건 보기') + '</span>' +
+        '<span class="caret" aria-hidden="true">⌄</span></button>' +
+      '<div class="qwrap"' + (Q_OPEN ? '' : ' hidden') + '>' +
+        queued.map(function(t){ return taskRow(t, { hideStage: true }); }).join('') +
+      '</div>';
+    }
+    progBox.innerHTML = html;
+
+    var doneHtml = done.map(function(t){ return taskRow(t, { hideStage: true, showDoneAt: true }); }).join('');
+    if (reps.length){
+      doneHtml += '<button class="done-more" type="button" data-all-reports>' +
+        '<span>전체 보고서 보기</span><span class="mm">' + reps.length + '건</span>' +
+        '<span class="chev" aria-hidden="true">›</span></button>';
+    }
+    doneBox.innerHTML = (done.length || reps.length) ? doneHtml : emptyCard('아직 끝난 일이 없습니다');
   }
 
   /* ---------- markdown ---------- */
@@ -1116,6 +1328,11 @@
       $('#sheetTitle').textContent = a.name || 'AI';
       $('#sheetSub').textContent = a.role || '';
       body.innerHTML = agentBody(a);
+    } else if (top.kind === 'index'){
+      $('#sheetAv').hidden = true;
+      $('#sheetTitle').textContent = '전체 보고서';
+      $('#sheetSub').textContent = reportsFor(null).length + '건 · 최신순';
+      body.innerHTML = indexBody();
     } else {
       $('#sheetAv').hidden = true;
       $('#sheetTitle').textContent = top.title || '보고서';
@@ -1126,7 +1343,7 @@
           '<a href="' + esc(CFG.repo + '/blob/' + CFG.branch + '/' + top.path) + '" target="_blank" rel="noopener" style="display:inline-block;margin-top:8px">원문 파일 열기 ↗</a></div>';
       } else body.innerHTML = '<div class="md-load">불러오는 중 —</div>';
     }
-    body.scrollTop = 0;
+    body.scrollTop = top.kind === 'index' ? (IDX.scroll || 0) : (top.scroll || 0);
   }
 
   function closeSheet(){
@@ -1193,6 +1410,49 @@
       block('보고서', reps.length, reps.map(reportLine).join(''), '보고서 없음');
   }
 
+  /* ---------- all reports index ---------- */
+  function indexLine(r){
+    var ink = agentInk(r.agent);
+    return '<button class="mline" type="button" data-report="' + esc(r.path) + '" data-agent="' + esc(r.agent || '') + '" data-title="' + esc(r.title) + '">' +
+      '<div class="mline-main">' +
+        '<p class="mline-t">' + esc(r.title) + '</p>' +
+        '<p class="mline-meta">' +
+          '<span class="abadge" style="--c:' + esc(ink) + '">' + esc(agentName(r.agent)) + '</span>' +
+          '<span aria-hidden="true">·</span><span>' + esc(stamp(toDate(r.at)) || '날짜 없음') + '</span>' +
+        '</p>' +
+      '</div><span class="chev" aria-hidden="true">›</span></button>';
+  }
+  function indexBody(){
+    var all = reportsFor(null);
+    var ids = [], seen = {};
+    all.forEach(function(r){
+      if (r.agent && !seen[r.agent]){ seen[r.agent] = 1; ids.push(r.agent); }
+    });
+    ids.sort(function(a, b){
+      var ia = ORDER.indexOf(a), ib = ORDER.indexOf(b);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    var counts = {};
+    all.forEach(function(r){ counts[r.agent] = (counts[r.agent] || 0) + 1; });
+    function chip(id, label, n){
+      var on = IDX.agent === id;
+      return '<button class="fchip' + (on ? ' is-on' : '') + '" type="button" data-idx-agent="' + esc(id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        esc(label) + '<span class="fc">' + n + '</span></button>';
+    }
+    var chips = '<div class="fchips">' + chip('', '전체', all.length) +
+      ids.map(function(id){ return chip(id, agentName(id), counts[id] || 0); }).join('') + '</div>';
+    var list = IDX.agent ? all.filter(function(r){ return r.agent === IDX.agent; }) : all;
+    var rows = list.length
+      ? '<div class="mlist">' + list.map(indexLine).join('') + '</div>'
+      : '<p class="idx-empty">' + (IDX.agent ? esc(agentName(IDX.agent)) + ' 보고서가 없어요' : '아직 보고서가 없어요') + '</p>';
+    return chips + rows;
+  }
+  function openIndex(){
+    IDX.agent = '';
+    IDX.scroll = 0;
+    pushSheet({ kind: 'index' });
+  }
+
   function openReport(path, title, agentId, at, fromLink){
     var subBits = [];
     if (agentId) subBits.push(agentName(agentId));
@@ -1238,6 +1498,23 @@
     renderDecisions();
     renderAgents();
     renderTasks();
+    renderCounts();
+  }
+
+  function setBadge(name, n){
+    var el = document.querySelector('.tab-n[data-count="' + name + '"]');
+    if (!el) return;
+    if (n == null){ el.textContent = ''; el.classList.remove('is-zero'); return; }
+    el.textContent = n;
+    el.classList.toggle('is-zero', !n);
+  }
+  function renderCounts(){
+    var ready = !!S.data;
+    var decs = (S.data && S.data.decisions) || [];
+    var agents = (S.data && S.data.agents) || [];
+    setBadge('dec', ready ? decs.length + reviewTasks().length : null);
+    setBadge('prog', ready ? doingCount() : null);
+    setBadge('ai', ready ? agents.length : null);
   }
 
   function setLoading(on){
@@ -1276,6 +1553,30 @@
       var t = e.target;
       if (!t || !t.closest) return;
 
+      var tabBtn = t.closest('[data-tab]');
+      if (tabBtn){ setTab(tabBtn.getAttribute('data-tab')); return; }
+
+      var qBtn = t.closest('[data-queued-toggle]');
+      if (qBtn){
+        Q_OPEN = !Q_OPEN;
+        renderTasks();
+        var nb = document.querySelector('[data-queued-toggle]');
+        if (nb && nb.focus){ try { nb.focus({ preventScroll: true }); } catch (e2) { nb.focus(); } }
+        return;
+      }
+
+      var allRep = t.closest('[data-all-reports]');
+      if (allRep){ openIndex(); return; }
+
+      var idxChip = t.closest('[data-idx-agent]');
+      if (idxChip){
+        IDX.agent = idxChip.getAttribute('data-idx-agent') || '';
+        IDX.scroll = 0;
+        var sb = $('#sheetBody');
+        if (sb) sb.innerHTML = indexBody();
+        return;
+      }
+
       var opt = t.closest('[data-opt]');
       if (opt){ pickOption(opt); return; }
 
@@ -1298,23 +1599,25 @@
         return;
       }
 
-      var agentBtn = t.closest('[data-agent]');
-      if (agentBtn){
-        var id = agentBtn.getAttribute('data-agent');
-        pushSheet({ kind: 'agent', id: id });
-        return;
-      }
-
       var repBtn = t.closest('[data-report]');
       if (repBtn){
         var path = repBtn.getAttribute('data-report');
         var title = repBtn.getAttribute('data-title') || '보고서';
-        var owner = null, at = null;
+        var owner = repBtn.getAttribute('data-agent') || null, at = null;
         (S.data && S.data.tasks || []).forEach(function(task){
           if (!owner && reportPathsOf(task).indexOf(path) >= 0){ owner = task.agent; at = task.done_at || task.updated_at; }
         });
         if (!owner) (S.data && S.data.reports || []).forEach(function(r){ if (r.path === path && !owner){ owner = r.agent; at = r.at || r.updated_at; } });
+        var cur = STACK[STACK.length - 1];
+        if (cur && cur.kind === 'index') IDX.scroll = $('#sheetBody') ? $('#sheetBody').scrollTop : 0;
         openReport(path, title, owner, at);
+        return;
+      }
+
+      var agentBtn = t.closest('[data-agent]');
+      if (agentBtn){
+        var id = agentBtn.getAttribute('data-agent');
+        pushSheet({ kind: 'agent', id: id });
         return;
       }
 
@@ -1333,7 +1636,18 @@
     });
 
     document.addEventListener('keydown', function(e){
-      if (e.key === 'Escape'){ if (STACK.length) closeSheet(); }
+      if (e.key === 'Escape'){ if (STACK.length) closeSheet(); return; }
+      var tabBtn = e.target && e.target.closest ? e.target.closest('[data-tab]') : null;
+      if (tabBtn && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')){
+        var tabs = all('.tab');
+        var i = tabs.indexOf(tabBtn), j = i;
+        if (e.key === 'ArrowRight') j = (i + 1) % tabs.length;
+        else if (e.key === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+        else if (e.key === 'Home') j = 0;
+        else j = tabs.length - 1;
+        e.preventDefault();
+        setTab(tabs[j].getAttribute('data-tab'), true);
+      }
     });
 
     var refresh = $('#refreshBtn');
