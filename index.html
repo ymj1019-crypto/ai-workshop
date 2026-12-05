@@ -456,21 +456,21 @@
   </div>
   <div class="tabs-wrap">
     <div class="tabbar" id="tabBar" role="tablist" aria-label="보기 전환">
-      <button class="tab is-on" type="button" role="tab" id="tab-dec" data-tab="dec" aria-controls="panelDec" aria-selected="true">결정<span class="tab-n" data-count="dec"></span></button>
+      <button class="tab is-on" type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="panelAi" aria-selected="true">AI<span class="tab-n" data-count="ai"></span></button>
       <button class="tab" type="button" role="tab" id="tab-prog" data-tab="prog" aria-controls="panelProg" aria-selected="false" tabindex="-1">진행<span class="tab-n" data-count="prog"></span></button>
-      <button class="tab" type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="panelAi" aria-selected="false" tabindex="-1">AI<span class="tab-n" data-count="ai"></span></button>
+      <button class="tab" type="button" role="tab" id="tab-dec" data-tab="dec" aria-controls="panelDec" aria-selected="false" tabindex="-1">결정<span class="tab-n" data-count="dec"></span></button>
     </div>
   </div>
 </header>
 
 <main>
-  <div class="panels" id="panels" data-view="dec">
-    <section class="panel" id="panelDec" role="tabpanel" aria-labelledby="tab-dec">
+  <div class="panels" id="panels" data-view="ai">
+    <section class="panel" id="panelAi" role="tabpanel" aria-labelledby="tab-ai">
       <div class="sec-head">
-        <div><h2 id="hDec">결정</h2><p class="sec-sub">답을 고르거나 결과를 확인해 주세요</p></div>
-        <span class="n" id="decCount"></span>
+        <div><h2 id="hAi">AI</h2><p class="sec-sub">AI별 상태와 지금 하는 일</p></div>
+        <span class="n" id="agentCount"></span>
       </div>
-      <div class="stack" id="decList"></div>
+      <div class="card list" id="agentList"></div>
     </section>
 
     <section class="panel" id="panelProg" role="tabpanel" aria-labelledby="tab-prog">
@@ -488,12 +488,12 @@
       </section>
     </section>
 
-    <section class="panel" id="panelAi" role="tabpanel" aria-labelledby="tab-ai">
+    <section class="panel" id="panelDec" role="tabpanel" aria-labelledby="tab-dec">
       <div class="sec-head">
-        <div><h2 id="hAi">AI</h2><p class="sec-sub">AI별 상태와 지금 하는 일</p></div>
-        <span class="n" id="agentCount"></span>
+        <div><h2 id="hDec">결정</h2><p class="sec-sub">답을 고르거나 결과를 확인해 주세요</p></div>
+        <span class="n" id="decCount"></span>
       </div>
-      <div class="card list" id="agentList"></div>
+      <div class="stack" id="decList"></div>
     </section>
   </div>
 </main>
@@ -540,7 +540,7 @@
   var STACK = [];
   var LAST_FOCUS = null;
   var TOAST_TIMER = null;
-  var TAB = 'dec';
+  var TAB = 'ai';
   var Q_OPEN = false;
   var IDX = { agent: '', scroll: 0 };
 
@@ -665,7 +665,7 @@
 
   /* ---------- tabs ---------- */
   function setTab(id, focus){
-    if (['dec', 'prog', 'ai'].indexOf(id) < 0) id = 'dec';
+    if (['ai', 'prog', 'dec'].indexOf(id) < 0) id = 'ai';
     TAB = id;
     var panels = $('#panels');
     if (panels) panels.setAttribute('data-view', id);
