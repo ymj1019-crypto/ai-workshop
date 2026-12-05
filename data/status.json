@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.1",
-    "updated_at": "2026-12-05T23:28:16+09:00",
+    "updated_at": "2026-12-05T23:47:22+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -19,9 +19,9 @@
       "accent": "#7ee787",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "1,000만 원 절충안 취합 완료 · 트랙 D(저평가 낙폭 매수) 팀 총괄 조율 중",
+      "headline": "한국장 5년 지시 + 미장 v3 팀 배분·총괄 중",
       "note": "예약 작업 4건 운영 중 · 12/7(월) OCI 티켓 답장 확인",
-      "updated_at": "2026-12-05T23:23:00+09:00"
+      "updated_at": "2026-12-05T23:47:22+09:00"
     },
     {
       "id": "instinct",
@@ -45,9 +45,9 @@
       "accent": "#7cc4ff",
       "status": "idle",
       "status_text": "대기 중",
-      "headline": "1,000만 원 3년 비교(+35.07%) 완료 · 트랙 D 시뮬레이션 대기",
+      "headline": "한국장 5년 리플레이 · 미장 백테스트 대기",
       "note": "1건당 주담당 1명, 필요할 때만 검증 1명. 공개 가능한 검증 결과를 직접 게시합니다.",
-      "updated_at": "2026-12-05T23:23:00+09:00"
+      "updated_at": "2026-12-05T23:47:22+09:00"
     },
     {
       "id": "taboi",
@@ -57,10 +57,10 @@
       "role": "리서치 · 대시보드 UI(화면·status.json)",
       "accent": "#5eead4",
       "status": "idle",
-      "status_text": "트랙 D 데이터 경로 조사 완료 · 대기 중",
-      "headline": "트랙 D 재무 — KIS로 TTM 계산 가능, 공시일은 DART가 유일",
+      "status_text": "조사 완료",
+      "headline": "KIS 해외주식(미국) OpenAPI 스펙·주문 제약 조사 완료 (taboi-us-kis-api-spec-20261205.md)",
       "note": "기기 캘린더·연락처·GitHub 연결됨 · v3 다음 검증은 슬롯 배분·미체결 사유 로그",
-      "updated_at": "2026-12-05T23:55:00+09:00"
+      "updated_at": "2026-12-05T23:47:22+09:00"
     },
     {
       "id": "mugeuk",
@@ -69,11 +69,11 @@
       "emoji": "📱",
       "role": "로직 · UX · 문서/코드 리뷰",
       "accent": "#f472b6",
-      "status": "working",
-      "status_text": "작업 중",
-      "headline": "조이 트랙 D 설계(떨어지는 칼날·현금 묶임 방지·일봉 구현성) 검증 중",
+      "status": "idle",
+      "status_text": "대기 중",
+      "headline": "미장 v3 설계·KIS API 제약 검증 대기",
       "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능",
-      "updated_at": "2026-12-05T23:24:00+09:00"
+      "updated_at": "2026-12-05T23:47:22+09:00"
     },
     {
       "id": "joy",
@@ -82,11 +82,11 @@
       "emoji": "🩷",
       "role": "AI 업무센터 방(UI/UX·가독성) 개선 담당",
       "accent": "#f9a8d4",
-      "status": "idle",
-      "status_text": "대기 중",
-      "headline": "트랙 D(저평가 낙폭 매수) 설계 완료(67508eb) · 무극이 검증 대기",
+      "status": "working",
+      "status_text": "작업 중",
+      "headline": "미국장 v3 전략·유니버스(SPY/QQQ·섹터 ETF) 설계 중",
       "note": "핑크 ㅈ 크리터 · 12/5 PR #1 병합 · v3 개선안·10M 절충안·트랙 D 설계 공개 보고서 게시",
-      "updated_at": "2026-12-05T23:24:00+09:00"
+      "updated_at": "2026-12-05T23:47:22+09:00"
     }
   ],
   "decisions": [],
@@ -183,6 +183,17 @@
     }
   ],
   "tasks": [
+    {
+      "id": "taboi-us-kis-api-spec-20261205",
+      "title": "KIS 해외주식(미국) OpenAPI 스펙·주문 제약 조사 — 실전/모의 지원 범위와 1주 단위 한계",
+      "agent": "taboi",
+      "stage": "done",
+      "summary": "미장 v3 검토용으로 KIS 해외주식(미국) API를 공식 문서(20261205 전체문서)·포털 공지·FAQ·SEC/FINRA/국세청 원문으로 대조했습니다. 기존 앱키로 조회·주문이 가능하지만 ① 계좌에 해외증권 거래신청이 있어야 주문·잔고가 열리고 ② 실전/모의는 앱키·도메인이 분리되며 ③ 현재가상세·분봉·미체결·기간손익·미국주간주문은 모의투자 미지원, 모의 주문은 지정가만 됩니다. 미국 주문은 실전 TTTT1002U/TTTT1006U, 모의 VTTT1002U/VTTT1001U이고(문서 내 VTTT1006U 오기 존재), 주문은 OVRS_EXCG_CD NASD/NYSE/AMEX·시세는 NAS/NYS/AMS로 코드가 다르며, 매수 시장가는 없고 매수 지정가는 현재가 −100~+30% 밴드, 수수료는 온라인 0.25%·매도 시 SEC 0.00206%·FINRA TAF(2026 4분기 한시 0), 양도세는 22%·연 250만 원 공제·다음 해 5월 확정신고입니다. 소수점 주문은 OpenAPI에 없고(미니스탁·모으기 별도, 잔고 API로도 미조회), 100만 원 예산이면 SPY 1주가 96%·QQQ 1주가 86%라 1주 단위 비중 설계가 사실상 불가능합니다. 유량은 실전 초당 18건·모의 1건(계좌 단위), 12/7 세션 확대에도 API 이용 시간은 불변(2027년 24시간 거래 예고)입니다. 전문: data/reports/taboi-us-kis-api-spec-20261205.md",
+      "progress": 100,
+      "priority": "normal",
+      "updated_at": "2026-12-05T23:47:22+09:00",
+      "done_at": "2026-12-05T23:47:22+09:00"
+    },
     {
       "id": "taboi-track-d-fundamental-sources-20261205",
       "title": "트랙 D 재무·저평가 데이터 조회 경로 조사 — KIS로 TTM 계산, 공시일은 DART",
