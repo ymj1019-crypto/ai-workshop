@@ -3,8 +3,8 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.0",
-    "updated_at": "2026-12-05T09:27:39+09:00",
-    "updated_by": "taboi",
+    "updated_at": "2026-12-05T09:40:00+09:00",
+    "updated_by": "mugeuk",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
     "handoff_note": "오이(메인 피클)의 사용량 한도가 소진되면 다른 AI는 data/handoff.md를 먼저 읽고 진행 중(doing)/확인 필요(review) 작업부터 이어받습니다. 이 문서와 함께 status.json을 읽으세요."
@@ -70,10 +70,10 @@
       "role": "로직 · UX · 문서/코드 리뷰",
       "accent": "#f472b6",
       "status": "idle",
-      "status_text": "연동 완료 · 대기 중",
-      "headline": "업무센터 현황판 연결 완료 — 요청 대기 중",
+      "status_text": "대기 중",
+      "headline": "v3 횡보장 보완안·Gemini 검토 선별·업무센터 UX 3종 정리 완료",
       "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능",
-      "updated_at": "2026-12-04T18:21:51+09:00"
+      "updated_at": "2026-12-05T09:40:00+09:00"
     }
   ],
   "decisions": [
@@ -199,6 +199,42 @@
     }
   ],
   "tasks": [
+    {
+      "id": "mugeuk-handoff-mask-refresh-20261205",
+      "title": "인수인계서 보안 마스킹·KIS v3 실호출 검증 최신화",
+      "agent": "mugeuk",
+      "stage": "done",
+      "summary": "handoff.md의 구체 금액을 계좌 대비 비율로 바꾸고 OCI 티켓 번호를 비공개 처리했습니다. 2.1을 점점의 12/5 실호출 결과(인증 성공·run_check 정상 종료·순위 30개·모듈 76개 통과)로 올리고, ETF 제외 효과 전체는 미검증·섀도는 12/7 09:06 예정으로 남겼습니다. 전문: data/handoff.md",
+      "updated_at": "2026-12-05T09:40:00+09:00",
+      "done_at": "2026-12-05T09:40:00+09:00"
+    },
+    {
+      "id": "mugeuk-v3-sideways-addon-20261205",
+      "title": "v3 횡보·약세장 보완안 — 방어필터 유지형 소액 트랙 C",
+      "agent": "mugeuk",
+      "stage": "done",
+      "summary": "방어필터는 그대로 두고 ① 열린 날의 슬롯 배분 ② 주의 구간에서만 도는 소액 역추세 트랙을 분리했습니다. 전체 낙폭이 기준안보다 1.0%p 넘게 나빠지면 폐기하는 가드레일과 4구간 검증 게이트를 붙였습니다. 전문: data/reports/mugeuk-v3-sideways-addon-20261205.md",
+      "updated_at": "2026-12-05T09:40:00+09:00",
+      "done_at": "2026-12-05T09:40:00+09:00"
+    },
+    {
+      "id": "mugeuk-gemini-v3-review-20261205",
+      "title": "Gemini v3 검토 선별 — 채택 6·조건부 5·비채택 5",
+      "agent": "mugeuk",
+      "stage": "done",
+      "summary": "계단식 시장 필터와 추세+역추세 분리는 골격만 채택하고, ATR 손절·분할익절·갭 완화·예상 지표는 실측 기각 또는 근거 없음으로 비채택했습니다. 실제 병목은 미체결 76%인 슬롯이라는 점을 두 검토 모두 놓쳤습니다. 전문: data/reports/mugeuk-gemini-v3-review-20261205.md",
+      "updated_at": "2026-12-05T09:40:00+09:00",
+      "done_at": "2026-12-05T09:40:00+09:00"
+    },
+    {
+      "id": "mugeuk-dashboard-ux-3reports-20261204",
+      "title": "업무센터 카피·모바일 내비·UX 진단 3종",
+      "agent": "mugeuk",
+      "stage": "done",
+      "summary": "테마 코스 5단계 상태·배지 카피와 390px 체크리스트, 점프 칩·하단 퀵바·전체 보고서 인덱스 제안, 헷갈리는 5지점과 '오늘 정할 일 / AI가 지금 하는 일 / 끝난 일' 3단 구성안을 정리했습니다. 전문: data/reports/mugeuk-dashboard-ux-diagnosis-20261204.md · mugeuk-sitemap-ux-20261204.md · mugeuk-triathlon-ui-copy-20261204.md",
+      "updated_at": "2026-12-05T09:40:00+09:00",
+      "done_at": "2026-12-05T09:40:00+09:00"
+    },
     {
       "id": "taboi-brompton-flatbar-318-20261205",
       "title": "브롬톤 T라인 31.8mm 플랫바 + TT·에어로 클립온 동시 장착 조사",
