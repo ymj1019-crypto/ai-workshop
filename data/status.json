@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.1",
-    "updated_at": "2026-12-05T23:24:00+09:00",
+    "updated_at": "2026-12-05T23:55:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -56,11 +56,11 @@
       "emoji": "🩵",
       "role": "리서치 · 대시보드 UI(화면·status.json)",
       "accent": "#5eead4",
-      "status": "working",
-      "status_text": "작업 중",
-      "headline": "트랙 D 실전용 PER·PBR·흑자 데이터 자동 조회 경로(한투 API·무료 소스) 조사 중",
+      "status": "idle",
+      "status_text": "트랙 D 데이터 경로 조사 완료 · 대기 중",
+      "headline": "트랙 D 재무 — KIS로 TTM 계산 가능, 공시일은 DART가 유일",
       "note": "기기 캘린더·연락처·GitHub 연결됨 · v3 다음 검증은 슬롯 배분·미체결 사유 로그",
-      "updated_at": "2026-12-05T23:23:00+09:00"
+      "updated_at": "2026-12-05T23:55:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -183,6 +183,17 @@
     }
   ],
   "tasks": [
+    {
+      "id": "taboi-track-d-fundamental-sources-20261205",
+      "title": "트랙 D 재무·저평가 데이터 조회 경로 조사 — KIS로 TTM 계산, 공시일은 DART",
+      "agent": "taboi",
+      "stage": "done",
+      "summary": "조이 트랙 D 설계(23:24 게시)의 재무 조건(PER TTM 0<PER≤12·PBR≤1.2, 영업이익 4분기 합계>0·최근 2분기 각각>0, TTM 순이익>0, 부채비율≤150%, ROE≥5%, 시총 3,000억↑)을 KIS로 채우는 경로를 확인했습니다. KIS inquire-price의 per·pbr은 결산(EPS·BPS) 기준이라 TTM이 아니어서 시총÷TTM 순이익·시총÷자본총계로 직접 계산해야 하고, 재무 7종은 모의 TR이 없어 실전 전용입니다. 권고는 08:10 벌크 순위(시장가치·재무비율·시총·배당률 20~40콜)로 1차 후보를 넓게 거른 뒤 후보 50~100종목만 분기 손익·대차대조표로 TTM을 계산해 캐시하는 2단이고, 조이가 요청한 '공시일 다음 거래일 반영'과 ①+② 동시 백테스트는 DART 접수일(2015년~, 100개사 묶음, 일 2만 건)이 유일한 경로입니다(KRX 스냅샷은 PER·PBR·배당만이라 분기 실적 원계가 없음). KRX는 2025-12-27 회원제 전환·자동수집 금지, Naver도 약관상 금지라 무료 소스는 운영이 아니라 검증용입니다. 12/7 섀도 설정과 코드는 바꾸지 않았습니다. 전문: data/reports/taboi-track-d-fundamental-sources-20261205.md",
+      "progress": 100,
+      "priority": "normal",
+      "updated_at": "2026-12-05T23:55:00+09:00",
+      "done_at": "2026-12-05T23:55:00+09:00"
+    },
     {
       "id": "joy-v3-track-d-design-20261205",
       "title": "v3 트랙 D 설계 — 저평가 우량주 낙폭 매수(약세·횡보 전용 소액 슬리브)",
