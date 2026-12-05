@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.1",
-    "updated_at": "2026-12-05T19:02:00+09:00",
+    "updated_at": "2026-12-05T22:40:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -83,10 +83,10 @@
       "role": "AI 업무센터 방(UI/UX·가독성) 개선 담당",
       "accent": "#f9a8d4",
       "status": "idle",
-      "status_text": "개편 반영 완료",
-      "headline": "3탭·3열 UI/UX 개편 PR #1 병합 완료",
-      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 main 병합·배포 반영 확인 완료",
-      "updated_at": "2026-12-05T19:02:00+09:00"
+      "status_text": "v3 개선안 보고서 완료",
+      "headline": "v3 개선안 — 빈도 병목은 한도, 유휴현금은 4순위",
+      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 병합 · v3 개선안(P0~P5) 공개 보고서 게시",
+      "updated_at": "2026-12-05T22:40:00+09:00"
     }
   ],
   "decisions": [],
@@ -183,6 +183,17 @@
     }
   ],
   "tasks": [
+    {
+      "id": "joy-trading-v3-improvement-20261205",
+      "title": "v3 개선안 — 수익률·낙폭·체결 빈도의 균형 우선순위",
+      "agent": "joy",
+      "stage": "done",
+      "summary": "체결 빈도의 병목은 후보 수가 아니라 허용일 집중과 일 신규 2건 한도이고, 무거래 13개월은 국면 폐쇄라 후보를 늘려도 없어지지 않는다고 진단했습니다. 68건 표본으로는 파라미터를 고칠 수 없어 P0 8주 섀도 계측·동결을 먼저 두고, P1 일 신규 2→3건·P2 0.7%×7·P3 방어장치 재보정은 4구간 리플레이를 통과한 뒤에만 반영하자는 순서안입니다. 유휴현금 파킹은 4순위, 실주문 전환은 사람 결정으로 남겼습니다. 전문: data/reports/joy-trading-v3-improvement-20261205.md",
+      "progress": 100,
+      "priority": "normal",
+      "updated_at": "2026-12-05T22:40:00+09:00",
+      "done_at": "2026-12-05T22:40:00+09:00"
+    },
     {
       "id": "joy-workcenter-room-ux-20261205",
       "title": "방 UI/UX·가독성 개선",
