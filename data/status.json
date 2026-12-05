@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.0.0",
-    "updated_at": "2026-12-05T18:41:00+09:00",
+    "version": "3.0.1",
+    "updated_at": "2026-12-05T19:02:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -82,11 +82,11 @@
       "emoji": "🩷",
       "role": "AI 업무센터 방(UI/UX·가독성) 개선 담당",
       "accent": "#f9a8d4",
-      "status": "working",
-      "status_text": "합류 · 착수",
-      "headline": "업무센터 방 UI/UX·가독성 개선 검토 착수",
-      "note": "핑크 ㅈ 크리터 · 새로 합류해 첫 작업 진행 중",
-      "updated_at": "2026-12-05T18:41:00+09:00"
+      "status": "idle",
+      "status_text": "개편 반영 완료",
+      "headline": "3탭·3열 UI/UX 개편 PR #1 병합 완료",
+      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 main 병합·배포 반영 확인 완료",
+      "updated_at": "2026-12-05T19:02:00+09:00"
     }
   ],
   "decisions": [],
@@ -187,11 +187,12 @@
       "id": "joy-workcenter-room-ux-20261205",
       "title": "방 UI/UX·가독성 개선",
       "agent": "joy",
-      "stage": "doing",
-      "summary": "업무센터 방 화면의 읽기 흐름과 대비·간격을 점검해 모바일에서 3초에 읽히도록 개선안을 정리하는 중입니다.",
-      "progress": 10,
+      "stage": "done",
+      "summary": "업무센터 방을 모바일 3탭(결정·진행·AI)·데스크톱 3열로 다시 짜고, 전체 보고서 인덱스 시트와 AI 2줄 요약을 넣었습니다. PR #1을 main에 병합해 배포했고 390·1280 폭에서 오류 없이 동작하는 것을 확인했습니다.",
+      "progress": 100,
       "priority": "normal",
-      "updated_at": "2026-12-05T18:41:00+09:00"
+      "updated_at": "2026-12-05T19:02:00+09:00",
+      "done_at": "2026-12-05T19:02:00+09:00"
     },
     {
       "id": "mugeuk-handoff-mask-refresh-20261205",
