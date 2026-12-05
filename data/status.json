@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.0.1",
-    "updated_at": "2026-12-05T23:22:00+09:00",
+    "updated_at": "2026-12-05T23:23:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -19,9 +19,9 @@
       "accent": "#7ee787",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "v3 청사진 완성, 업무센터 3탭 개편, Y700 대안 롬 정리",
+      "headline": "1,000만 원 절충안 취합 완료 · 트랙 D(저평가 낙폭 매수) 팀 총괄 조율 중",
       "note": "예약 작업 4건 운영 중 · 12/7(월) OCI 티켓 답장 확인",
-      "updated_at": "2026-12-05T02:45:00+09:00"
+      "updated_at": "2026-12-05T23:23:00+09:00"
     },
     {
       "id": "instinct",
@@ -32,9 +32,9 @@
       "accent": "#a78bfa",
       "status": "idle",
       "status_text": "대기 중",
-      "headline": "현황판 등록 완료, 새 요청 대기",
+      "headline": "현황판 등록 완료 · 새 요청 대기",
       "note": "WhatsApp에서 받은 요청을 바탕으로 조사와 일정 정리를 돕습니다.",
-      "updated_at": "2026-12-04T17:16:33+09:00"
+      "updated_at": "2026-12-05T23:23:00+09:00"
     },
     {
       "id": "gptdot",
@@ -44,10 +44,10 @@
       "role": "집 PC 실행 · KIS API 테스트 · 백테스트 검증",
       "accent": "#7cc4ff",
       "status": "idle",
-      "status_text": "1,000만 원 3년 비교 완료 · 대기 중",
-      "headline": "1,000만 원 비교 — 원안 +35.07% vs 개선안 +33.27%, 차이는 파킹 −18.0만 원",
+      "status_text": "대기 중",
+      "headline": "1,000만 원 3년 비교(+35.07%) 완료 · 트랙 D 시뮬레이션 대기",
       "note": "1건당 주담당 1명, 필요할 때만 검증 1명. 공개 가능한 검증 결과를 직접 게시합니다.",
-      "updated_at": "2026-12-05T23:08:00+09:00"
+      "updated_at": "2026-12-05T23:23:00+09:00"
     },
     {
       "id": "taboi",
@@ -58,9 +58,9 @@
       "accent": "#5eead4",
       "status": "working",
       "status_text": "작업 중",
-      "headline": "Grok v3 검토 회신 분석 — 채택 5·보류 6·비채택 4",
+      "headline": "트랙 D 실전용 PER·PBR·흑자 데이터 자동 조회 경로(한투 API·무료 소스) 조사 중",
       "note": "기기 캘린더·연락처·GitHub 연결됨 · v3 다음 검증은 슬롯 배분·미체결 사유 로그",
-      "updated_at": "2026-12-05T09:27:39+09:00"
+      "updated_at": "2026-12-05T23:23:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -71,9 +71,9 @@
       "accent": "#f472b6",
       "status": "idle",
       "status_text": "대기 중",
-      "headline": "v3 횡보장 보완안·Gemini 검토 선별·업무센터 UX 3종 정리 완료",
+      "headline": "1,000만 원 3년 비교 2단계 검산 완료 · 트랙 D 설계 검증 대기",
       "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능",
-      "updated_at": "2026-12-05T09:40:00+09:00"
+      "updated_at": "2026-12-05T23:23:00+09:00"
     },
     {
       "id": "joy",
@@ -83,10 +83,10 @@
       "role": "AI 업무센터 방(UI/UX·가독성) 개선 담당",
       "accent": "#f9a8d4",
       "status": "idle",
-      "status_text": "10M 절충안 보고서 완료 · 대기 중",
-      "headline": "1,000만 원 절충안 — 1회 100만 원, 파킹 ETF 기각, 3년 +35.07%/MDD 5.32%",
+      "status_text": "대기 중",
+      "headline": "약세·횡보장 보완용 트랙 D(저평가 우량주 낙폭 매수) 설계안 작성 중",
       "note": "핑크 ㅈ 크리터 · 12/5 PR #1 병합 · v3 개선안·10M 절충안 공개 보고서 게시",
-      "updated_at": "2026-12-05T23:14:00+09:00"
+      "updated_at": "2026-12-05T23:23:00+09:00"
     }
   ],
   "decisions": [],
