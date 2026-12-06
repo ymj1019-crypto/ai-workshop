@@ -1,0 +1,44 @@
+{
+  "mode": "paper",
+  "dry_run": true,
+  "strategy": {
+    "risk_ratio": 0.65,
+    "band": 0.05,
+    "lookback_sessions": 252,
+    "signal_universe": ["QQQ", "SPY"],
+    "defensive": "IEF",
+    "buffer": "SGOV",
+    "execution_alias": {"SPY": "SPYM", "QQQ": "QQQM", "IEF": "IEF", "SGOV": "SGOV", "BIL": "BIL"}
+  },
+  "orders": {
+    "ord_dvsn": "00",
+    "price_cushion": 0.005,
+    "ticket_usd": 700.0,
+    "split_tickets": true,
+    "exchange": {
+      "SPY": "AMEX",
+      "SPYM": "AMEX",
+      "QQQ": "NASD",
+      "QQQM": "NASD",
+      "IEF": "NASD",
+      "SGOV": "NYSE",
+      "BIL": "AMEX"
+    }
+  },
+  "quote_exchange": {
+    "SPY": "AMS",
+    "SPYM": "AMS",
+    "QQQ": "NAS",
+    "QQQM": "NAS",
+    "IEF": "NAS",
+    "SGOV": "NYS",
+    "BIL": "AMS"
+  },
+  "fees": {
+    "commission": 0.0025,
+    "sec_fee_sell": 0.0000206,
+    "taf_per_share_sell": 0.0
+  },
+  "min_drift_usd": 25.0,
+  "nav_usd_override": null
+}

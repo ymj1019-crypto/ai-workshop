@@ -1,0 +1,6 @@
+# 비밀값·산출물
+config.json
+.env
+logs/
+*.pyc
+__pycache__/
