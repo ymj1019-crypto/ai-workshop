@@ -49,7 +49,7 @@
 
 `python3 -m unittest discover -s tests -v` → `Ran 50 tests ... OK`. 덮는 것: 월말 신호일 산출, M12 계산·이력 부족 처리, 위험자산 선택(양수 최댓값·IEF 방어·현금), 65/35 목표와 실행 티커 별칭, 밴드 안/밖·자산 교체·현금 잔차 유지, 지정가 반올림, 정수주 수량, 매도→매수 순서, 티켓 상한($700 초과 1주 차단), 수수료(SEC 매도만), 목표 일치 시 주문 0건, 실전 차단, 기본 드라이런, 기본 신호 티커(SPYM/QQQM)와 SPY/QQQ 선택 가능성, 샘플 일봉 이력.
 
-2026-12-06 교차 검증(무극이)에서 나온 세 가지를 고치며 회귀 테스트를 붙였다.
+2026-12-06 교차 검증(무극이)에서 나온 세 가지와 뒤이은 기본 신호 티커 정렬까지 반영하며 회귀 테스트를 붙였다.
 
 1. **일봉 날짜 형식**: KIS `xymd`(`YYYYMMDD`)를 `YYYY-MM-DD`로 정규화(`kis.iso_date`)해 돌려준다. 그대로 두면 전략의 `d[:7]`/`today[:7]` 월 판정이 성립하지 않아 실제 API로는 월말 신호일을 못 찾는다. — `test_xymd_normalized_to_iso`, `test_normalized_series_finds_last_completed_month_end`
 2. **밴드 청산 순서**: `apply_band()`에서 목표 외 보유종목을 0으로 만드는 일을 '거래할 다리 없음' 조기 반환 **앞**으로 옮겼다. 목표 다리가 모두 밴드 안이어도 잔여 종목은 매도로 잡힌다. — `test_band_liquidates_leftover_when_all_targets_in_band`, `test_leftover_holding_sold_even_when_targets_in_band`
