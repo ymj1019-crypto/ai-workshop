@@ -110,6 +110,7 @@
   .panel{display:none; margin-top:16px}
   .panels[data-view="dec"] #panelDec,
   .panels[data-view="prog"] #panelProg,
+  .panels[data-view="flow"] #panelFlow,
   .panels[data-view="ai"] #panelAi{display:block}
   .card{
     background:var(--card); border:1px solid var(--line); border-radius:var(--r);
@@ -292,6 +293,123 @@
     color:color-mix(in srgb, var(--c, #3182F6) 70%, #111827);
   }
 
+  /* ---------- flow (흐름도) ---------- */
+  .flow-wrap{--lane-w:126px; --col-w:176px}
+  .flow-picker{
+    display:flex; gap:6px; overflow-x:auto; margin:0 0 10px; padding:0 0 2px;
+    -webkit-overflow-scrolling:touch; scrollbar-width:none;
+  }
+  .flow-picker::-webkit-scrollbar{display:none}
+  .flow-pick{
+    flex:none; display:inline-flex; align-items:center; gap:6px; height:34px; padding:0 13px;
+    border-radius:999px; border:1px solid var(--line); background:var(--card);
+    font-size:12.5px; font-weight:600; color:var(--tx-2); white-space:nowrap; letter-spacing:-.01em;
+    transition:background .15s, border-color .15s, color .15s;
+  }
+  .flow-pick:hover{background:var(--gray-soft-2)}
+  .flow-pick.is-on{background:var(--tx); border-color:var(--tx); color:#fff}
+  .flow-pick .fp-dot{width:6px; height:6px; border-radius:50%; flex:none}
+  .flow-meta{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0; font-size:12px; color:var(--muted)}
+  .flow-desc{margin:7px 0 0; font-size:12.5px; line-height:1.55; color:var(--muted); word-break:keep-all}
+  .fpill{
+    display:inline-flex; align-items:center; gap:4px; padding:3px 8px; border-radius:999px;
+    font-size:11px; font-weight:700; letter-spacing:-.01em; line-height:1.4; white-space:nowrap;
+  }
+  .fpill .fd{width:5px; height:5px; border-radius:50%; background:currentColor; flex:none}
+  .fpill.done{background:#EAF7EF; color:#067647}
+  .fpill.submitted{background:var(--blue-soft); color:var(--blue-ink)}
+  .fpill.working{background:var(--blue-soft); color:var(--blue-ink)}
+  .fpill.working .fd{animation:blink 2s ease-in-out infinite}
+  .fpill.pending{background:var(--gray-soft); color:#6B7684}
+  .fpill.sm{padding:2px 6px; font-size:10px; gap:3px}
+  .flow-prog{flex:none; width:56px; height:4px; border-radius:999px; background:var(--gray-soft); overflow:hidden}
+  .flow-prog i{display:block; height:100%; border-radius:999px; background:#12B76A}
+  .flow-sum{font-variant-numeric:tabular-nums}
+  .flow-sum b{color:var(--tx-2); font-weight:700}
+  .flow-upd{margin-left:auto; color:var(--dim); font-variant-numeric:tabular-nums}
+
+  .flow-board{
+    margin:12px -16px 0; overflow-x:auto; overscroll-behavior-x:contain;
+    -webkit-overflow-scrolling:touch; scrollbar-width:thin;
+  }
+  .flow-canvas{position:relative; width:max-content; min-width:100%; display:grid; background:var(--card)}
+  .flow-links{position:absolute; inset:0; z-index:1; pointer-events:none; overflow:visible}
+  .flow-links .lk{fill:none; stroke-linecap:round}
+  .flow-links .lk.done{stroke:#12B76A; stroke-width:1.7; opacity:.6}
+  .flow-links .lk.submitted{stroke:var(--blue); stroke-width:1.8; opacity:.85}
+  .flow-links .lk.working{stroke:var(--blue); stroke-width:2.6; stroke-dasharray:7 5; animation:flowdash 1.8s linear infinite}
+  .flow-links .lk.pending{stroke:#C9CFD2; stroke-width:1.5; stroke-dasharray:3 5}
+  @keyframes flowdash{to{stroke-dashoffset:-24}}
+
+  .flow-corner{
+    position:sticky; left:0; z-index:4; background:var(--card);
+    border-bottom:1px solid var(--line); padding:9px 10px 8px;
+    display:flex; flex-direction:column; gap:1px; justify-content:flex-end;
+  }
+  .flow-corner span:first-child{font-size:11.5px; font-weight:700; color:var(--tx-2); letter-spacing:-.01em}
+  .flow-corner span:last-child{font-size:10.5px; color:var(--dim)}
+  .flow-stage{
+    padding:9px 12px; border-bottom:1px solid var(--line);
+    display:flex; align-items:baseline; gap:6px; background:var(--card); min-width:0;
+  }
+  .flow-stage b{font-size:11.5px; font-weight:700; color:var(--tx-2); letter-spacing:-.01em; white-space:nowrap}
+  .flow-stage em{font-style:normal; font-size:10.5px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .flow-lane{
+    position:sticky; left:0; z-index:3; display:flex; align-items:center; gap:8px;
+    padding:10px; background:var(--card); border-bottom:1px solid var(--line); border-right:1px solid var(--line);
+  }
+  .flow-lane .fl-av{
+    flex:none; width:26px; height:26px; border-radius:50%; display:grid; place-items:center;
+    background:color-mix(in srgb, var(--c, #3182F6) 12%, #fff); border:1px solid var(--line);
+  }
+  .flow-lane .fl-id{min-width:0; display:flex; flex-direction:column}
+  .flow-lane .fl-name{font-size:12px; font-weight:700; letter-spacing:-.02em; color:var(--tx); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .flow-lane .fl-role{font-size:10px; color:var(--muted); line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .flow-cell{
+    position:relative; z-index:2; min-height:66px; padding:8px 10px;
+    border-bottom:1px solid var(--line);
+    display:flex; align-items:center;
+  }
+  .node{
+    width:100%; max-width:calc(var(--col-w) - 20px); display:block; text-align:left; background:var(--card);
+    border:1px solid var(--line-2); border-radius:12px; padding:8px 9px 9px;
+    box-shadow:0 1px 2px rgba(17,24,39,.05);
+    transition:border-color .14s, box-shadow .14s, transform .14s;
+  }
+  .node:hover{border-color:#C9CFD6; box-shadow:0 4px 12px -7px rgba(17,24,39,.45)}
+  .node:active{transform:translateY(1px)}
+  .node.is-working{border-color:#BBD6FD; box-shadow:inset 0 0 0 1px #E1EEFE}
+  .node.is-pending{background:#FCFDFE; border-style:dashed; box-shadow:none}
+  .node-top{display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:10px; color:var(--muted); line-height:1.4}
+  .node-dot{width:5px; height:5px; border-radius:50%; flex:none}
+  .node-type{font-weight:600; letter-spacing:-.01em; color:var(--tx-2)}
+  .node-with{color:var(--dim); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis}
+  .node-top .fpill{margin-left:auto}
+  .node-title{display:block; margin:5px 0 0; font-size:12.8px; font-weight:700; line-height:1.38; letter-spacing:-.015em; color:var(--tx); word-break:keep-all}
+  .node.is-pending .node-title{color:var(--tx-2)}
+  .node-sub{
+    margin:3px 0 0; font-size:11px; line-height:1.42; color:var(--muted); word-break:keep-all;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  }
+  .node-rep{
+    display:inline-block; margin-top:6px; padding:1px 5px; border-radius:4px;
+    font-size:9.5px; font-weight:600; letter-spacing:-.01em;
+    background:var(--blue-soft); color:var(--blue-ink);
+  }
+  .flow-legend{display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:11px 2px 0; font-size:11px; color:var(--muted)}
+  .flow-legend .lg{display:inline-flex; align-items:center; gap:5px}
+  .flow-legend i{display:block; width:20px; height:0; border-top:2px solid #12B76A; opacity:.65}
+  .flow-legend i.thick{border-top:2.5px dashed var(--blue); opacity:1}
+  .flow-legend i.dash{border-top:2px dashed #C9CFD2; opacity:1}
+  .flow-legend .hint{color:var(--dim)}
+  .flow-legend .swipe{display:none}
+  @media (max-width: 639px){ .flow-legend .swipe{display:inline-flex} }
+  .kv{border:1px solid var(--line); border-radius:var(--r-sm); overflow:hidden; background:var(--card)}
+  .kv-row{display:flex; gap:12px; padding:10px 13px; font-size:12.8px; line-height:1.5}
+  .kv-row + .kv-row{border-top:1px solid var(--line)}
+  .kv-k{flex:none; width:58px; color:var(--muted)}
+  .kv-v{min-width:0; color:var(--tx-2); word-break:keep-all}
+
   /* ---------- footer ---------- */
   .foot{max-width:720px; margin:34px auto 0; padding:0 18px calc(30px + env(safe-area-inset-bottom))}
   .foot p{margin:0; font-size:11.5px; line-height:1.65; color:var(--dim)}
@@ -420,6 +538,7 @@
   @media (min-width: 640px){
     .top-in{padding:16px 24px 13px}
     main{padding:10px 24px 0}
+    .flow-board{margin:12px -24px 0}
     .foot{padding:0 26px 40px}
     .scrim{align-items:center; padding:32px 24px}
     .sheet{max-width:640px; max-height:84vh; border-radius:20px}
@@ -433,12 +552,22 @@
     .top-in{max-width:1160px; padding:16px 28px 14px}
     .brand h1{font-size:20px}
     .sync{font-size:12.5px}
-    .tabs-wrap{display:none}
+    .tabs-wrap{display:block; max-width:1160px; padding:0 28px 10px}
+    .tabbar{max-width:460px}
     main{max-width:1160px; padding:6px 28px 0}
     .panels{display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:22px; align-items:start}
-    .panel{display:block !important; margin-top:16px}
+    .panel{display:block; margin-top:16px}
+    .panels > #panelFlow{display:none}
+    .panels[data-view="flow"]{display:block}
+    .panels[data-view="flow"] > .panel{display:none}
+    .panels[data-view="flow"] > #panelFlow{display:block}
+    .flow-wrap{--lane-w:142px; --col-w:160px}
+    .flow-board{margin:12px 0 0}
     .foot{max-width:1160px; padding:0 30px 44px}
     .subsec{margin-top:26px}
+  }
+  @media (max-width: 380px){
+    .tab{font-size:12px; gap:4px}
   }
   @media (prefers-reduced-motion: reduce){
     *,*::before,*::after{animation:none !important; transition:none !important}
@@ -460,6 +589,7 @@
       <button class="tab is-on" type="button" role="tab" id="tab-ai" data-tab="ai" aria-controls="panelAi" aria-selected="true">AI<span class="tab-n" data-count="ai"></span></button>
       <button class="tab" type="button" role="tab" id="tab-prog" data-tab="prog" aria-controls="panelProg" aria-selected="false" tabindex="-1">진행<span class="tab-n" data-count="prog"></span></button>
       <button class="tab" type="button" role="tab" id="tab-dec" data-tab="dec" aria-controls="panelDec" aria-selected="false" tabindex="-1">결정<span class="tab-n" data-count="dec"></span></button>
+      <button class="tab" type="button" role="tab" id="tab-flow" data-tab="flow" aria-controls="panelFlow" aria-selected="false" tabindex="-1">흐름도<span class="tab-n" data-count="flow"></span></button>
     </div>
   </div>
 </header>
@@ -495,6 +625,16 @@
         <span class="n" id="decCount"></span>
       </div>
       <div class="stack" id="decList"></div>
+    </section>
+
+    <section class="panel" id="panelFlow" role="tabpanel" aria-labelledby="tab-flow">
+      <div class="flow-wrap">
+        <div class="sec-head">
+          <div><h2 id="hFlow">흐름도</h2><p class="sec-sub">누가 어떤 단계를 맡았고 어디까지 왔는지</p></div>
+          <span class="n" id="flowCount"></span>
+        </div>
+        <div id="flowBody"></div>
+      </div>
     </section>
   </div>
 </main>
@@ -666,7 +806,7 @@
 
   /* ---------- tabs ---------- */
   function setTab(id, focus){
-    if (['ai', 'prog', 'dec'].indexOf(id) < 0) id = 'ai';
+    if (['ai', 'prog', 'dec', 'flow'].indexOf(id) < 0) id = 'ai';
     TAB = id;
     var panels = $('#panels');
     if (panels) panels.setAttribute('data-view', id);
@@ -683,9 +823,11 @@
       try { window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' }); }
       catch (e) { window.scrollTo(0, 0); }
     }
+    if (id === 'flow') scheduleFlowDraw();
   }
   /* ---------- agent icons (custom inline SVG) ---------- */
   var ICON = {
+    myeongjun: { ink: '#4E5968' },
     oi:       { ink: '#8B7CF6' },
     taboi:    { ink: '#14B8A6' },
     mugeuk:   { ink: '#F97316' },
@@ -698,6 +840,10 @@
   /* 조이 ㅈ 획 (같은 2겹 방식으로 #F472B6 1px 테두리) */
   var JOY_STROKE = 'M8 8.6h16M16 9.8 8.8 25M16 9.8 23.2 25';
   var ICON_BODY = {
+    /* 명준 님 · 사람 실루엣 (흐름도 승인자) */
+    myeongjun: '<circle cx="16" cy="11.6" r="5.1" fill="#D5DAE0" stroke="#B0B8C1" stroke-width="1"/>' +
+        '<path fill="none" stroke="#B0B8C1" stroke-width="4.6" stroke-linecap="round" d="M6.2 27.4c0-5.7 4.4-9.2 9.8-9.2s9.8 3.5 9.8 9.2"/>' +
+        '<path fill="none" stroke="#E8EBEE" stroke-width="2.6" stroke-linecap="round" d="M6.2 27.4c0-5.7 4.4-9.2 9.8-9.2s9.8 3.5 9.8 9.2"/>',
     /* 오이 · 라일락 ㅇ 도넛 크리터 (눈만, 입 없음) */
     oi: '<path fill-rule="evenodd" fill="#C2ABFF" stroke="#A78BFA" stroke-width="1" d="M16 4.8a11.2 11.2 0 1 0 0 22.4a11.2 11.2 0 1 0 0-22.4Zm0 5.2a6 6 0 1 0 0 12a6 6 0 1 0 0-12Z"/>' +
         '<ellipse cx="13.1" cy="16" rx="1.5" ry="2.05" fill="#111827"/>' +
@@ -1130,6 +1276,322 @@
     doneBox.innerHTML = (done.length || reps.length) ? doneHtml : emptyCard('아직 끝난 일이 없습니다');
   }
 
+  /* ---------- workflows ( 흐름도 ) ---------- */
+  var FLOW_ST = {
+    done:      { label: '완료',    cls: 'done' },
+    submitted: { label: '✓ 제출',  cls: 'submitted' },
+    working:   { label: '작업 중',  cls: 'working' },
+    pending:   { label: '대기',    cls: 'pending' }
+  };
+  var FLOW_EDGE_COLOR = { done: '#12B76A', submitted: '#3182F6', working: '#3182F6', pending: '#C9CFD2' };
+  var FLOW = { id: '', drawing: false, ro: null };
+
+  function flowList(){ return (S.data && S.data.workflows) || []; }
+  function flowOf(id){
+    var list = flowList();
+    for (var i = 0; i < list.length; i++){ if (list[i] && list[i].id === id) return list[i]; }
+    return null;
+  }
+  function currentFlow(){
+    var w = flowOf(FLOW.id);
+    if (w) return w;
+    var list = flowList();
+    return list.length ? list[0] : null;
+  }
+  function laneOf(wf, id){
+    var lanes = (wf && wf.lanes) || [];
+    for (var i = 0; i < lanes.length; i++){ if (lanes[i].id === id) return lanes[i]; }
+    return null;
+  }
+  function stageOf(wf, id){
+    var list = (wf && wf.stages) || [];
+    for (var i = 0; i < list.length; i++){ if (list[i].id === id) return list[i]; }
+    return null;
+  }
+  function flowCounts(wf){
+    var c = { done: 0, submitted: 0, working: 0, pending: 0, total: 0 };
+    ((wf && wf.nodes) || []).forEach(function(n){
+      var k = (n.status && c[n.status] != null) ? n.status : 'pending';
+      c[k]++; c.total++;
+    });
+    return c;
+  }
+  function flowStatus(wf){
+    if (wf && wf.status && FLOW_ST[wf.status]) return wf.status;
+    var c = flowCounts(wf);
+    if (!c.total) return 'pending';
+    if (c.done + c.submitted >= c.total) return 'done';
+    if (c.working) return 'working';
+    if (c.submitted) return 'submitted';
+    return 'pending';
+  }
+  function flowStatusLabel(st){
+    if (st === 'done') return '완료';
+    if (st === 'working') return '진행 중';
+    if (st === 'submitted') return '검토 대기';
+    return '대기';
+  }
+  function flowDotColor(st){
+    if (st === 'done') return '#12B76A';
+    if (st === 'working' || st === 'submitted') return '#3182F6';
+    return '#C9CFD2';
+  }
+  function cssEsc(v){
+    var s = String(v == null ? '' : v);
+    if (window.CSS && CSS.escape) return CSS.escape(s);
+    return s.replace(/["\\\]]/g, '\\$&');
+  }
+  /* 흐름도 날짜 표기 — 한국식 월/일 */
+  function mdKo(d){
+    var s = F_YMD.format(d);
+    return parseInt(s.slice(5, 7), 10) + '/' + parseInt(s.slice(8, 10), 10);
+  }
+  function flowWhen(d){
+    if (dayKey(d) === dayKey(new Date())) return '오늘 ' + F_HM.format(d);
+    return mdKo(d) + '(' + F_WD.format(d) + ') ' + F_HM.format(d);
+  }
+  function reportTitleOf(path){
+    var hit = null;
+    ((S.data && S.data.reports) || []).forEach(function(r){ if (!hit && r && r.path === path) hit = r.title; });
+    if (hit) return plain(hit);
+    ((S.data && S.data.tasks) || []).forEach(function(t){ if (!hit && t && t.report === path) hit = plain(t.title); });
+    return hit || '';
+  }
+
+  function flowPickerHtml(list, cur){
+    return '<div class="flow-picker" role="group" aria-label="워크플로 선택">' + list.map(function(w){
+      var st = flowStatus(w), on = !!(cur && w.id === cur.id);
+      return '<button class="flow-pick' + (on ? ' is-on' : '') + '" type="button" data-wf="' + esc(w.id) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+        '<i class="fp-dot" style="background:' + flowDotColor(st) + '"></i>' + esc(w.title || '흐름') + '</button>';
+    }).join('') + '</div>';
+  }
+
+  function flowMetaHtml(wf){
+    var st = flowStatus(wf), c = flowCounts(wf);
+    var pct = c.total ? Math.round((c.done + c.submitted) / c.total * 100) : 0;
+    var bits = ['<b>' + c.done + '</b> 완료'];
+    if (c.submitted) bits.push('<b>' + c.submitted + '</b> 제출');
+    bits.push('<b>' + c.working + '</b> 작업 중');
+    bits.push('<b>' + c.pending + '</b> 대기');
+    var upd = toDate(wf.updated_at);
+    return '<div class="flow-meta">' +
+      '<span class="fpill ' + st + '"><i class="fd"></i>' + esc(flowStatusLabel(st)) + '</span>' +
+      '<span class="flow-prog" role="img" aria-label="진행 ' + pct + '%"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="flow-sum">' + bits.join(' · ') + '</span>' +
+      (upd ? '<span class="flow-upd">' + esc(flowWhen(upd)) + ' 갱신</span>' : '') +
+    '</div>' +
+    (wf.summary ? '<p class="flow-desc">' + esc(plain(wf.summary)) + '</p>' : '');
+  }
+
+  function flowNodeHtml(n, wf){
+    var st = FLOW_ST[n.status] || FLOW_ST.pending;
+    var ink = agentInk(n.lane);
+    var withs = (n.with || []).map(function(id){
+      var l = laneOf(wf, id);
+      return l ? (l.name || id) : id;
+    });
+    var tag = withs.length
+      ? '<span class="node-with">+ ' + esc(withs[0]) + (withs.length > 1 ? ' 외 ' + (withs.length - 1) : '') + '</span>'
+      : '';
+    return '<button class="node is-' + esc(n.status || 'pending') + '" type="button" data-node="' + esc(n.id) + '">' +
+      '<span class="node-top">' +
+        '<i class="node-dot" style="background:' + esc(ink) + '"></i>' +
+        '<span class="node-type">' + esc(n.type || 'AI 작업') + '</span>' +
+        tag +
+        '<span class="fpill sm ' + st.cls + '"><i class="fd"></i>' + esc(st.label) + '</span>' +
+      '</span>' +
+      '<span class="node-title">' + esc(plain(n.title)) + '</span>' +
+      (n.sub ? '<span class="node-sub">' + esc(plain(n.sub)) + '</span>' : '') +
+      (n.report ? '<span class="node-rep">보고서</span>' : '') +
+    '</button>';
+  }
+
+  function flowBoardHtml(wf){
+    var lanes = wf.lanes || [], stages = wf.stages || [];
+    if (!lanes.length || !stages.length) return inCard('이 흐름에는 아직 단계 정보가 없습니다');
+    var byCell = {};
+    (wf.nodes || []).forEach(function(n){ byCell[n.lane + '|' + n.stage] = n; });
+    var html = '<div class="flow-board" id="flowBoard"><div class="flow-canvas" id="flowCanvas" style="grid-template-columns:var(--lane-w) repeat(' + Math.max(0, stages.length - 1) + ', var(--col-w)) minmax(var(--col-w), 1fr)">' +
+      '<svg class="flow-links" id="flowLinks" aria-hidden="true" focusable="false"></svg>';
+    html += '<div class="flow-corner" style="grid-column:1;grid-row:1"><span>참여자</span><span>단계</span></div>';
+    stages.forEach(function(s, i){
+      html += '<div class="flow-stage" style="grid-column:' + (i + 2) + ';grid-row:1">' +
+        '<b>' + esc(s.label) + '</b>' + (s.at ? '<em>' + esc(s.at) + '</em>' : '') + '</div>';
+    });
+    lanes.forEach(function(l, r){
+      var ink = agentInk(l.id);
+      html += '<div class="flow-lane" style="grid-column:1;grid-row:' + (r + 2) + '">' +
+        '<span class="fl-av" style="--c:' + esc(ink) + ';color:' + esc(ink) + '">' + agentIcon(l.id, 19) + '</span>' +
+        '<span class="fl-id"><span class="fl-name">' + esc(l.name || '') + '</span>' +
+          (l.role ? '<span class="fl-role">' + esc(l.role) + '</span>' : '') + '</span>' +
+      '</div>';
+      stages.forEach(function(s, i){
+        var n = byCell[l.id + '|' + s.id];
+        html += '<div class="flow-cell" style="grid-column:' + (i + 2) + ';grid-row:' + (r + 2) + '">' +
+          (n ? flowNodeHtml(n, wf) : '') + '</div>';
+      });
+    });
+    html += '</div></div>';
+    return html;
+  }
+
+  function flowLegendHtml(){
+    return '<div class="flow-legend">' +
+      '<span class="lg"><i></i>완료 흐름</span>' +
+      '<span class="lg"><i class="thick"></i>작업 중 흐름</span>' +
+      '<span class="lg"><i class="dash"></i>대기 흐름</span>' +
+      '<span class="lg hint">카드를 누르면 설명과 보고서가 열립니다</span>' +
+      '<span class="lg hint swipe">옆으로 넘겨 단계를 볼 수 있어요</span>' +
+    '</div>';
+  }
+
+  function renderFlow(){
+    var body = $('#flowBody'), count = $('#flowCount');
+    if (!body) return;
+    if (!S.data){
+      body.innerHTML = S.failed ? errorBlock() : loadingBlock();
+      if (count) count.textContent = '';
+      return;
+    }
+    var list = flowList();
+    if (count) count.textContent = list.length ? list.length + '개' : '';
+    if (!list.length){
+      body.innerHTML = emptyCard('등록된 흐름이 없습니다', '현황 자료에 workflows가 들어오면 여기에 보입니다');
+      return;
+    }
+    var wf = currentFlow();
+    if (!wf) return;
+    body.innerHTML = flowPickerHtml(list, wf) + flowMetaHtml(wf) + flowBoardHtml(wf) + flowLegendHtml();
+    var pick = body.querySelector('.flow-pick.is-on'), rail = body.querySelector('.flow-picker');
+    if (pick && rail){
+      rail.scrollLeft = Math.max(0, pick.offsetLeft - rail.clientWidth / 2 + pick.offsetWidth / 2);
+    }
+    observeFlow();
+    scheduleFlowDraw();
+  }
+
+  function observeFlow(){
+    if (!window.ResizeObserver) return;
+    if (FLOW.ro){ FLOW.ro.disconnect(); FLOW.ro = null; }
+    var c = $('#flowCanvas');
+    if (!c) return;
+    FLOW.ro = new ResizeObserver(function(){ scheduleFlowDraw(); });
+    FLOW.ro.observe(c);
+  }
+
+  function scheduleFlowDraw(){
+    if (FLOW.drawing) return;
+    FLOW.drawing = true;
+    var run = function(){ FLOW.drawing = false; drawFlowLinks(); };
+    if (window.requestAnimationFrame){
+      requestAnimationFrame(function(){ requestAnimationFrame(run); });
+    } else {
+      setTimeout(run, 40);
+    }
+  }
+
+  function r1(v){ return Math.round(v * 10) / 10; }
+
+  /* 같은 카드에서 나가거나 들어오는 연결선을 조금씩 나눠 그립니다 */
+  function fanOffset(n, i){
+    if (!n || n < 2) return 0;
+    var step = Math.min(20, 34 / (n - 1));
+    return (i - 1 - (n - 1) / 2) * step;
+  }
+
+  function drawFlowLinks(){
+    var svg = $('#flowLinks'), canvas = $('#flowCanvas');
+    if (!svg || !canvas) return;
+    var wf = currentFlow();
+    if (!wf) return;
+    var W = canvas.offsetWidth, H = canvas.offsetHeight;
+    if (!W || !H) return;
+    var cr = canvas.getBoundingClientRect();
+    svg.setAttribute('width', W);
+    svg.setAttribute('height', H);
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    var defs = '<defs>' + ['done', 'submitted', 'working', 'pending'].map(function(k){
+      return '<marker id="fl-arrow-' + k + '" viewBox="0 0 7 7" refX="6.1" refY="3.5" markerWidth="5.2" markerHeight="5.2" orient="auto" markerUnits="strokeWidth">' +
+        '<path d="M0.7 0.9 L6.3 3.5 L0.7 6.1 z" fill="' + FLOW_EDGE_COLOR[k] + '"></path></marker>';
+    }).join('') + '</defs>';
+    var paths = '';
+    var outN = {}, inN = {}, outI = {}, inI = {};
+    (wf.edges || []).forEach(function(e){
+      outN[e.from] = (outN[e.from] || 0) + 1;
+      inN[e.to] = (inN[e.to] || 0) + 1;
+    });
+    (wf.edges || []).forEach(function(e){
+      var s = document.querySelector('.flow-canvas .node[data-node="' + cssEsc(e.from) + '"]');
+      var t = document.querySelector('.flow-canvas .node[data-node="' + cssEsc(e.to) + '"]');
+      if (!s || !t || s === t) return;
+      var a = s.getBoundingClientRect(), b = t.getBoundingClientRect();
+      if (!a.width || !b.width) return;
+      var sL = a.left - cr.left, sR = a.right - cr.left, sT = a.top - cr.top, sB = a.bottom - cr.top;
+      var tL = b.left - cr.left, tT = b.top - cr.top, tB = b.bottom - cr.top;
+      var so = fanOffset(outN[e.from], outI[e.from] = (outI[e.from] || 0) + 1);
+      var to = fanOffset(inN[e.to], inI[e.to] = (inI[e.to] || 0) + 1);
+      var sCy = sT + a.height / 2 + so, tCy = tT + b.height / 2 + to;
+      var x1, y1, x2, y2, d, dx, dy;
+      if (tL - sR >= 2){
+        x1 = sR; y1 = sCy; x2 = tL - 3; y2 = tCy;
+        dx = Math.max(8, Math.min(78, (x2 - x1) * 0.55));
+        d = 'M' + r1(x1) + ' ' + r1(y1) + ' C' + r1(x1 + dx) + ' ' + r1(y1) + ', ' + r1(x2 - dx) + ' ' + r1(y2) + ', ' + r1(x2) + ' ' + r1(y2);
+      } else if (tT >= sB - 6){
+        x1 = sL + a.width / 2 + so; y1 = sB; x2 = tL + b.width / 2 + to; y2 = tT - 3;
+        dy = Math.max(18, Math.min(66, (y2 - y1) * 0.5));
+        d = 'M' + r1(x1) + ' ' + r1(y1) + ' C' + r1(x1) + ' ' + r1(y1 + dy) + ', ' + r1(x2) + ' ' + r1(y2 - dy) + ', ' + r1(x2) + ' ' + r1(y2);
+      } else if (sT >= tB - 6){
+        x1 = sL + a.width / 2 + so; y1 = sT; x2 = tL + b.width / 2 + to; y2 = tB + 3;
+        dy = Math.max(18, Math.min(66, (y1 - y2) * 0.5));
+        d = 'M' + r1(x1) + ' ' + r1(y1) + ' C' + r1(x1) + ' ' + r1(y1 - dy) + ', ' + r1(x2) + ' ' + r1(y2 + dy) + ', ' + r1(x2) + ' ' + r1(y2);
+      } else {
+        x1 = sR; y1 = sCy; x2 = tL; y2 = tCy;
+        d = 'M' + r1(x1) + ' ' + r1(y1) + ' C' + r1(x1 + 30) + ' ' + r1(y1) + ', ' + r1(x2 - 30) + ' ' + r1(y2) + ', ' + r1(x2) + ' ' + r1(y2);
+      }
+      var k = FLOW_EDGE_COLOR[e.status] ? e.status : 'pending';
+      paths += '<path class="lk ' + k + '" data-from="' + esc(e.from) + '" data-to="' + esc(e.to) + '" d="' + d + '" marker-end="url(#fl-arrow-' + k + ')"></path>';
+    });
+    svg.innerHTML = defs + paths;
+  }
+
+  function openFlowNode(id){
+    var wf = currentFlow();
+    if (!wf) return;
+    var node = null;
+    (wf.nodes || []).forEach(function(n){ if (n.id === id) node = n; });
+    if (!node) return;
+    pushSheet({ kind: 'flow-node', node: node, wfId: wf.id });
+  }
+
+  function flowNodeBody(n, lane, wf){
+    var st = FLOW_ST[n.status] || FLOW_ST.pending;
+    var stg = stageOf(wf, n.stage);
+    var withs = (n.with || []).map(function(id){ var l = laneOf(wf, id); return l ? l.name : id; });
+    var html = '<p class="sheet-note-line"><span class="fpill ' + st.cls + '"><i class="fd"></i>' + esc(st.label) + '</span>' +
+      esc(n.type || 'AI 작업') + '</p>';
+    html += '<p class="sheet-lead">' + esc(plain(n.title)) + '</p>';
+    if (n.sub) html += '<p class="sheet-note">' + esc(plain(n.sub)) + '</p>';
+    if (n.note) html += '<p class="sheet-note">' + esc(plain(n.note)) + '</p>';
+    var rows = [];
+    if (lane && lane.name) rows.push(['맡은 사람', lane.name + (lane.role ? ' · ' + lane.role : '')]);
+    if (stg) rows.push(['단계', stg.label + (stg.at ? ' · ' + stg.at : '')]);
+    if (withs.length) rows.push(['함께', withs.join(', ')]);
+    if (rows.length){
+      html += '<section class="sblk"><h3>이 카드</h3><div class="kv">' + rows.map(function(row){
+        return '<div class="kv-row"><span class="kv-k">' + esc(row[0]) + '</span><span class="kv-v">' + esc(row[1]) + '</span></div>';
+      }).join('') + '</div></section>';
+    }
+    if (n.report){
+      html += '<section class="sblk"><h3>연결된 보고서</h3><div class="mlist">' +
+        '<button class="mline" type="button" data-report="' + esc(n.report) + '" data-agent="' + esc(n.lane) + '" data-title="' + esc(plain(n.title)) + '">' +
+          '<div class="mline-main"><p class="mline-t">' + esc(reportTitleOf(n.report) || plain(n.title)) + '</p>' +
+          '<p class="mline-s plain">보고서 열기</p></div>' +
+          '<span class="chev" aria-hidden="true">›</span></button></div></section>';
+    }
+    if (wf && wf.title) html += '<p class="sheet-note" style="margin-top:20px">' + esc(wf.title) + ' 흐름의 한 단계입니다.</p>';
+    return html;
+  }
+
   /* ---------- markdown ---------- */
   function resolveUrl(u, base){
     var s = String(u || '').trim();
@@ -1336,6 +1798,22 @@
       $('#sheetTitle').textContent = '전체 보고서';
       $('#sheetSub').textContent = reportsFor(null).length + '건 · 최신순';
       body.innerHTML = indexBody();
+    } else if (top.kind === 'flow-node'){
+      var wfN = flowOf(top.wfId) || currentFlow() || {};
+      var laneN = laneOf(wfN, top.node.lane) || { id: top.node.lane };
+      var inkN = agentInk(laneN.id);
+      var stgN = stageOf(wfN, top.node.stage);
+      $('#sheetAv').hidden = false;
+      $('#sheetAv').innerHTML = agentIcon(laneN.id, 30);
+      $('#sheetAv').style.setProperty('--c', inkN);
+      $('#sheetAv').style.color = inkN;
+      $('#sheetTitle').textContent = plain(top.node.title || '단계');
+      var subN = [];
+      if (laneN.name) subN.push(laneN.name);
+      if (stgN) subN.push(stgN.label + ' 단계');
+      if (wfN.title) subN.push(wfN.title);
+      $('#sheetSub').textContent = subN.join(' · ');
+      body.innerHTML = flowNodeBody(top.node, laneN, wfN);
     } else {
       $('#sheetAv').hidden = true;
       $('#sheetTitle').textContent = top.title || '보고서';
@@ -1492,7 +1970,8 @@
       decisions: Array.isArray(d.decisions) ? d.decisions : [],
       tasks: Array.isArray(d.tasks) ? d.tasks : [],
       schedules: Array.isArray(d.schedules) ? d.schedules : [],
-      reports: Array.isArray(d.reports) ? d.reports : []
+      reports: Array.isArray(d.reports) ? d.reports : [],
+      workflows: Array.isArray(d.workflows) ? d.workflows : []
     };
   }
 
@@ -1501,6 +1980,7 @@
     renderDecisions();
     renderAgents();
     renderTasks();
+    renderFlow();
     renderCounts();
   }
 
@@ -1518,6 +1998,7 @@
     setBadge('dec', ready ? decs.length + reviewTasks().length : null);
     setBadge('prog', ready ? doingCount() : null);
     setBadge('ai', ready ? agents.length : null);
+    setBadge('flow', ready ? flowList().length : null);
   }
 
   function setLoading(on){
@@ -1558,6 +2039,18 @@
 
       var tabBtn = t.closest('[data-tab]');
       if (tabBtn){ setTab(tabBtn.getAttribute('data-tab')); return; }
+
+      var wfBtn = t.closest('[data-wf]');
+      if (wfBtn){
+        FLOW.id = wfBtn.getAttribute('data-wf') || '';
+        renderFlow();
+        var board = $('#flowBoard');
+        if (board) board.scrollLeft = 0;
+        return;
+      }
+
+      var nodeBtn = t.closest('[data-node]');
+      if (nodeBtn){ openFlowNode(nodeBtn.getAttribute('data-node')); return; }
 
       var qBtn = t.closest('[data-queued-toggle]');
       if (qBtn){
@@ -1655,12 +2148,25 @@
 
     var refresh = $('#refreshBtn');
     if (refresh) refresh.addEventListener('click', function(){ loadData(true); });
+
+    var resizeT = null;
+    window.addEventListener('resize', function(){
+      if (TAB !== 'flow') return;
+      clearTimeout(resizeT);
+      resizeT = setTimeout(drawFlowLinks, 120);
+    });
+    window.addEventListener('orientationchange', function(){
+      if (TAB === 'flow') setTimeout(drawFlowLinks, 260);
+    });
   }
 
   function boot(){
     S.choices = loadChoices();
     bindUI();
     loadData(false);
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then){
+      document.fonts.ready.then(function(){ if (TAB === 'flow') scheduleFlowDraw(); });
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
