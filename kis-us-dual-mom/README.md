@@ -31,7 +31,7 @@ kis-us-dual-mom/
 │   ├── strategy.py        # 월말 신호(M12 252거래일)·위험자산 선택·목표비중·5%p 밴드
 │   ├── plan.py            # 정수주 주문계획(매도→매수, $700 티켓, 지정가, 비용)
 │   └── kis.py             # KIS 해외주식 OpenAPI 래퍼(모의/실전 TR·유량·재시도)
-├── tests/test_strategy.py # 로직 단위 테스트 21건(네트워크 없음)
+├── tests/test_strategy.py # 로직 단위 테스트 22건(네트워크 없음)
 ├── sample/prices_20261204.json  # 드라이런 재현용 일봉(야후 adjclose, 2026-12-04까지)
 ├── config.example.json
 └── README.md
@@ -41,7 +41,7 @@ kis-us-dual-mom/
 
 ```bash
 cd kis-us-dual-mom
-python3 -m unittest discover -s tests -v          # 1) 로직 검증 (21건)
+python3 -m unittest discover -s tests -v          # 1) 로직 검증 (22건)
 
 cp config.example.json config.json                 # 2) 설정 복사(커밋 금지)
 python3 runner.py --plan --prices sample/prices_20261204.json --nav 7500   # 오프라인 드라이런
