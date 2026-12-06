@@ -5,8 +5,10 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -16,6 +18,8 @@ from usdm import strategy                       # noqa: E402
 from usdm.config import load_config, DEFAULT_CONFIG  # noqa: E402
 from usdm.kis import KISClient, LiveTradingBlocked    # noqa: E402
 from usdm.plan import plan_orders, limit_price, fee_of  # noqa: E402
+
+SAMPLE = Path(__file__).resolve().parents[1] / "sample" / "prices_20261204.json"
 
 FEES = {"commission": 0.0025, "sec_fee_sell": 0.0000206, "taf_per_share_sell": 0.0}
 EXCH = {tk: "NASD" for tk in ("SPY", "SPYM", "QQQ", "QQQM", "IEF", "SGOV", "BIL")}
@@ -137,6 +141,26 @@ class TestTargetsAndBand(unittest.TestCase):
         self.assertAlmostEqual(out["SPYM"], 0.70)     # 밴드 안 → 현금으로 흘리지 않음
         self.assertAlmostEqual(out["SGOV"], 0.30)
 
+    def test_band_liquidates_leftover_when_all_targets_in_band(self):
+        # 버그2 회귀: 목표 다리가 둘 다 밴드 안이면 조기 반환에 가로막혀
+        # 목표에 없는 잔여 종목(BIL)이 청산 목록에 안 잡혔다.
+        target = {"SPYM": 0.65, "SGOV": 0.35}
+        current = {"SPYM": 0.64, "SGOV": 0.34, "BIL": 0.02}
+        out = strategy.apply_band(target, current, band=0.05)
+        self.assertEqual(out["BIL"], 0.0)             # 목표 외 종목은 0으로 매도
+        self.assertAlmostEqual(out["SPYM"], 0.64)     # 목표 다리는 밴드 안 → 그대로
+        self.assertAlmostEqual(out["SGOV"], 0.34)
+
+    def test_band_liquidates_leftover_while_one_leg_trades(self):
+        target = {"IEF": 0.65, "SGOV": 0.35}
+        current = {"SPYM": 0.40, "SGOV": 0.34, "BIL": 0.02}
+        out = strategy.apply_band(target, current, band=0.05)
+        self.assertEqual(out["SPYM"], 0.0)
+        self.assertEqual(out["BIL"], 0.0)
+        self.assertAlmostEqual(out["SGOV"], 0.34)
+        self.assertAlmostEqual(out["IEF"], 0.66)      # 남는 몫(1 - 유지된 다리)은 거래하는 다리로
+        self.assertAlmostEqual(sum(out.values()), 1.0)
+
 
 class TestPlanning(unittest.TestCase):
     def setUp(self):
@@ -199,6 +223,17 @@ class TestPlanning(unittest.TestCase):
                           lambda t: EXCH[t], FEES, min_drift_usd=25.0)
         self.assertEqual(len(res["orders"]), 0)
 
+    def test_leftover_holding_sold_even_when_targets_in_band(self):
+        # 버그2 가 주문계획까지 이어지는지: 밴드 안이어도 목표 외 잔여 종목은 매도된다.
+        prices = {**self.prices, "BIL": 91.44}
+        banded = strategy.apply_band({"SPYM": 0.65, "SGOV": 0.35},
+                                     {"SPYM": 0.64, "SGOV": 0.34, "BIL": 0.02}, band=0.05)
+        res = plan_orders(banded, {"SPYM": 56, "SGOV": 25, "BIL": 3}, prices, 7500.0,
+                          lambda t: EXCH.get(t, "AMEX"), FEES)
+        sells = [o for o in res["orders"] if o.side == "sell"]
+        self.assertEqual([(o.ticker, o.qty) for o in sells], [("BIL", 3)])
+        self.assertFalse([o for o in res["orders"] if o.side == "buy"])
+
 
 class TestSafety(unittest.TestCase):
     def test_live_order_blocked(self):
@@ -218,6 +253,42 @@ class TestSafety(unittest.TestCase):
         cfg = load_config(None, env="paper")
         self.assertEqual(DEFAULT_CONFIG["orders"]["ord_dvsn"], "00")
         self.assertEqual(cfg.orders["ord_dvsn"], "00")
+
+
+class TestDefaultSignalTickers(unittest.TestCase):
+    """기본 신호 티커는 실행 티커(SPYM/QQQM)와 같고, SPY/QQQ로 바꿀 수 있어야 한다."""
+
+    def test_default_signal_universe_matches_execution_tickers(self):
+        self.assertEqual(DEFAULT_CONFIG["strategy"]["signal_universe"], ["QQQM", "SPYM"])
+        self.assertEqual(DEFAULT_CONFIG["strategy"]["defensive"], "IEF")
+
+    def test_signal_universe_can_be_overridden_to_index_etfs(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as f:
+            json.dump({"strategy": {"signal_universe": ["QQQ", "SPY"]}}, f)
+            path = f.name
+        try:
+            cfg = load_config(path)
+            self.assertEqual(cfg.strategy["signal_universe"], ["QQQ", "SPY"])
+            self.assertEqual(cfg.strategy["defensive"], "IEF")        # 나머지 기본값은 유지
+        finally:
+            os.unlink(path)
+
+    def test_sample_file_supports_default_signal(self):
+        # 기본값을 SPYM/QQQM으로 쓰려면 샘플에 그 이력이 있어야 한다(300세션 = 252 룩백 + 신호일).
+        raw = json.loads(SAMPLE.read_text(encoding="utf-8"))["tickers"]
+        prices = {tk: sorted((str(d), float(c)) for d, c in rows) for tk, rows in raw.items()}
+        st = DEFAULT_CONFIG["strategy"]
+        # 신호·방어는 252룩백 + 신호일이 필요하고, 완충은 마지막 종가만 있으면 된다.
+        for tk in [*st["signal_universe"], st["defensive"]]:
+            self.assertIn(tk, prices)
+            self.assertGreaterEqual(len(prices[tk]), 253, f"{tk} 이력 부족")
+        self.assertIn(st["buffer"], prices)
+        self.assertGreaterEqual(len(prices[st["buffer"]]), 1)
+        pick = strategy.pick_risk(prices, "2026-11-30", tuple(st["signal_universe"]),
+                                  st["defensive"], st["lookback_sessions"])
+        self.assertEqual(pick["risk"], "SPYM")
+        targets = strategy.target_weights(pick["risk"], st["risk_ratio"], st["buffer"], st["execution_alias"])
+        self.assertEqual(targets, {"SPYM": 0.65, "SGOV": 0.35})
 
 
 if __name__ == "__main__":

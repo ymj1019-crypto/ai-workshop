@@ -18,6 +18,9 @@
   - 기본값은 DRY_RUN=true. --send 는 DRY_RUN=false 를 요구한다.
   - KIS_ENV=live 에서 --send 는 LiveTradingBlocked 로 즉시 중단(이 초안은 실전 미지원).
   - 주문구분은 지정가(00) 고정, 소수점 없음, 매도 먼저 → 매수.
+  - 매도 주문이 1건이라도 거부되면 남은 매수 주문은 보내지 않는다(종료코드 4).
+    매도 대금을 전제로 잡힌 매수 예산이 없어진 상태라, 보내면 현금을 넘는 매수가 나간다.
+  - 잔고는 NASD/NYSE/AMEX 세 거래소를 합쳐 읽는다(SGOV 같은 다른 거래소 상장 ETF 누락 방지).
 """
 from __future__ import annotations
 
@@ -87,6 +90,55 @@ def print_plan(res: dict, ctx: dict) -> None:
     print(f"  사후 비중(체결 가정): {res['projected_weights']}")
 
 
+def send_orders(client, orders, *, out=print) -> list[dict]:
+    """매도 → 매수 순서로 전송하고 1건씩 기록한다.
+
+    매도가 한 건이라도 거부되면 그 뒤의 매수는 보내지 않는다. 계획의 매수 예산은
+    매도 정산대금을 포함해 잡히므로, 매도가 실패한 채 매수를 보내면 현금 범위를 넘는
+    주문이 나가고 의도한 비중과 반대 방향의 포지션이 남는다. 매도 실패 시 남은 매수는
+    'skipped' 로 기록만 하고, 사람이 --reconcile 로 매도 상태를 확인한 뒤 다시 계획한다.
+    """
+    sent: list[dict] = []
+    sell_failed = False
+    for o in orders:
+        if o.side == "buy" and sell_failed:
+            sent.append({"order": o.as_dict(), "ok": False, "skipped": True,
+                         "odno": "", "msg": "매도 주문 실패로 매수 중단", "resp": {}})
+            out(f"  건너뜀: {o.side} {o.ticker} {o.qty}주 @ {o.limit_price:.2f} — 앞선 매도 실패")
+            continue
+        try:
+            body = client.order(o.side, o.ticker, o.qty, o.limit_price, o.exchange)
+        except LiveTradingBlocked:
+            raise
+        except KISError as e:
+            body = {"rt_cd": "1", "msg_cd": e.msg_cd, "msg1": str(e), "body": e.body}
+        ok = str(body.get("rt_cd")) == "0"
+        sent.append({"order": o.as_dict(), "ok": ok, "odno": (body.get("output") or {}).get("ODNO", ""),
+                     "msg": body.get("msg1", ""), "resp": body})
+        out(f"  {'접수' if ok else '거부'}: {o.side} {o.ticker} {o.qty}주 @ {o.limit_price:.2f}"
+            f" → {sent[-1]['odno'] or sent[-1]['msg']}")
+        if o.side == "sell" and not ok:
+            sell_failed = True
+    return sent
+
+
+def signal_calendar(prices: dict, universe, fallbacks) -> list[tuple[str, float]]:
+    """신호일(월말 거래일)을 셀 기준 일봉.
+
+    신호 유니버스 첫 종목 → 방어/완충 → 남은 종목 순서로 찾는다. 기본 신호가
+    SPYM/QQQM 이므로 'SPY 일봉 고정'은 쓰지 않는다(SPY 없이도 돌아가야 한다).
+    월말 거래일 달력은 같은 거래소에 상장된 ETF라면 서로 같다.
+    """
+    for tk in [*universe, *fallbacks]:
+        series = prices.get(tk)
+        if series:
+            return series
+    for tk in sorted(prices):
+        if prices[tk]:
+            return prices[tk]
+    return []
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="US dual-momentum A65/35 paper runner")
     p.add_argument("--config", default=str(ROOT / "config.json"))
@@ -127,16 +179,17 @@ def main(argv: list[str] | None = None) -> int:
 
     # ---- 신호 -----------------------------------------------------------
     sig = cfg.strategy
-    spy_series = prices.get("SPY") or []
-    if not spy_series:
-        print("SPY 일봉이 없어 신호일을 정할 수 없습니다.", file=sys.stderr)
+    cal = signal_calendar(prices, sig["signal_universe"], [sig["defensive"], sig["buffer"]])
+    if not cal:
+        print("신호 기준 일봉이 없어 신호일을 정할 수 없습니다.", file=sys.stderr)
         return 2
-    signal_date = args.as_of or strategy.last_completed_month_end(spy_series, today=now_kst().date().isoformat())
+    signal_date = args.as_of or strategy.last_completed_month_end(cal, today=now_kst().date().isoformat())
     if not signal_date:
         print("완결된 월말 거래일을 찾지 못했습니다.", file=sys.stderr)
         return 2
-    if signal_date not in {d for d, _ in spy_series}:
-        print(f"{signal_date}는 SPY 거래일이 아닙니다. --as-of 를 거래일로 주세요.", file=sys.stderr)
+    if signal_date not in {d for d, _ in cal}:
+        print(f"{signal_date}는 신호 기준 일봉({sig['signal_universe'][0]})의 거래일이 아닙니다."
+              " --as-of 를 거래일로 주세요.", file=sys.stderr)
         return 2
 
     pick = strategy.pick_risk(prices, signal_date,
@@ -157,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
     nav = args.nav or cfg.raw.get("nav_usd_override")
     if client is not None:
         if not holdings:
-            holdings = client.holdings("NASD")
+            holdings = client.holdings()   # NASD/NYSE/AMEX 세 거래소 합산
         if not nav:
             nav = client.nav_usd()
     if not nav:
@@ -220,25 +273,19 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     if client is None:
         client = KISClient(cfg)
-    sent = []
-    for o in res["orders"]:
-        try:
-            body = client.order(o.side, o.ticker, o.qty, o.limit_price, o.exchange)
-        except LiveTradingBlocked:
-            raise
-        except KISError as e:
-            body = {"rt_cd": "1", "msg_cd": e.msg_cd, "msg1": str(e), "body": e.body}
-        ok = str(body.get("rt_cd")) == "0"
-        sent.append({"order": o.as_dict(), "ok": ok, "odno": (body.get("output") or {}).get("ODNO", ""),
-                     "msg": body.get("msg1", ""), "resp": body})
-        print(f"  {'접수' if ok else '거부'}: {o.side} {o.ticker} {o.qty}주 @ {o.limit_price:.2f}"
-              f" → {sent[-1]['odno'] or sent[-1]['msg']}")
+    sent = send_orders(client, res["orders"])
     order_file = logdir / f"{now_kst():%Y-%m-%d}-orders.jsonl"
     with order_file.open("a", encoding="utf-8") as f:
         for s in sent:
             f.write(json.dumps({"at": now_kst().isoformat(), **s}, ensure_ascii=False) + "\n")
     print(f"주문 로그: {order_file}")
     print("접수(rt_cd=0)는 체결이 아닙니다. --reconcile 로 체결을 확인하세요.")
+    failed_sells = [s for s in sent if s["order"]["side"] == "sell" and not s["ok"]]
+    skipped_buys = [s for s in sent if s.get("skipped")]
+    if failed_sells:
+        print(f"\n⚠ 매도 {len(failed_sells)}건이 거부되었습니다. 매수 {len(skipped_buys)}건은 보내지 않았습니다."
+              f"\n  --reconcile 로 매도 상태를 확인한 뒤 다시 --plan 으로 계획하세요.", file=sys.stderr)
+        return 4
     return 0
 
 

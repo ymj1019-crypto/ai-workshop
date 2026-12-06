@@ -5,10 +5,13 @@ TR·URL·제약은 data/reports/taboi-us-kis-api-spec-20261205.md (KIS 전체문
 실제 주문을 보내지 않는다(runner의 --send + KIS_ENV=paper 에서만).
 
 모의투자 제약 요약
-  - 주문은 지정가(00)만. 미국 매수 TR VTTT1002U / 매도 VTTT1001U(문서 내 VTTT1006U 혼재 → 교차 시도)
+  - 주문은 지정가(00)만. 미국 매수 TR VTTT1002U / 매도 VTTT1001U(문서 내 VTTT1006U 혼재)
+    → 매도만 'TR 미지원/없음' 성격의 오류에서 1회 교차 시도(일반 거부는 재전송 금지)
   - 현재가상세·분봉·미체결·기간손익·주간거래·복수종목시세: 모의 미지원
   - REST 유량 모의 초당 1건(실전 18건)
   - 소수점 주문 없음(1주 정수)
+  - 잔고는 NASD/NYSE/AMEX 세 거래소를 모두 조회해 합친다(한 곳만 보면 SGOV 등 누락)
+  - 일봉 xymd는 YYYYMMDD 원문 → YYYY-MM-DD로 정규화해 돌려준다(전략의 월 판정과 같은 형식)
 """
 from __future__ import annotations
 
@@ -16,6 +19,9 @@ import time
 from dataclasses import dataclass
 
 from .config import Config
+
+# KIS 해외주식 주문·잔고용 거래소 코드(모의에서 쓰는 세 개). 시세 코드(NAS/NYS/AMS)와 다르다.
+OVERSEAS_EXCHANGES = ("NASD", "NYSE", "AMEX")
 
 HOST = {
     "paper": "https://openapivts.koreainvestment.com:29443",
@@ -56,6 +62,43 @@ class KISError(RuntimeError):
         self.rt_cd = rt_cd
         self.msg_cd = msg_cd
         self.body = body or {}
+
+
+# 매도 TR 교차 시도는 'TR 자체를 쓸 수 없다'는 성격의 응답에서만 한다.
+# 일반 주문 거부(잔고 부족·호가 오류·장시간 외·유량 초과)에서 재전송하면 같은 주문이 두 번 나갈 수 있다.
+TR_UNSUPPORTED_MARKERS = (
+    "미지원", "지원하지 않", "제공하지 않", "찾을 수 없", "존재하지 않", "없는 tr",
+    "not supported", "not found", "notfound", "invalid tr", "undefined tr",
+)
+
+
+def tr_unsupported(res: dict) -> bool:
+    """응답이 TR 미지원/부재 성격인지 판정한다(문구 기반, 보수적으로).
+
+    조건: 실패(rt_cd≠0)이면서 ①'TR' 언급이 있고 ②미지원·없음·not found 계열 문구가 함께 있을 때.
+    한쪽만으로는 참이 되지 않게 해, '모의투자에서는 시장가를 지원하지 않습니다' 같은
+    일반 거부에 반응하지 않도록 했다.
+    """
+    if str(res.get("rt_cd")) == "0":
+        return False
+    parts = [str(res.get("msg_cd", "")), str(res.get("msg1", ""))]
+    body = res.get("body")
+    if isinstance(body, dict):
+        parts += [str(body.get("msg_cd", "")), str(body.get("msg1", "")), str(body.get("raw", ""))]
+    elif body is not None:
+        parts.append(str(body))
+    text = " ".join(parts).lower()
+    if "tr" not in text:
+        return False
+    return any(m in text for m in TR_UNSUPPORTED_MARKERS)
+
+
+def iso_date(raw: object) -> str:
+    """KIS 날짜 표기를 YYYY-MM-DD로 만든다. xymd는 YYYYMMDD, ctx 등은 이미 ISO일 수 있다."""
+    d = str(raw or "").strip()
+    if len(d) == 8 and d.isdigit():
+        return f"{d[:4]}-{d[4:6]}-{d[6:]}"
+    return d
 
 
 class LiveTradingBlocked(KISError):
@@ -158,8 +201,13 @@ class KISClient:
                      int(o.get("zdiv", 2) or 2), str(o.get("ordy", "")))
 
     def daily(self, excd: str, symbol: str, *, sessions: int = 300, bymd: str = "") -> list[tuple[str, float]]:
-        """기간별시세(수정주가 MODP=1). 1회 100건 → KEYB로 이어받아 sessions개를 모은다."""
-        out: list[tuple[str, float]] = []
+        """기간별시세(수정주가 MODP=1). 1회 100건 → KEYB로 이어받아 sessions개를 모은다.
+
+        반환 날짜는 항상 YYYY-MM-DD다. KIS 응답의 xymd는 YYYYMMDD라 그대로 쓰면
+        strategy의 d[:7]/today[:7] 월 판정과 어긋나 월말 신호일을 못 찾는다(버그1).
+        같은 날짜가 두 번 오면 마지막 값을 남긴다.
+        """
+        out: dict[str, float] = {}
         keyb = ""
         guard = 0
         while len(out) < sessions and guard < 12:
@@ -172,18 +220,17 @@ class KISClient:
             if not rows:
                 break
             for row in rows:
-                d = str(row.get("xymd", ""))
+                d = iso_date(row.get("xymd", ""))
                 try:
                     c = float(row.get("clos") or 0)
-                except ValueError:
+                except (TypeError, ValueError):
                     continue
                 if d and c > 0:
-                    out.append((d, c))
+                    out[d] = c
             keyb = b.get("ctx_area_fk100") or b.get("ctx_area_nk100") or ""
             if not keyb or len(rows) < 100:
                 break
-        out.sort(key=lambda x: x[0])
-        return out[-sessions:]
+        return sorted(out.items())[-sessions:]
 
     # ---------------------------------------------------------------- 계좌
     def present_balance(self, *, wcrc: str = "02", natn: str = "840") -> dict:
@@ -210,8 +257,23 @@ class KISClient:
                     continue
         raise KISError("총자산(tot_asst_amt) 필드를 읽지 못했습니다. --nav 로 지정하세요.", body=b)
 
-    def holdings(self, excg: str = "NASD") -> dict[str, int]:
-        """해외주식 잔고 → {티커: 보유수량}. 모의 excg는 NASD/NYSE/AMEX만."""
+    def holdings(self, excg: str | None = None) -> dict[str, int]:
+        """해외주식 잔고 → {티커: 보유수량}.
+
+        excg=None이면 NASD/NYSE/AMEX 세 거래소를 모두 조회해 합친다. 한 거래소만 보면
+        다른 거래소 상장 ETF(SGOV 등)가 빠져 현재 비중이 0으로 계산되고, 그만큼
+        불필요한 매수가 계획된다. 같은 티커가 두 조회에 나오면 한 번만 센다(중복 제거).
+        어느 한 거래소라도 조회에 실패하면 예외를 그대로 올린다 — 일부만 읽은 잔고로
+        주문을 계획하면 비중이 틀어진다.
+        """
+        exchanges = [excg] if excg else list(OVERSEAS_EXCHANGES)
+        out: dict[str, int] = {}
+        for ex in exchanges:
+            for tk, q in self._holdings_one(ex).items():
+                out[tk] = max(out.get(tk, 0), q)
+        return out
+
+    def _holdings_one(self, excg: str) -> dict[str, int]:
         b = self._get(PATH["balance"], self._tr("balance"), {
             "CANO": self.cfg.account.cano,
             "ACNT_PRDT_CD": self.cfg.account.acnt_prdt_cd,
@@ -225,7 +287,7 @@ class KISClient:
             tk = str(row.get("ovrs_pdno", "")).strip()
             try:
                 q = int(float(row.get("ovrs_cblc_qty") or 0))
-            except ValueError:
+            except (TypeError, ValueError):
                 q = 0
             if tk and q > 0:
                 out[tk] = out.get(tk, 0) + q
@@ -280,13 +342,24 @@ class KISClient:
             "ORD_DVSN": "00",      # 지정가만
         }
         tr = self._tr("order_buy") if side == "buy" else self._tr("order_sell")
-        res = self._post(PATH["order"], tr, body)
-        if side == "sell" and str(res.get("rt_cd")) != "0":
-            # 문서 내 TR 불일치(VTTT1001U vs VTTT1006U) 대비 1회 교차 시도
+        res = self._order_call(tr, body)
+        if side == "sell" and str(res.get("rt_cd")) != "0" and tr_unsupported(res):
+            # 문서 내 TR 불일치(VTTT1001U vs VTTT1006U) 대비 1회 교차 시도.
+            # TR 미지원/없음 성격일 때만 — 잔고 부족·호가·장시간 외 같은 일반 거부에서는
+            # 같은 주문을 두 번 보내지 않는다.
             alt = self._tr("order_sell_alt")
             if alt != tr:
-                res = self._post(PATH["order"], alt, body)
+                res = self._order_call(alt, body)
+                res.setdefault("tr_alt", alt)
+        res.setdefault("tr_id", tr)
         return res
+
+    def _order_call(self, tr_id: str, body: dict) -> dict:
+        """주문 1회 호출. HTTP 오류도 '거부' 응답으로 바꿔 호출부가 한 모양으로 판정하게 한다."""
+        try:
+            return self._post(PATH["order"], tr_id, body)
+        except KISError as e:
+            return {"rt_cd": e.rt_cd or "1", "msg_cd": e.msg_cd, "msg1": str(e), "body": e.body}
 
 
 def _safe_json(r) -> dict:

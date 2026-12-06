@@ -5,7 +5,7 @@
     "risk_ratio": 0.65,
     "band": 0.05,
     "lookback_sessions": 252,
-    "signal_universe": ["QQQ", "SPY"],
+    "signal_universe": ["QQQM", "SPYM"],
     "defensive": "IEF",
     "buffer": "SGOV",
     "execution_alias": {"SPY": "SPYM", "QQQ": "QQQM", "IEF": "IEF", "SGOV": "SGOV", "BIL": "BIL"}

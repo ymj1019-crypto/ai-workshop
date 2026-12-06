@@ -6,6 +6,11 @@
 환경 모드
   KIS_ENV=paper  → 모의투자 도메인(openapivts) + 모의 TR
   KIS_ENV=live   → 실전 도메인. **이 초안은 실전 주문 전송을 코드에서 차단한다.**
+
+신호 티커
+  기본 signal_universe는 실행 티커와 같은 SPYM/QQQM이다(점점 5년 백테스트 기준).
+  SPY/QQQ 같은 지수 ETF 가격으로 신호를 내고 싶으면 config.json에서
+  {"strategy": {"signal_universe": ["QQQ", "SPY"]}} 로 바꾸면 된다(주문은 alias가 SPYM/QQQM으로 바꿔 준다).
 """
 from __future__ import annotations
 
@@ -24,7 +29,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "risk_ratio": 0.65,
         "band": 0.05,
         "lookback_sessions": 252,
-        "signal_universe": ["QQQ", "SPY"],
+        # 신호 티커 기본값은 실제 주문 티커와 같게 둔다(점점 5년 백테스트 기준).
+        # 지수 가격으로 판단하려면 ["QQQ", "SPY"] 로 바꾼다(주문은 alias로 SPYM/QQQM).
+        "signal_universe": ["QQQM", "SPYM"],
         "defensive": "IEF",
         "buffer": "SGOV",
         "execution_alias": {
@@ -51,6 +58,16 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "SGOV": "NYSE",
             "BIL": "AMEX",
         },
+    },
+    "quote_exchange": {
+        # 일봉·현재가 조회용 시세 코드(주문용과 다르다). SPY·SPYM은 NYSE Arca → AMS.
+        "SPY": "AMS",
+        "SPYM": "AMS",
+        "QQQ": "NAS",
+        "QQQM": "NAS",
+        "IEF": "NAS",
+        "SGOV": "NYS",
+        "BIL": "AMS",
     },
     "fees": {
         "commission": 0.0025,        # 미국주식 온라인 위탁 0.25% (매수·매도 각각)

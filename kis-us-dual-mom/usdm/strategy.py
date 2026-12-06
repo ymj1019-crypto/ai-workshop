@@ -115,14 +115,15 @@ def apply_band(
     for tk in kept:
         out[tk] = current.get(tk, 0.0)
 
-    if not trading:
-        # 전부 밴드 안 → 거래 없음. 합계가 1보다 작은 몫(정수주 잔차·현금)은 현금으로 남긴다.
-        return out
-
-    # 보유 중인데 목표에 없는 티커(자산 교체)는 0으로 청산
-    for tk in current:
-        if tk not in out:
+    # 보유 중인데 목표에 없는 티커(자산 교체·잔여 lot)는 밴드 판정과 무관하게 0으로 청산한다.
+    # (목표 다리가 모두 밴드 안이면 조기 반환에 가로막혀 이 잔여 종목이 영원히 남았다 — 버그2)
+    for tk, w in current.items():
+        if tk not in out and w > 0:
             out[tk] = 0.0
+
+    if not trading:
+        # 전부 밴드 안 → 목표 다리는 거래 없음. 합계가 1보다 작은 몫(정수주 잔차·현금)은 현금으로 남긴다.
+        return out
 
     remainder = sum(targets.values()) - sum(out[tk] for tk in kept)
     tsum = sum(targets[tk] for tk in trading)
