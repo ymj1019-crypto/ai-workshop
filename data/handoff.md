@@ -29,6 +29,7 @@
 - **읽기 검증 완료(16:42 KST):** `kis-bridge/kr-shadow/bridge-check-20261206.json` 내용 = `{"type":"connection_test","data":"synthetic_only","source":"kr-shadow exporter","orders_sent":0}` → 오이 계정에 별도 공유 설정 없이 바로 읽힙니다.
 - **`us-paper`·`inbox`는 아직 빈 폴더**입니다. `inbox`는 참고용이며 집 PC가 자동으로 실행하지 않습니다.
 - **`.env`·앱키·계좌번호는 `kis-bridge`에 넣지 않습니다**(집 PC에도 그렇게 지시됨). Drive에는 로그·요약만 둡니다.
+- **월요일 운용 조건:** 집 PC는 절전 금지 + Google Drive 실행 유지(화면 잠금은 무관). 이 조건이 깨지면 09:06 실행이나 09:15 복사가 안 됩니다.
 
 ---
 
