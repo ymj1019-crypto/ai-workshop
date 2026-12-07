@@ -309,15 +309,16 @@
       "id": "mugeuk-alpha-finder-quant-20261208",
       "title": "KR Alpha Finder — 기업가치 변화 기반 상승 후보 선별 퀀트 설계",
       "agent": "mugeuk",
-      "stage": "queued",
+      "stage": "doing",
       "priority": "normal",
       "summary": "신규 연구 프로젝트 KR Alpha Finder(기존 smallmid와 분리)의 기업 선별 퀀트 설계. 상승 원인 모델 독립 전략 최소 12개(14개 후보 유형 중), 기업 평가 지표 정의표(매출·영업이익·이익률·OCF·FCF·ROE/ROIC/ROA·부채/이자보상·밸류에이션·F-score·수주/매출·수급·희석), 주가 선반영 이중 평가(촉매 강도 × 반영도 R), 종합 점수 출발점(실적 30·수주/공시 25·저평가 15·수급 15·산업성장 10·기술진입 5 + 재무·희석 감점/제외), 예측 목표 6종(5·20·60·120거래일, 업종/시장 초과, +10/+20% 도달, 손실 선도달, MFE/MAE)과 점점 실행용 수식·컬럼·의사코드·설정 명세·반증 기준. 원칙: 선별 능력 검증 전 손절·익절 최적화 금지, 시점 준수(생존편향·미래정보 금지), 주관 점수의 확률 표기 금지, 근거 없는 목표주가 금지.",
-      "updated_at": "2026-12-08T08:12:00+09:00",
+      "updated_at": "2026-12-08T09:05:00+09:00",
       "due": "2026-12-11",
       "directive": "data/directives/taboi-20261208-mugeuk-alpha-finder.md",
       "report": "data/reports/mugeuk-alpha-finder-quant-design.md",
       "note": "지령서 taboi-20261208-mugeuk-alpha-finder (탭오이 발행, 기한 2026-12-11 22:00 KST 평일 밤). 기존 smallmid 작업 순서·설정은 그대로. 데이터 없음 항목은 추정하지 않고 '데이터 없음'으로 표기.",
-      "progress": 0
+      "progress": 10,
+      "started_at": "2026-12-08T09:05:00+09:00"
     },
     {
       "id": "ejoy-alpha-finder-data-20261208",
