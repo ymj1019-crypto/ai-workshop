@@ -6,7 +6,7 @@
 | 수신자 | `ejoy` |
 | 우선순위 | `normal` |
 | 기한 | `2026-12-10(목) 22:00 KST` — 이조이는 폰 상시 접근이므로 평일 밤 마감으로 잡았습니다. 이 지령이 4건 중 가장 먼저 끝나야 무극이·탭오이 설계가 실제 데이터로 검증됩니다 |
-| 상태 | `issued` |
+| 상태 | `done` (2026-12-08 회신: `data/reports/ejoy-alpha-finder-data-industry-research.md`, 탭오이 대리 등록) |
 | 연결 task id | `ejoy-alpha-finder-data-20261208` |
 | 안전선 | 저장소 직접 커밋 금지(조사 결과는 총괄·탭오이에게 전달 → 탭오이가 출처·작성자 명시해 등록) · `kis-trader-v3/`·`kis-trader-upgrade/`·`kis-us-dual-mom/`·`kis-smallmid/`·`miniapp/` 무수정 · 12/7 국장 섀도 설정 무수정 · 유료 API 가입·결제·계정 생성 임의 진행 금지 · 실주문·모의주문 API 호출 금지 · 실명·연락처·계좌·앱키·개인 계좌 금액 기재 금지 |
 
