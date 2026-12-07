@@ -178,7 +178,8 @@ def main(argv: Optional[List[str]] = None) -> int:
     runner = ExperimentRunner(cfg, frame, index_close=index, out_dir=args.out,
                               data_hash=meta["data_hash"], provenance=provenance,
                               strategy=args.strategy, allow_tag_lookahead=args.tag_lookahead,
-                              intraday=intraday, books=books)
+                              intraday=intraday, books=books,
+                              v3_exclusion=(args.mode == "real"))
     wanted = list(runner.__class__.__dict__.keys())
     stages = args.stages.split(",") if args.stages != "all" else None
     t0 = time.perf_counter()
@@ -234,8 +235,13 @@ def run_pipeline(runner: ExperimentRunner, stages: Optional[List[str]] = None,
             out.append(runner.stage_liquidity())
         elif name.startswith("S12"):
             out.append(runner.stage_sensitivity(full=full_grid))
-        elif name.startswith("S13") and windows:
-            out.append(runner.stage_walk_forward(windows))
+        elif name.startswith("S13"):
+            if windows:
+                out.append(runner.stage_walk_forward(windows))
+            else:
+                out.append(runner.stage_blocked(
+                    "S13_walk_forward",
+                    "fewer than three calendar years in the frame; walk-forward needs 3y train + 1y test"))
         elif name.startswith("S14"):
             out.append(runner.stage_gates())
     return out

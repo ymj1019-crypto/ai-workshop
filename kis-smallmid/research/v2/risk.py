@@ -185,11 +185,15 @@ class KillSwitch:
         fired: List[str] = []
         if self.loss_streak >= self.cfg["R_STREAK_STOP"]:
             fired.append("KS_STREAK")
-            self._set("KS_STREAK", session, session, f"streak {self.loss_streak}")
+            self._set("KS_STREAK", session, session + timedelta(days=max(1, int(self.cfg["R_COOLDOWN_DAYS"]))),
+                      f"streak {self.loss_streak}")
+            # reset the counter: the switch itself carries the block. Keeping 5
+            # here makes the entry gate refuse every future signal forever
+            # (found by the 5-year replay: 8 trades in Dec-2021 then silence).
+            self.loss_streak = 0
             cd = int(self.cfg["R_COOLDOWN_DAYS"])
             if cd:
                 self.cooldown_until = session + timedelta(days=cd)
-                self.loss_streak = 0
         return fired
 
     def on_drawdown(self, session: date, nav: float, peak_nav: float) -> List[str]:

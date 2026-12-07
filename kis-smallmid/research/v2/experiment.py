@@ -428,6 +428,12 @@ class ExperimentRunner:
                           gates=[g.as_dict()])
         return self.write(out, self.manifest(stage, rid), "S13 walk-forward")
 
+    def stage_blocked(self, stage: str, reason: str) -> StageOutput:
+        rid = make_run_id(stage=stage, config_hash=self.cfg.fingerprint(),
+                          data_hash=self.data_hash, commit=self.commit, seed=self.cfg["B_SEED"])
+        out = StageOutput(stage=stage, run_id=rid, status="BLOCKED", detail=reason)
+        return self.write(out, self.manifest(stage, rid, blocked_reason=reason), stage)
+
     def stage_gates(self) -> StageOutput:
         stage = "S14_gates_and_report"
         rid = make_run_id(stage=stage, config_hash=self.cfg.fingerprint(),

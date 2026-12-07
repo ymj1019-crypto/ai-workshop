@@ -53,7 +53,8 @@ def test_streak_switch_fires_at_five_losses():
     for i in range(4):
         assert k.on_trade(D, -1.0) == []
     assert k.on_trade(D, -1.0) == ["KS_STREAK"]
-    assert k.loss_streak == 5
+    assert k.loss_streak == 0          # the switch, not the counter, holds the block
+    assert "KS_STREAK" in k.active(D)
 
 
 def test_a_win_resets_the_streak():
