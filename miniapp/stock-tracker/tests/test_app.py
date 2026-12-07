@@ -365,8 +365,22 @@ class QuoteTests(BaseCase):
 
 
 class MiscTests(BaseCase):
-    def test_index_notice_when_no_html(self):
+    def test_index_serves_ui_when_html_present(self):
+        # 조이 UI(index.html)가 병합된 뒤로 / 는 API 안내가 아니라 화면을 냅니다.
         res = self.client.get("/")
+        self.assertEqual(res.status_code, 200)
+        body = res.get_data(as_text=True)
+        self.assertIn('id="app"', body)
+        self.assertIn("api/portfolio", body)
+        self.assertTrue(self.client.get("/api/health").get_json()["index_html"])
+
+    def test_index_notice_when_no_html(self):
+        original = st.BASE_DIR
+        st.BASE_DIR = Path(tempfile.mkdtemp())
+        try:
+            res = self.client.get("/")
+        finally:
+            st.BASE_DIR = original
         self.assertEqual(res.status_code, 200)
         self.assertIn("백엔드가 실행 중", res.get_data(as_text=True))
 

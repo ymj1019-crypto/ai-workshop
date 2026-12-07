@@ -896,6 +896,7 @@
     source: "sample",
     activeTrack: "all",
     loading: false,
+    quotes: null,
     sheet: null,
     lastFocus: null,
     sheetTimer: null
@@ -1315,8 +1316,16 @@
     return `<span class="badge source-sample"><i class="dot"></i>샘플 데이터</span>`;
   }
 
+  /* 현재가를 공개 시세로 채웠을 때만 붙는 배지 */
+  function quoteBadge() {
+    const q = state.quotes;
+    if (!q) return "";
+    const tip = `${q.source} 공개 시세` + (q.recorded ? ` · 기록가로 표시한 종목 ${q.recorded}개` : "");
+    return `<span class="badge ok" title="${esc(tip)}"><i class="dot"></i>시세 ${esc(seoul(q.at).time)}</span>`;
+  }
+
   function summaryHTML(track) {
-    const metaBadges = `${state.data.meta && state.data.meta.exists === false ? `<span class="badge warn">포트폴리오 미기록</span>` : ""}${state.data.meta && state.data.meta.estimated ? `<span class="badge warn">일부 가격 미기록</span>` : ""}`;
+    const metaBadges = `${quoteBadge()}${state.data.meta && state.data.meta.exists === false ? `<span class="badge warn">포트폴리오 미기록</span>` : ""}${state.data.meta && state.data.meta.estimated ? `<span class="badge warn">일부 가격 미기록</span>` : ""}`;
     if (!track) {
       const t = totals();
       const cashSub = t.usdCash > 0 ? `US ${money(t.usdCash, "USD")} 포함` : "";
@@ -1857,7 +1866,9 @@
     const src = noPortfolio
       ? "기록된 가상 포트폴리오가 없습니다. 가상 매매를 기록하면 이 화면에 표시됩니다."
       : state.source === "live"
-        ? "가상 포트폴리오 API 기준 · 마지막 기록가로 평가 · 실제 주문 없음"
+        ? (state.quotes
+          ? `가상 포트폴리오 API 기준 · 현재가는 ${state.quotes.source} 공개 시세 ${dateTimeLabel(state.quotes.at)} · 실제 주문 없음`
+          : "가상 포트폴리오 API 기준 · 마지막 기록가로 평가 · 실제 주문 없음")
         : "샘플 데이터 · 12/04(금) 종가와 트랙 설계값을 쓴 예시이며 실계좌 수치가 아닙니다.";
     return `
     <div class="footnote">
@@ -1891,6 +1902,100 @@
   }
 
   /* ── data load ─────────────────────────────────────────────── */
+  /* 보유 종목 현재가를 GET api/quote 로 채웁니다(네이버·야후 공개 시세).
+     실패·미설정·타임아웃이면 null 을 돌려주고 기록가(last_price)로 계속 표시합니다. */
+  const QUOTE_TIMEOUT_MS = 2500;
+  let quoteConfigured = null;   // null = 아직 모름 · false 면 시세 요청을 보내지 않습니다
+  async function quotesEnabled() {
+    if (quoteConfigured !== null) return quoteConfigured;
+    try {
+      const res = await fetch("api/health", { headers: { Accept: "application/json" }, cache: "no-store" });
+      if (!res.ok) { quoteConfigured = true; return true; }
+      const json = await res.json();
+      quoteConfigured = !(json && json.quote_configured === false);
+    } catch (err) {
+      quoteConfigured = true;
+    }
+    return quoteConfigured;
+  }
+  async function attachQuotes(adapted) {
+    const holdings = [];
+    (adapted.tracks || []).forEach(t => (t.holdings || []).forEach(h => holdings.push(h)));
+    const codes = [...new Set(holdings.map(h => String(h.symbol || "")).filter(Boolean))];
+    if (!codes.length) return null;
+    if (!(await quotesEnabled())) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), QUOTE_TIMEOUT_MS);
+    try {
+      const res = await fetch("api/quote?codes=" + encodeURIComponent(codes.join(",")), {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: ctrl.signal,
+        cache: "no-store"
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      const quotes = new Map((Array.isArray(json.quotes) ? json.quotes : [])
+        .filter(q => q && q.price != null)
+        .map(q => [String(q.code), q]));
+      if (!quotes.size) return null;
+      let applied = 0;
+      let recorded = 0;
+      holdings.forEach(h => {
+        const q = quotes.get(String(h.symbol));
+        if (!q) { recorded++; return; }
+        h.price = num(q.price);
+        if (q.change_pct != null) h.change_pct = num(q.change_pct);
+        else if (q.prev_close != null) h.prev_close = num(q.prev_close);
+        h.quote_source = json.source || null;
+        h.quote_at = json.fetched_at || null;
+        h.estimated = false;
+        if (typeof h.note === "string" && h.note.indexOf("가격이 기록되지 않아") === 0) h.note = "";
+        applied++;
+      });
+      if (!applied) return null;
+      /* 미국 A 65/35 카드의 현재 비중·밴드 판정은 서버가 기록가로 계산해 둡니다.
+         시세를 반영했으면 같은 가격으로 다시 계산해 화면 안의 숫자를 맞춥니다.
+         (API 의 band_exceeded 는 기록가 기준 값 그대로입니다.) */
+      const us = (adapted.tracks || []).find(t => t.id === "us-a65");
+      if (us && us.status && Array.isArray(us.holdings) && us.holdings.some(h => h.quote_source)) {
+        const st = us.status;
+        const targets = Array.isArray(st.targets) ? st.targets : [];
+        const safeSym = targets[1] && targets[1].symbol ? String(targets[1].symbol).toUpperCase() : null;
+        const value = h => num(h.qty) * num(h.price);
+        const total = us.holdings.reduce((sum, h) => sum + value(h), 0) + num(us.cash);
+        if (total > 0) {
+          const safeWeight = us.holdings
+            .filter(h => String(h.symbol || "").toUpperCase() === safeSym)
+            .reduce((sum, h) => sum + value(h), 0) / total;
+          const cashWeight = num(us.cash) / total;
+          const riskyWeight = 1 - safeWeight - cashWeight;
+          const targetRisky = targets[0] && targets[0].target_weight != null ? num(targets[0].target_weight) : 0.65;
+          const bandPp = st.band_pct != null ? num(st.band_pct) : 5;
+          const drift = (riskyWeight - targetRisky) * 100;
+          st.current = Object.assign({}, st.current, {
+            risky_weight: riskyWeight, safe_weight: safeWeight,
+            cash_weight: cashWeight, total_value: total
+          });
+          st.drift_pp = drift;
+          st.band_exceeded = Math.abs(drift) > bandPp;
+          st.band_status = st.band_exceeded ? "rebalance_required" : "in_band";
+          st.band_unknown = false;
+        }
+      }
+      return {
+        source: String(json.source || "공개 시세"),
+        at: json.fetched_at || new Date().toISOString(),
+        count: applied,
+        recorded
+      };
+    } catch (err) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   function applyData(raw, source) {
     const adapted = isServerPayload(raw) ? adaptServerPayload(raw) : raw;
     let data = normalize(adapted);
@@ -1915,6 +2020,7 @@
     const forcedSample = location.protocol === "file:" || params.has("sample");
     if (forcedSample) {
       if (manual) await sleep(360);
+      state.quotes = null;
       applyData(SAMPLE, "sample");
       state.loading = false;
       btn.classList.remove("is-spin");
@@ -1937,12 +2043,15 @@
       const json = await res.json();
       if (!json || json.ok === false) throw new Error((json && json.error) || "invalid response");
       if (!(isServerPayload(json) || Array.isArray(json.tracks))) throw new Error("invalid schema");
-      applyData(json, json.source === "sample" ? "sample" : "live");
+      const adapted = isServerPayload(json) ? adaptServerPayload(json) : json;
+      state.quotes = await attachQuotes(adapted);
+      applyData(adapted, json.source === "sample" ? "sample" : "live");
       if (manual && state.source === "live") toast("API 데이터로 업데이트했습니다");
     } catch (err) {
       if (state.data && state.source === "live") {
         if (manual) toast("업데이트 실패 · 기존 API 데이터를 유지합니다");
       } else {
+        state.quotes = null;
         applyData(SAMPLE, "sample");
         if (manual) toast("연결 실패 · 샘플 데이터로 표시합니다");
       }
