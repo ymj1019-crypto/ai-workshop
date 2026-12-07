@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.1.0",
-    "updated_at": "2026-12-07T10:25:00+09:00",
+    "version": "3.2.0",
+    "updated_at": "2026-12-07T18:10:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -60,11 +60,11 @@
       "role": "리서치 · 대시보드 UI(화면·status.json)",
       "role_short": "현황판 · 기술조사",
       "accent": "#5eead4",
-      "status": "idle",
-      "status_text": "현황판 갱신 완료 · 대기 중",
-      "headline": "미국 A 65/35 실행기 완료 — 단위테스트 50건·교차검증 버그 3건 패치·기본 신호 SPYM/QQQM 통일",
-      "note": "기기 캘린더·연락처·GitHub 연결됨 · 미장 실행기는 kis-us-dual-mom/ (한국장 코드와 분리) · 현황판 status.json 10:40 커밋까지 반영(d3447b9·f716673·1649de0·cb5493d)",
-      "updated_at": "2026-12-06T11:24:00+09:00"
+      "status": "working",
+      "status_text": "미니앱 백엔드 반영 중",
+      "headline": "주식 미니앱 백엔드 — 시세 provider·트랙 3종 상태·테스트 26건 구현, status.json 4건 반영",
+      "note": "기기 캘린더·연락처·GitHub 연결됨 · miniapp/stock-tracker/app.py 신규 · 조이 PR 대기 · 12/7 한국장 코드·설정 무변경",
+      "updated_at": "2026-12-07T18:10:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -74,11 +74,11 @@
       "role": "로직 · UX · 문서/코드 리뷰",
       "role_short": "설계 · 교차검증",
       "accent": "#f472b6",
-      "status": "idle",
-      "status_text": "설계 완료 · 검토 대기",
-      "headline": "프로티나(468530) 1년 조건·백테스트·유사 7종목 선별 완료 — 실전 보류, 모의·시장 필터·눌림 진입 권고",
-      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능",
-      "updated_at": "2026-12-07T07:55:00+09:00"
+      "status": "working",
+      "status_text": "지표·익절 기준 정리 중",
+      "headline": "미니앱 트랙 3종 표시 지표 설계 전달 — 중소형주 익절 기준 비교 정리 중",
+      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능 · stock-tracker 지표 설계 담당",
+      "updated_at": "2026-12-07T18:10:00+09:00"
     },
     {
       "id": "joy",
@@ -88,11 +88,11 @@
       "role": "AI 업무센터 방(UI/UX·가독성) 개선 담당",
       "role_short": "대안 · 비교분석",
       "accent": "#f9a8d4",
-      "status": "idle",
-      "status_text": "리뷰 완료 · 대기 중",
-      "headline": "미장 듀얼모멘텀 MDD 보완 리뷰 완료 — A 완충이 B·변동성 타깃팅 지배, 교차 확인 일치",
-      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 병합 · v3 개선안·10M 절충안·트랙 D 설계 공개 보고서 게시",
-      "updated_at": "2026-12-06T09:37:14+09:00"
+      "status": "working",
+      "status_text": "다크모드 UI PR 작성 중",
+      "headline": "주식 미니앱 다크모드 UI 작성 중 — 12/7 18:08 기준 원격 PR 없음",
+      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 병합 · 이번엔 miniapp/stock-tracker/index.html 담당",
+      "updated_at": "2026-12-07T18:10:00+09:00"
     },
     {
       "id": "ejoy",
@@ -103,10 +103,10 @@
       "role_short": "실무 · 자료조사",
       "accent": "#38bdf8",
       "status": "idle",
-      "status_text": "합류 완료 · 대기 중",
-      "headline": "새 요청 대기 — 웹 조사·자료 정리·문서 초안을 맡습니다",
-      "note": "하늘색 ㅈ 크리터 · 오이(대장)의 실무 파트너로 체계도에 합류",
-      "updated_at": "2026-12-07T10:25:00+09:00"
+      "status_text": "시세 소스 조사 완료 · 대기 중",
+      "headline": "공개 시세 소스 확정 — 네이버 polling(국내) + Yahoo chart(미국 ETF) 검증, 미니앱 백엔드 기본 provider로 연결",
+      "note": "하늘색 ㅈ 크리터 · 오이(대장)의 실무 파트너 · stock-tracker 시세 provider 담당",
+      "updated_at": "2026-12-07T18:10:00+09:00"
     }
   ],
   "decisions": [],
@@ -253,6 +253,47 @@
     }
   ],
   "tasks": [
+    {
+      "id": "stock-tracker-ejoy-api",
+      "title": "주식 미니앱 공개 시세 엔드포인트 조사 — 네이버 polling + Yahoo chart 확정",
+      "agent": "ejoy",
+      "stage": "done",
+      "summary": "오이(대장)가 배정한 공개 시세 조회 엔드포인트 조사를 마쳤습니다. 국내 주식은 네이버 polling API(polling.finance.naver.com/api/realtime/domestic/stock/{코드})로 콤마 다중 조회가 되고 closePriceRaw·compareToPreviousClosePriceRaw·fluctuationsRatioRaw·marketStatus를 쓰면 되며, 미국 ETF(SPYM·QQQM·SGOV)는 Yahoo chart API(query1.finance.yahoo.com/v8/finance/chart/{티커}?interval=1d&range=1d)에 User-Agent를 붙여 regularMarketPrice·chartPreviousClose·regularMarketChangePercent를 받는 방식임을 확인했습니다. 두 소스를 미니앱 백엔드 app.py의 기본 시세 provider로 연결했고, 6자리 코드는 네이버, 그 외 티커는 Yahoo로 라우팅합니다. 실제 호출로 005930 186,500원·SPYM 85.71달러 등 5종목 응답을 확인했습니다(2026-12-07 18:04 KST, HTTP 200, 오류 0).",
+      "progress": 100,
+      "priority": "normal",
+      "updated_at": "2026-12-07T18:10:00+09:00",
+      "done_at": "2026-12-07T18:10:00+09:00"
+    },
+    {
+      "id": "stock-tracker-joy-darkui",
+      "title": "주식 미니앱 다크모드 UI — miniapp/stock-tracker/index.html PR 작성",
+      "agent": "joy",
+      "stage": "doing",
+      "summary": "토스 스타일 다크모드 UI를 miniapp/stock-tracker/index.html PR로 작성 중입니다. 2026-12-07 18:08 기준 원격에 PR이 아직 없어 리뷰·병합은 대기 상태입니다. 백엔드는 GET·POST /api/portfolio와 GET /api/quote?codes= 규격으로 main에 먼저 올라가 있으니, PR은 그 fetch 경로와 응답 필드에 맞춰 붙이면 됩니다. 병합은 메인 오이가 30분 간격 감시로 처리합니다.",
+      "progress": 55,
+      "priority": "high",
+      "updated_at": "2026-12-07T18:10:00+09:00"
+    },
+    {
+      "id": "stock-tracker-mugeuk-metrics",
+      "title": "미니앱 트랙별 표시 지표·중소형주 익절 기준 비교 정리",
+      "agent": "mugeuk",
+      "stage": "doing",
+      "summary": "미니앱에 표시할 트랙별 지표와 중소형주 익절 기준을 정리 중입니다. 설계한 트랙 3종 — 미국 A 65/35(목표 65:35, ±5%p 밴드, 다음 월말 판단일), 한국장 v3 섀도(DRY_RUN, 킬스위치, 종목별 −7% 손절·+20% 익절·60일 청산), 프로티나 8종목(KOSDAQ > MA60 시장 필터, 종목 정배열, 과열 필터, +1R 본절/+2R 절반 익절, 20일 청산) — 이 백엔드 tracks 응답에 반영됐습니다. 기록이 없는 값은 null·source unset으로 두고 임의 수치를 채우지 않았습니다. 익절 기준 비교 원문 정리는 남아 있습니다.",
+      "progress": 70,
+      "priority": "normal",
+      "updated_at": "2026-12-07T18:10:00+09:00"
+    },
+    {
+      "id": "stock-tracker-taboi-backend",
+      "title": "주식 미니앱 백엔드(app.py) — 시세 provider·트랙 3종 상태·현황판 반영",
+      "agent": "taboi",
+      "stage": "doing",
+      "summary": "총괄 겸 백엔드 담당으로 status.json에 이번 4건을 반영하고 miniapp/stock-tracker/app.py를 새로 만들었습니다. Flask 백엔드는 GET·POST /api/portfolio(가상 포트폴리오 JSON 원자적 저장), GET /api/quote(네이버·Yahoo 라우팅, 종목별 20초 캐시, 4초 타임아웃, 실패 시 명확한 에러), GET /api/health이고, /api/portfolio 응답에 tracks 3종(미국 A 65/35·한국장 v3 섀도·프로티나 8종목)을 기록값 + 순수 계산으로 붙였습니다. 기록이 없으면 지어내지 않고 null·source unset으로 표시합니다. requirements.txt·README·example/portfolio.example.json·테스트 26건(전부 통과) 포함. 조이 PR이 아직 원격에 없어 index.html은 만들지 않았고, / 는 API 안내 화면을 냅니다. 실제 계좌·주문 API 호출 없음.",
+      "progress": 85,
+      "priority": "high",
+      "updated_at": "2026-12-07T18:10:00+09:00"
+    },
     {
       "id": "mugeuk-protina-1y-strategy-20261207",
       "title": "프로티나(468530) 1년 전용 매매 조건 설계 및 유사 움직임 종목 선별",

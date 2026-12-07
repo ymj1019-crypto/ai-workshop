@@ -1,0 +1,1555 @@
+"""
+'주식 시세·가상추적' 미니앱 백엔드 (Flask).
+
+하는 일
+  1) 가상 포트폴리오(현금·보유 종목·평단·수량)를 JSON 파일 하나에 읽고 쓴다.
+  2) 공개 시세를 조회해 프런트(미니앱)에 돌려준다.
+  3) 포트폴리오 파일에 기록된 값만으로 세 트랙(미국 A 65/35 · 한국장 v3 섀도 ·
+     프로티나 8종목)의 현재 상태를 계산해 함께 돌려준다.
+
+원칙
+  - 실제 계좌·매매 코드를 읽지 않는다. 이 앱이 아는 것은 portfolio.json 뿐이다.
+  - 기록되지 않은 값은 지어내지 않고 null + source "unset" 으로 표시한다.
+  - 시세는 소스가 준 값을 그대로 쓴다(임의 보정 없음). 실패는 실패로 알린다.
+
+시세 소스 (이조이 검증, 2026-12-07)
+  - 국내 주식(6자리 숫자 코드): 네이버 polling API
+    https://polling.finance.naver.com/api/realtime/domestic/stock/{코드},{코드}
+    → datas[] 의 closePriceRaw / compareToPreviousClosePriceRaw /
+      fluctuationsRatioRaw / marketStatus / stockName
+  - 미국 ETF 등 티커: Yahoo Finance chart API
+    https://query1.finance.yahoo.com/v8/finance/chart/{티커}?interval=1d&range=1d
+    (User-Agent 필수, query1 이 막히면 query2 로 재시도)
+    → chart.result[0].meta 의 regularMarketPrice / chartPreviousClose /
+      regularMarketChangePercent
+  - 코드 6자리 숫자는 네이버, 그 외는 Yahoo 로 라우팅한다(CompositeProvider).
+  - 소스를 바꾸려면 QuoteProvider 를 상속한 클래스를 만들고
+    build_quote_provider() 에서 그 클래스를 돌려주면 된다.
+  - 키·토큰은 환경변수로만 받는다. 값은 코드/저장소에 쓰지 않는다.
+
+환경변수 (이름만; 값은 커밋하지 않는다)
+  PORT, HOST                     실행 포트/바인드 주소
+  STOCK_TRACKER_DATA_DIR         포트폴리오 JSON 폴더
+  STOCK_TRACKER_QUOTE_PROVIDER   auto(기본) | unconfigured | sample
+  STOCK_TRACKER_QUOTE_TTL        시세 캐시 TTL 초 (기본 20)
+  STOCK_TRACKER_QUOTE_TIMEOUT    시세 요청 타임아웃 초 (기본 4)
+  STOCK_TRACKER_YAHOO_HOST       Yahoo 호스트 override (기본 query1 → query2)
+  STOCK_TRACKER_QUOTE_API_KEY    다른 소스로 교체할 때 키를 담을 이름(예시)
+
+실행
+  pip install -r requirements.txt
+  python app.py                    # http://127.0.0.1:5000
+  PORT=8080 python app.py
+  HOST=0.0.0.0 python app.py       # 같은 네트워크의 휴대폰에서 접속할 때
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import math
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from flask import Flask, jsonify, request, send_from_directory
+from flask_cors import CORS
+
+# ---------------------------------------------------------------------------
+# 기본 설정
+# ---------------------------------------------------------------------------
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.environ.get("STOCK_TRACKER_DATA_DIR", str(BASE_DIR / "data"))).resolve()
+PORTFOLIO_FILE = DATA_DIR / "portfolio.json"
+
+APP_NAME = "stock-tracker"
+APP_VERSION = "0.2.0"
+KST = timezone(timedelta(hours=9))
+
+QUOTE_TTL_SECONDS = int(os.environ.get("STOCK_TRACKER_QUOTE_TTL", "20"))
+QUOTE_TIMEOUT_SECONDS = float(os.environ.get("STOCK_TRACKER_QUOTE_TIMEOUT", "4"))
+MAX_CODES_PER_REQUEST = 30
+MAX_POSITIONS = 100
+MAX_BODY_BYTES = 256 * 1024
+
+CODE_RE = re.compile(r"^[0-9A-Za-z.\-]{1,12}$")
+DOMESTIC_RE = re.compile(r"^[0-9]{6}$")
+DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+CURRENCIES = {"KRW", "USD"}
+
+TRACK_IDS = ("us_a_65_35", "kr_v3_shadow", "protina_8")
+TRACK_LABELS = {
+    "us_a_65_35": "미국 A 65/35",
+    "kr_v3_shadow": "한국장 v3 섀도",
+    "protina_8": "프로티나 8종목",
+}
+
+# 전략 규칙에서 고정된 값(기록이 없을 때 규칙값으로 채우고 source "rule" 로 표시)
+US_A_TARGET_RISKY = 0.65
+US_A_TARGET_SAFE = 0.35
+US_A_BAND_PP = 5.0
+US_A_SAFE_ASSET = "SGOV"
+KR_V3_STOP_PCT = -7.0
+KR_V3_TAKE_PROFIT_PCT = 20.0
+KR_V3_EXIT_DAYS = 60
+PROTINA_EXIT_DAYS = 20
+
+UA = "Mozilla/5.0 (compatible; stock-tracker-miniapp/0.2; +https://github.com/ymj1019-crypto/ai-workshop)"
+
+log = logging.getLogger(APP_NAME)
+
+
+# ---------------------------------------------------------------------------
+# 작은 도구들
+# ---------------------------------------------------------------------------
+
+
+def iso_now() -> str:
+    return datetime.now(KST).replace(microsecond=0).isoformat()
+
+
+def today_kst() -> date:
+    return datetime.now(KST).date()
+
+
+def num(value: Any) -> int | float:
+    """정수면 int, 아니면 소수 둘째 자리까지 float."""
+    if isinstance(value, bool):
+        raise ValueError("숫자가 아닙니다.")
+    f = float(value)
+    if not math.isfinite(f):
+        raise ValueError("숫자가 아닙니다.")
+    if f == int(f):
+        return int(f)
+    return round(f, 2)
+
+
+def to_number(value: Any) -> float | None:
+    """시세 응답 파싱용. '186,500' 같은 문자열도 숫자로. 실패하면 None."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        f = float(value)
+        return f if math.isfinite(f) else None
+    text = str(value).strip().replace(",", "").replace("%", "")
+    if not text:
+        return None
+    try:
+        f = float(text)
+    except ValueError:
+        return None
+    return f if math.isfinite(f) else None
+
+
+def clean_number(value: float | None) -> int | float | None:
+    if value is None:
+        return None
+    return num(round(value, 2))
+
+
+def exact_number(value: float | None) -> int | float | None:
+    """시세 응답값용. 반올림하지 않고 소스가 준 값을 그대로 넘긴다."""
+    if value is None:
+        return None
+    f = float(value)
+    return int(f) if f == int(f) else f
+
+
+def business_days_between(start: date, end: date) -> int:
+    """평일(월~금) 기준 경과일. 한국장 공휴일은 반영하지 않는다(README 명시)."""
+    if end <= start:
+        return 0
+    days = 0
+    cursor = start
+    guard = 0
+    while cursor < end and guard < 4000:
+        cursor += timedelta(days=1)
+        guard += 1
+        if cursor.weekday() < 5:
+            days += 1
+    return days
+
+
+def last_weekday_of_month(day: date) -> date:
+    nxt = date(day.year + (day.month == 12), (day.month % 12) + 1, 1)
+    cursor = nxt - timedelta(days=1)
+    while cursor.weekday() >= 5:
+        cursor -= timedelta(days=1)
+    return cursor
+
+
+def parse_date(value: Any) -> date | None:
+    if not isinstance(value, str) or not DATE_RE.match(value.strip()):
+        return None
+    try:
+        return date.fromisoformat(value.strip())
+    except ValueError:
+        return None
+
+
+def is_domestic_code(code: str) -> bool:
+    return bool(DOMESTIC_RE.match(code))
+
+
+# ---------------------------------------------------------------------------
+# 시세 소스
+# ---------------------------------------------------------------------------
+
+
+class QuoteProviderNotConfigured(RuntimeError):
+    pass
+
+
+class QuoteProviderError(RuntimeError):
+    pass
+
+
+class QuoteProvider:
+    """시세 소스 한 개를 감싸는 최소 인터페이스.
+
+    fetch(codes) -> {코드: {name, price, change, change_pct, currency,
+                          exchange, market_status, as_of, ...}}
+    값은 소스가 준 그대로 넘긴다.
+    """
+
+    name = "unconfigured"
+    configured = False
+    last_errors: dict[str, str] = {}
+
+    def fetch(self, codes: list[str]) -> dict[str, dict]:
+        raise QuoteProviderNotConfigured("시세 소스가 설정되지 않았습니다.")
+
+
+class UnconfiguredProvider(QuoteProvider):
+    """소스 미확정 상태를 숨기지 않고 그대로 알리는 구현."""
+
+    name = "unconfigured"
+    configured = False
+
+
+def _http_get_json(url: str, timeout: float) -> Any:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": UA,
+            "Accept": "application/json,text/plain,*/*",
+            "Accept-Language": "ko-KR,ko;q=0.9,en;q=0.8",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            body = resp.read(2_000_000)
+            charset = resp.headers.get_content_charset() or "utf-8"
+    except urllib.error.HTTPError as exc:
+        raise QuoteProviderError(f"HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise QuoteProviderError(f"연결 실패({type(exc).__name__})") from exc
+    try:
+        return json.loads(body.decode(charset, errors="replace"))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise QuoteProviderError("응답이 JSON 이 아닙니다.") from exc
+
+
+def _parse_naver_payload(payload: Any) -> dict[str, dict]:
+    datas = payload.get("datas") if isinstance(payload, dict) else None
+    if not isinstance(datas, list):
+        raise QuoteProviderError("네이버 응답에 datas 가 없습니다.")
+    quotes: dict[str, dict] = {}
+    for item in datas:
+        if not isinstance(item, dict):
+            continue
+        code = str(item.get("itemCode") or "").strip()
+        raw_price = item.get("closePriceRaw")
+        if raw_price is None:
+            raw_price = item.get("closePrice")
+        price = to_number(raw_price)
+        if not code or price is None:
+            continue
+        exchange = item.get("stockExchangeType") or {}
+        raw_change = item.get("compareToPreviousClosePriceRaw")
+        if raw_change is None:
+            raw_change = item.get("compareToPreviousClosePrice")
+        raw_pct = item.get("fluctuationsRatioRaw")
+        if raw_pct is None:
+            raw_pct = item.get("fluctuationsRatio")
+        quotes[code] = {
+            "name": item.get("stockName") or code,
+            "price": exact_number(price),
+            "change": exact_number(to_number(raw_change)),
+            "change_pct": exact_number(to_number(raw_pct)),
+            "currency": "KRW",
+            "exchange": exchange.get("name") if isinstance(exchange, dict) else None,
+            "market_status": item.get("marketStatus"),
+            "as_of": item.get("localTradedAt") or iso_now(),
+            "source": "naver",
+        }
+    if not quotes:
+        raise QuoteProviderError("네이버 응답에 쓸 수 있는 시세가 없습니다.")
+    return quotes
+
+
+def _parse_yahoo_payload(payload: Any, code: str) -> dict:
+    chart = payload.get("chart") if isinstance(payload, dict) else None
+    result = None
+    if isinstance(chart, dict) and isinstance(chart.get("result"), list) and chart["result"]:
+        result = chart["result"][0]
+    meta = (result or {}).get("meta") if isinstance(result, dict) else None
+    if not isinstance(meta, dict):
+        raise QuoteProviderError("Yahoo 응답에 meta 가 없습니다.")
+    price = to_number(meta.get("regularMarketPrice"))
+    if price is None:
+        raise QuoteProviderError("Yahoo 응답에 regularMarketPrice 가 없습니다.")
+    prev = to_number(meta.get("chartPreviousClose"))
+    if prev is None:
+        prev = to_number(meta.get("previousClose"))
+    pct = to_number(meta.get("regularMarketChangePercent"))
+    change = None
+    change_source = "unset"
+    if prev is not None:
+        change = round(price - prev, 4)
+        change_source = "computed"
+    pct_source = "provider" if pct is not None else ("computed" if prev else "unset")
+    if pct is None and prev:
+        pct = round((price - prev) / prev * 100.0, 4)
+    stamp = to_number(meta.get("regularMarketTime"))
+    as_of = iso_now()
+    if stamp:
+        try:
+            as_of = datetime.fromtimestamp(stamp, tz=timezone.utc).astimezone(KST).isoformat()
+        except (OverflowError, OSError, ValueError):
+            pass
+    return {
+        "name": meta.get("symbol") or code,
+        "price": exact_number(price),
+        "change": exact_number(change),
+        "change_pct": exact_number(pct),
+        "currency": meta.get("currency") or "USD",
+        "exchange": meta.get("fullExchangeName") or meta.get("exchangeName"),
+        "market_status": meta.get("marketState"),
+        "as_of": as_of,
+        "change_source": change_source,
+        "change_pct_source": pct_source,
+        "source": "yahoo",
+    }
+
+
+class NaverProvider(QuoteProvider):
+    """국내 주식: 네이버 polling API. 6자리 코드를 콤마로 묶어 한 번에 조회한다."""
+
+    name = "naver"
+    configured = True
+    BASE = "https://polling.finance.naver.com/api/realtime/domestic/stock/%s"
+
+    def __init__(self, timeout: float = QUOTE_TIMEOUT_SECONDS):
+        self.timeout = timeout
+        self.last_errors = {}
+
+    def fetch(self, codes: list[str]) -> dict[str, dict]:
+        self.last_errors = {}
+        domestic = [c for c in codes if is_domestic_code(c)]
+        if not domestic:
+            return {}
+        url = self.BASE % urllib.parse.quote(",".join(domestic), safe=",")
+        payload = _http_get_json(url, self.timeout)
+        return _parse_naver_payload(payload)
+
+
+class YahooProvider(QuoteProvider):
+    """미국 티커: Yahoo chart API. 1종목씩 조회하고 query1 → query2 순으로 재시도."""
+
+    name = "yahoo"
+    configured = True
+    PATH = "/v8/finance/chart/%s?interval=1d&range=1d"
+
+    def __init__(self, timeout: float = QUOTE_TIMEOUT_SECONDS, hosts: list[str] | None = None):
+        self.timeout = timeout
+        default = ["query1.finance.yahoo.com", "query2.finance.yahoo.com"]
+        override = os.environ.get("STOCK_TRACKER_YAHOO_HOST")
+        self.hosts = hosts or ([override] if override else default)
+        self.last_errors = {}
+
+    def fetch(self, codes: list[str]) -> dict[str, dict]:
+        self.last_errors = {}
+        quotes: dict[str, dict] = {}
+        for code in codes:
+            path = self.PATH % urllib.parse.quote(code, safe="")
+            last: QuoteProviderError | None = None
+            for host in self.hosts:
+                try:
+                    payload = _http_get_json(f"https://{host}{path}", self.timeout)
+                    quotes[code] = _parse_yahoo_payload(payload, code)
+                    last = None
+                    break
+                except QuoteProviderError as exc:
+                    last = exc
+                    log.warning("Yahoo %s 실패(%s): %s", code, host, exc)
+            if last is not None:
+                self.last_errors[code] = str(last)
+        if codes and not quotes:
+            reasons = sorted({v for v in self.last_errors.values() if v})
+            raise QuoteProviderError("; ".join(reasons) or "Yahoo 응답이 비었습니다.")
+        return quotes
+
+
+class CompositeProvider(QuoteProvider):
+    """6자리 숫자는 네이버, 그 외 티커는 Yahoo 로 나눠 보낸다."""
+
+    name = "naver+yahoo"
+    configured = True
+
+    def __init__(self, domestic: QuoteProvider | None = None, foreign: QuoteProvider | None = None):
+        self.domestic = domestic or NaverProvider()
+        self.foreign = foreign or YahooProvider()
+        self.last_errors = {}
+
+    def fetch(self, codes: list[str]) -> dict[str, dict]:
+        self.last_errors = {}
+        out: dict[str, dict] = {}
+        domestic = [c for c in codes if is_domestic_code(c)]
+        foreign = [c for c in codes if not is_domestic_code(c)]
+        if domestic:
+            try:
+                out.update(self.domestic.fetch(domestic))
+            except QuoteProviderError as exc:
+                for code in domestic:
+                    self.last_errors[code] = str(exc)
+        if foreign:
+            try:
+                out.update(self.foreign.fetch(foreign))
+            except QuoteProviderError as exc:
+                for code in foreign:
+                    self.last_errors[code] = str(exc)
+        for source in (self.domestic, self.foreign):
+            self.last_errors.update(getattr(source, "last_errors", {}) or {})
+        if codes and not out:
+            reasons = sorted({v for v in self.last_errors.values() if v})
+            raise QuoteProviderError("; ".join(reasons) or "시세 응답이 비었습니다.")
+        return out
+
+
+class SampleProvider(QuoteProvider):
+    """개발·UI 확인용 가짜 시세. 실제 시세가 아니다(source: "sample")."""
+
+    name = "sample"
+    configured = True
+
+    SAMPLE_NAMES = {
+        "005930": "삼성전자",
+        "000660": "SK하이닉스",
+        "035420": "NAVER",
+        "035720": "카카오",
+        "005380": "현대차",
+        "051910": "LG화학",
+        "SPYM": "SPYM",
+        "QQQM": "QQQM",
+        "SGOV": "SGOV",
+    }
+
+    def fetch(self, codes: list[str]) -> dict[str, dict]:
+        out: dict[str, dict] = {}
+        bucket = int(time.time() // 300)
+        for code in codes:
+            seed = hashlib.sha256(code.encode("utf-8")).digest()
+            base = 3000 + (int.from_bytes(seed[:3], "big") % 437000)
+            tick = hashlib.sha256(f"{code}:{bucket}".encode("utf-8")).digest()
+            pct = ((int.from_bytes(tick[:2], "big") % 2001) - 1000) / 100.0
+            out[code] = {
+                "name": self.SAMPLE_NAMES.get(code, code),
+                "price": exact_number(base * (1 + pct / 100.0)),
+                "change": exact_number(base * pct / 100.0),
+                "change_pct": round(pct, 2),
+                "currency": "KRW" if is_domestic_code(code) else "USD",
+                "exchange": "SAMPLE",
+                "market_status": "SAMPLE",
+                "as_of": iso_now(),
+                "source": "sample",
+            }
+        return out
+
+
+def build_quote_provider() -> QuoteProvider:
+    choice = (os.environ.get("STOCK_TRACKER_QUOTE_PROVIDER") or "auto").strip().lower()
+    if choice in ("", "auto", "default"):
+        return CompositeProvider()
+    if choice in ("unconfigured", "none", "off"):
+        return UnconfiguredProvider()
+    if choice == "sample":
+        log.warning("샘플 시세 공급자를 사용합니다. 실제 시세가 아닙니다.")
+        return SampleProvider()
+    if choice == "naver":
+        return NaverProvider()
+    if choice == "yahoo":
+        return YahooProvider()
+    log.warning("알 수 없는 STOCK_TRACKER_QUOTE_PROVIDER=%r — auto 로 둡니다.", choice)
+    return CompositeProvider()
+
+
+# ---------------------------------------------------------------------------
+# 종목별 TTL 캐시
+# ---------------------------------------------------------------------------
+
+
+class QuoteCache:
+    def __init__(self, ttl_seconds: int = QUOTE_TTL_SECONDS):
+        self.ttl = max(1, int(ttl_seconds))
+        self._lock = threading.Lock()
+        self._data: dict[str, tuple[float, dict]] = {}
+
+    def split(self, codes: list[str]) -> tuple[dict[str, dict], list[str]]:
+        now = time.time()
+        fresh: dict[str, dict] = {}
+        missing: list[str] = []
+        with self._lock:
+            for code in codes:
+                item = self._data.get(code)
+                if item and item[0] > now:
+                    fresh[code] = dict(item[1], cached=True)
+                else:
+                    missing.append(code)
+            for code in [c for c, (exp, _) in self._data.items() if exp <= now]:
+                self._data.pop(code, None)
+        return fresh, missing
+
+    def store(self, quotes: dict[str, dict]) -> None:
+        exp = time.time() + self.ttl
+        with self._lock:
+            for code, quote in quotes.items():
+                self._data[code] = (exp, dict(quote, cached=False))
+
+    def clear(self) -> None:
+        with self._lock:
+            self._data.clear()
+
+    def __len__(self) -> int:
+        with self._lock:
+            return len(self._data)
+
+
+# ---------------------------------------------------------------------------
+# 포트폴리오 읽기/쓰기
+# ---------------------------------------------------------------------------
+
+
+def empty_portfolio() -> dict:
+    return {"currency": "KRW", "cash": 0, "positions": [], "tracks": {}, "updated_at": None}
+
+
+def _atomic_write_json(path: Path, payload: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}-{threading.get_ident()}")
+    try:
+        with tmp.open("w", encoding="utf-8") as fh:
+            json.dump(payload, fh, ensure_ascii=False, indent=2)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _sanitize_position(item: Any, idx: int) -> tuple[dict | None, list[str]]:
+    errors: list[str] = []
+    label = f"positions[{idx}]"
+    if not isinstance(item, dict):
+        return None, [f"{label} 는 객체여야 합니다."]
+    code = str(item.get("code") or "").strip()
+    if not CODE_RE.match(code):
+        return None, [f"{label}.code 가 올바르지 않습니다(영숫자 1~12자)."]
+    try:
+        qty = num(item.get("qty"))
+        if qty <= 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return None, [f"{label}.qty 는 0보다 큰 숫자여야 합니다."]
+    try:
+        avg_price = num(item.get("avg_price", 0))
+        if avg_price < 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return None, [f"{label}.avg_price 는 0 이상의 숫자여야 합니다."]
+
+    position: dict[str, Any] = {"code": code.upper(), "qty": qty, "avg_price": avg_price}
+
+    name = item.get("name")
+    if name is not None:
+        position["name"] = str(name)[:40]
+
+    track = item.get("track")
+    if track is not None:
+        track = str(track).strip()
+        if track not in TRACK_IDS:
+            errors.append(f"{label}.track 은 {', '.join(TRACK_IDS)} 중 하나여야 합니다.")
+        else:
+            position["track"] = track
+
+    last_price = item.get("last_price")
+    if last_price is not None:
+        try:
+            lp = num(last_price)
+            if lp <= 0:
+                raise ValueError
+            position["last_price"] = lp
+        except (TypeError, ValueError):
+            errors.append(f"{label}.last_price 는 0보다 큰 숫자여야 합니다.")
+
+    opened_at = item.get("opened_at")
+    if opened_at is not None:
+        if parse_date(opened_at) is None:
+            errors.append(f"{label}.opened_at 은 YYYY-MM-DD 형식이어야 합니다.")
+        else:
+            position["opened_at"] = str(opened_at).strip()
+
+    stop_price = item.get("stop_price")
+    if stop_price is not None:
+        try:
+            sp = num(stop_price)
+            if sp < 0:
+                raise ValueError
+            position["stop_price"] = sp
+        except (TypeError, ValueError):
+            errors.append(f"{label}.stop_price 는 0 이상의 숫자여야 합니다.")
+
+    if errors:
+        return None, errors
+    return position, []
+
+
+def _sanitize_signal(raw: Any) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, Any] = {}
+    signal = raw.get("signal")
+    if signal is not None:
+        out["signal"] = str(signal)[:40]
+    reason = raw.get("no_entry_reason")
+    if reason is not None:
+        out["no_entry_reason"] = str(reason)[:120]
+    return out
+
+
+def _apply_track_money(block: dict, raw: dict, label: str, errors: list[str]) -> None:
+    """트랙별 현금·통화(선택). 비중 계산은 이 두 값이 있을 때 가장 정확하다."""
+    if raw.get("cash") is not None:
+        try:
+            cash = num(raw["cash"])
+            if cash < 0:
+                raise ValueError
+            block["cash"] = cash
+        except (TypeError, ValueError):
+            errors.append(f"tracks.{label}.cash 는 0 이상의 숫자여야 합니다.")
+    if raw.get("currency") is not None:
+        currency = str(raw["currency"]).strip().upper()
+        if currency not in CURRENCIES:
+            errors.append(f"tracks.{label}.currency 는 KRW 또는 USD 여야 합니다.")
+        else:
+            block["currency"] = currency
+
+
+def _sanitize_tracks(raw: Any) -> tuple[dict, list[str]]:
+    errors: list[str] = []
+    if raw is None:
+        return {}, []
+    if not isinstance(raw, dict):
+        return {}, ["tracks 는 객체여야 합니다."]
+    out: dict[str, dict] = {}
+
+    us = raw.get("us_a_65_35")
+    if isinstance(us, dict):
+        block: dict[str, Any] = {}
+        for key in ("status", "selected_asset", "safe_asset", "signal_month", "note"):
+            if us.get(key) is not None:
+                block[key] = str(us[key])[:40]
+        for key in ("target_risky_weight", "target_safe_weight", "band_pp"):
+            if us.get(key) is not None:
+                try:
+                    block[key] = num(us[key])
+                except (TypeError, ValueError):
+                    errors.append(f"tracks.us_a_65_35.{key} 는 숫자여야 합니다.")
+        if us.get("next_decision_date") is not None:
+            if parse_date(us.get("next_decision_date")) is None:
+                errors.append("tracks.us_a_65_35.next_decision_date 는 YYYY-MM-DD 형식이어야 합니다.")
+            else:
+                block["next_decision_date"] = str(us["next_decision_date"])
+        _apply_track_money(block, us, "us_a_65_35", errors)
+        out["us_a_65_35"] = block
+
+    kr = raw.get("kr_v3_shadow")
+    if isinstance(kr, dict):
+        block = {}
+        if kr.get("dry_run") is not None:
+            block["dry_run"] = bool(kr["dry_run"])
+        if kr.get("kill_switch_passed") is not None:
+            block["kill_switch_passed"] = bool(kr["kill_switch_passed"])
+        if kr.get("kill_switch_reason") is not None:
+            block["kill_switch_reason"] = str(kr["kill_switch_reason"])[:120]
+        if kr.get("as_of") is not None:
+            block["as_of"] = str(kr["as_of"])[:40]
+        signals = kr.get("signals")
+        if isinstance(signals, dict):
+            block["signals"] = {k: _sanitize_signal(v) for k, v in signals.items()
+                                if k in ("A", "B", "C")}
+        _apply_track_money(block, kr, "kr_v3_shadow", errors)
+        out["kr_v3_shadow"] = block
+
+    pt = raw.get("protina_8")
+    if isinstance(pt, dict):
+        block = {}
+        for key in ("mode", "note"):
+            if pt.get(key) is not None:
+                block[key] = str(pt[key])[:40]
+        if pt.get("stock_alignment_passed") is not None:
+            block["stock_alignment_passed"] = bool(pt["stock_alignment_passed"])
+        if pt.get("overheat_passed") is not None:
+            block["overheat_passed"] = bool(pt["overheat_passed"])
+        if pt.get("exit_days") is not None:
+            try:
+                block["exit_days"] = int(num(pt["exit_days"]))
+            except (TypeError, ValueError):
+                errors.append("tracks.protina_8.exit_days 는 숫자여야 합니다.")
+        market = pt.get("market")
+        if isinstance(market, dict):
+            m: dict[str, Any] = {}
+            for key in ("kosdaq_close", "kosdaq_ma60"):
+                if market.get(key) is not None:
+                    try:
+                        m[key] = num(market[key])
+                    except (TypeError, ValueError):
+                        errors.append(f"tracks.protina_8.market.{key} 는 숫자여야 합니다.")
+            block["market"] = m
+        if pt.get("as_of") is not None:
+            block["as_of"] = str(pt["as_of"])[:40]
+        _apply_track_money(block, pt, "protina_8", errors)
+        out["protina_8"] = block
+
+    return out, errors
+
+
+def _validate_portfolio(payload: Any) -> tuple[dict | None, list[str]]:
+    errors: list[str] = []
+    if not isinstance(payload, dict):
+        return None, ["요청 본문은 JSON 객체여야 합니다."]
+
+    currency = str(payload.get("currency") or "KRW").upper()
+    if currency not in CURRENCIES:
+        errors.append("currency 는 KRW 또는 USD 만 쓸 수 있습니다.")
+
+    cash_raw = payload.get("cash", 0)
+    try:
+        cash = num(cash_raw)
+        if cash < 0:
+            errors.append("cash 는 0 이상이어야 합니다.")
+    except (TypeError, ValueError):
+        cash = 0
+        errors.append("cash 는 숫자여야 합니다.")
+
+    positions_raw = payload.get("positions", [])
+    positions: list[dict] = []
+    if not isinstance(positions_raw, list):
+        errors.append("positions 는 배열이어야 합니다.")
+    elif len(positions_raw) > MAX_POSITIONS:
+        errors.append(f"positions 는 {MAX_POSITIONS}개를 넘을 수 없습니다.")
+    else:
+        seen: set[str] = set()
+        for idx, item in enumerate(positions_raw):
+            position, errs = _sanitize_position(item, idx)
+            errors.extend(errs)
+            if position is None:
+                continue
+            if position["code"] in seen:
+                errors.append(f"positions[{idx}].code {position['code']} 가 중복되었습니다.")
+                continue
+            seen.add(position["code"])
+            positions.append(position)
+
+    tracks, track_errors = _sanitize_tracks(payload.get("tracks"))
+    errors.extend(track_errors)
+
+    if errors:
+        return None, errors
+
+    return {
+        "currency": currency,
+        "cash": cash,
+        "positions": positions,
+        "tracks": tracks,
+        "updated_at": iso_now(),
+    }, []
+
+
+def load_portfolio(path: Path) -> tuple[dict, bool]:
+    if not path.exists():
+        return empty_portfolio(), False
+    try:
+        with path.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"포트폴리오 파일을 읽을 수 없습니다: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("포트폴리오 파일 형식이 올바르지 않습니다.")
+    normalized, errors = _validate_portfolio(data)
+    if errors:
+        raise ValueError("포트폴리오 파일 형식이 올바르지 않습니다: " + "; ".join(errors))
+    normalized["updated_at"] = data.get("updated_at") or normalized["updated_at"]
+    return normalized, True
+
+
+_PORTFOLIO_LOCK = threading.Lock()
+
+
+def save_portfolio(path: Path, payload: dict) -> dict:
+    with _PORTFOLIO_LOCK:
+        _atomic_write_json(path, payload)
+    return payload
+
+
+# ---------------------------------------------------------------------------
+# 트랙 상태 계산 (기록된 값 + 순수 계산만; 지어내지 않음)
+# ---------------------------------------------------------------------------
+
+
+def _track_positions(portfolio: dict, track_id: str) -> list[dict]:
+    return [p for p in (portfolio.get("positions") or []) if p.get("track") == track_id]
+
+
+def _currency_of(code: str) -> str:
+    """6자리 숫자 코드는 원화, 그 외 티커는 달러로 본다(파일에 통화 필드가 없으므로)."""
+    return "KRW" if is_domestic_code(code) else "USD"
+
+
+_ACTIVE_KEYS = ("cash", "status", "selected_asset", "dry_run", "kill_switch_passed", "mode")
+
+
+def _track_scope(portfolio: dict, track_id: str, raw: dict, default_currency: str | None = None) -> dict:
+    """트랙 하나의 통화·현금·평가액.
+
+    통화가 섞였거나, 가격이 빠진 종목이 있거나, 트랙 현금과 통화가 다르면
+    total 을 None 으로 두고 이유를 남긴다(억지로 채우지 않는다).
+    그 트랙에 대한 기록이 아예 없으면 0% 같은 값을 만들지 않고 total 을 비운다.
+    """
+    positions = _track_positions(portfolio, track_id)
+    account_currency = str(portfolio.get("currency") or "KRW").upper()
+    pos_currencies = {_currency_of(p["code"]) for p in positions}
+    active = bool(positions) or any(raw.get(key) is not None for key in _ACTIVE_KEYS)
+
+    declared = raw.get("currency")
+    if declared:
+        currency = str(declared).upper()
+    elif len(pos_currencies) == 1:
+        currency = next(iter(pos_currencies))
+    elif default_currency:
+        currency = default_currency.upper()
+    else:
+        currency = account_currency
+
+    issue = None
+    if len(pos_currencies) > 1:
+        issue = "트랙 안에 통화가 섞여 있습니다"
+    elif pos_currencies and currency not in pos_currencies:
+        issue = f"트랙 통화({currency})와 종목 통화({next(iter(pos_currencies))})가 다릅니다"
+
+    if raw.get("cash") is not None:
+        cash = float(raw["cash"])
+        cash_source = "recorded"
+        cash_currency = str(raw.get("currency") or currency).upper()
+    elif active:
+        cash = float(portfolio.get("cash") or 0)
+        cash_source = "account-fallback"
+        cash_currency = account_currency
+    else:
+        cash = None
+        cash_source = "unset"
+        cash_currency = currency
+
+    if not active:
+        issue = issue or "이 트랙에 대한 기록이 없습니다"
+
+    if cash is not None and cash_currency != currency:
+        message = f"현금 통화({cash_currency})와 트랙 통화({currency})가 다릅니다"
+        issue = f"{issue}; {message}" if issue else message
+
+    unpriced = [p["code"] for p in positions if p.get("last_price") is None]
+    total = None
+    if not issue and not unpriced and cash is not None:
+        total = cash + sum(float(p["qty"]) * float(p["last_price"]) for p in positions)
+        if total <= 0:
+            total = None
+            issue = "평가액이 0 이하입니다"
+
+    return {
+        "positions": positions,
+        "active": active,
+        "currency": currency,
+        "cash": cash,
+        "cash_source": cash_source,
+        "unpriced": unpriced,
+        "total": total,
+        "issue": issue,
+    }
+
+
+def _weight(value: float | None, total: float | None) -> float | None:
+    if value is None or total is None or total <= 0:
+        return None
+    return round(value / total, 4)
+
+
+def _us_a_track(portfolio: dict, raw: dict, today: date) -> dict:
+    scope = _track_scope(portfolio, "us_a_65_35", raw, default_currency="USD")
+    positions = scope["positions"]
+    sources: dict[str, str] = {}
+    unset: list[str] = []
+
+    def record(path: str, ok: bool, src: str = "recorded") -> None:
+        sources[path] = src if ok else "unset"
+        if not ok:
+            unset.append(path)
+
+    status = raw.get("status")
+    record("us_a_65_35.status", status is not None)
+    selected = raw.get("selected_asset")
+    record("us_a_65_35.selected_asset", selected is not None)
+    signal_month = raw.get("signal_month")
+    record("us_a_65_35.signal_month", signal_month is not None)
+
+    safe_asset = raw.get("safe_asset") or US_A_SAFE_ASSET
+    sources["us_a_65_35.safe_asset"] = "recorded" if raw.get("safe_asset") else "rule"
+
+    target_risky = float(raw.get("target_risky_weight") or US_A_TARGET_RISKY)
+    target_safe = float(raw.get("target_safe_weight") or US_A_TARGET_SAFE)
+    band_pp = float(raw.get("band_pp") or US_A_BAND_PP)
+    for key in ("target_risky_weight", "target_safe_weight", "band_pp"):
+        sources[f"us_a_65_35.{key}"] = "recorded" if raw.get(key) is not None else "rule"
+
+    total = scope["total"]
+    reason = scope["issue"]
+    if reason is None and total is None:
+        if scope["unpriced"]:
+            reason = "가격이 기록되지 않은 종목이 있습니다: " + ", ".join(scope["unpriced"])
+        else:
+            reason = "평가액을 계산할 수 없습니다"
+
+    safe_value = risky_value = None
+    if reason is None:
+        safe_codes = {str(safe_asset).upper()}
+        safe_value = sum(float(p["qty"]) * float(p["last_price"])
+                         for p in positions if p["code"] in safe_codes)
+        risky_value = sum(float(p["qty"]) * float(p["last_price"])
+                          for p in positions if p["code"] not in safe_codes)
+
+    risky_weight = _weight(risky_value, total)
+    safe_weight = _weight(safe_value, total)
+    cash_weight = _weight(scope["cash"], total)
+    for key, value in (("risky_weight", risky_weight), ("safe_weight", safe_weight),
+                       ("cash_weight", cash_weight), ("total_value", total),
+                       ("risky_value", clean_number(risky_value)),
+                       ("safe_value", clean_number(safe_value))):
+        path = f"us_a_65_35.current.{key}"
+        sources[path] = "computed" if value is not None else "unset"
+        if value is None:
+            unset.append(path)
+
+    drift_pp = None
+    band_exceeded = None
+    if risky_weight is not None:
+        drift_pp = round((risky_weight - target_risky) * 100, 2)
+        band_exceeded = abs(drift_pp) > band_pp
+    for key, value in (("drift_pp", drift_pp), ("band_exceeded", band_exceeded)):
+        sources[f"us_a_65_35.{key}"] = "computed" if value is not None else "unset"
+        if value is None:
+            unset.append(f"us_a_65_35.{key}")
+
+    next_date = raw.get("next_decision_date")
+    if next_date:
+        next_source = "recorded"
+    else:
+        next_date = last_weekday_of_month(today).isoformat()
+        next_source = "computed-last-weekday"
+    sources["us_a_65_35.next_decision_date"] = next_source
+
+    status_labels = {
+        "ready": "모의 준비",
+        "paper": "모의 기록 중",
+        "shadow": "섀도",
+        "paused": "일시정지",
+        "done": "완료",
+    }
+
+    return {
+        "id": "us_a_65_35",
+        "label": TRACK_LABELS["us_a_65_35"],
+        "badge": "목표 65 : 35",
+        "status": status,
+        "status_label": status_labels.get(str(status), "미설정") if status else "미설정",
+        "selected_asset": selected,
+        "safe_asset": safe_asset,
+        "signal_month": signal_month,
+        "currency": scope["currency"],
+        "cash": clean_number(scope["cash"]),
+        "cash_source": scope["cash_source"],
+        "target": {"risky_weight": target_risky, "safe_weight": target_safe, "band_pp": band_pp},
+        "current": {
+            "risky_weight": risky_weight,
+            "safe_weight": safe_weight,
+            "cash_weight": cash_weight,
+            "risky_value": clean_number(risky_value),
+            "safe_value": clean_number(safe_value),
+            "total_value": total,
+        },
+        "drift_pp": drift_pp,
+        "band_exceeded": band_exceeded,
+        "next_decision_date": next_date,
+        "next_decision_date_source": next_source,
+        "reason": reason,
+        "sources": sources,
+        "unset": unset,
+    }
+
+
+def _kr_v3_holdings(scope: dict, today: date) -> tuple[list[dict], list[str], dict[str, str]]:
+    holdings: list[dict] = []
+    unset: list[str] = []
+    sources: dict[str, str] = {}
+    for p in scope["positions"]:
+        code = p["code"]
+        avg = float(p["avg_price"])
+        stop_price = round(avg * (1 + KR_V3_STOP_PCT / 100.0), 2)
+        target_price = round(avg * (1 + KR_V3_TAKE_PROFIT_PCT / 100.0), 2)
+        last_price = p.get("last_price")
+        pnl_pct = None
+        if last_price is not None and avg > 0:
+            pnl_pct = round((float(last_price) - avg) / avg * 100, 2)
+        else:
+            unset.append(f"kr_v3_shadow.holdings.{code}.pnl_pct")
+        sources[f"kr_v3_shadow.holdings.{code}.pnl_pct"] = "computed" if pnl_pct is not None else "unset"
+        sources[f"kr_v3_shadow.holdings.{code}.stop_price"] = "rule"
+        sources[f"kr_v3_shadow.holdings.{code}.take_profit_price"] = "rule"
+
+        opened = parse_date(p.get("opened_at"))
+        held_days = business_days_between(opened, today) if opened else None
+        remaining = max(0, KR_V3_EXIT_DAYS - held_days) if held_days is not None else None
+        if held_days is None:
+            unset.append(f"kr_v3_shadow.holdings.{code}.held_business_days")
+        sources[f"kr_v3_shadow.holdings.{code}.held_business_days"] = (
+            "computed" if held_days is not None else "unset")
+
+        holdings.append({
+            "code": code,
+            "name": p.get("name") or code,
+            "qty": p["qty"],
+            "avg_price": p["avg_price"],
+            "last_price": last_price,
+            "pnl_pct": pnl_pct,
+            "stop_pct": KR_V3_STOP_PCT,
+            "stop_price": clean_number(stop_price),
+            "take_profit_pct": KR_V3_TAKE_PROFIT_PCT,
+            "take_profit_price": clean_number(target_price),
+            "opened_at": p.get("opened_at"),
+            "held_business_days": held_days,
+            "exit_rule_days": KR_V3_EXIT_DAYS,
+            "exit_remaining_days": remaining,
+            "exit_due": None if held_days is None else held_days >= KR_V3_EXIT_DAYS,
+            "day_count_basis": "business-days-weekday-only",
+        })
+    return holdings, unset, sources
+
+
+def _kr_v3_track(portfolio: dict, raw: dict, today: date) -> dict:
+    scope = _track_scope(portfolio, "kr_v3_shadow", raw)
+    sources: dict[str, str] = {}
+    unset: list[str] = []
+
+    def record(path: str, ok: bool) -> None:
+        sources[path] = "recorded" if ok else "unset"
+        if not ok:
+            unset.append(path)
+
+    dry_run = raw.get("dry_run")
+    record("kr_v3_shadow.dry_run", dry_run is not None)
+    kill_switch = raw.get("kill_switch_passed")
+    record("kr_v3_shadow.kill_switch_passed", kill_switch is not None)
+    as_of = raw.get("as_of")
+    record("kr_v3_shadow.as_of", as_of is not None)
+
+    cash_weight = _weight(scope["cash"], scope["total"])
+    sources["kr_v3_shadow.cash_weight"] = "computed" if cash_weight is not None else "unset"
+    if cash_weight is None:
+        unset.append("kr_v3_shadow.cash_weight")
+
+    raw_signals = raw.get("signals") if isinstance(raw.get("signals"), dict) else {}
+    signals: dict[str, dict] = {}
+    for letter in ("A", "B", "C"):
+        item = raw_signals.get(letter)
+        if isinstance(item, dict) and (item.get("signal") is not None
+                                       or item.get("no_entry_reason") is not None):
+            signals[letter] = {
+                "signal": item.get("signal"),
+                "no_entry_reason": item.get("no_entry_reason"),
+                "source": "recorded",
+            }
+            sources[f"kr_v3_shadow.signals.{letter}"] = "recorded"
+        else:
+            signals[letter] = {"signal": None, "no_entry_reason": None, "source": "unset"}
+            sources[f"kr_v3_shadow.signals.{letter}"] = "unset"
+            unset.append(f"kr_v3_shadow.signals.{letter}")
+
+    holdings, holding_unset, holding_sources = _kr_v3_holdings(scope, today)
+    unset.extend(holding_unset)
+    sources.update(holding_sources)
+
+    if dry_run is True:
+        badge = "DRY_RUN"
+    elif dry_run is False:
+        badge = "실주문"
+    else:
+        badge = "DRY_RUN 미확인"
+
+    return {
+        "id": "kr_v3_shadow",
+        "label": TRACK_LABELS["kr_v3_shadow"],
+        "badge": badge,
+        "dry_run": dry_run,
+        "kill_switch_passed": kill_switch,
+        "kill_switch_reason": raw.get("kill_switch_reason"),
+        "currency": scope["currency"],
+        "cash": clean_number(scope["cash"]),
+        "cash_source": scope["cash_source"],
+        "cash_weight": cash_weight,
+        "holdings": holdings,
+        "signals": signals,
+        "as_of": as_of,
+        "reason": scope["issue"],
+        "sources": sources,
+        "unset": unset,
+    }
+
+
+def _protina_track(portfolio: dict, raw: dict, today: date) -> dict:
+    scope = _track_scope(portfolio, "protina_8", raw)
+    sources: dict[str, str] = {}
+    unset: list[str] = []
+
+    mode = raw.get("mode")
+    sources["protina_8.mode"] = "recorded" if mode is not None else "unset"
+    if mode is None:
+        unset.append("protina_8.mode")
+
+    market = raw.get("market") if isinstance(raw.get("market"), dict) else {}
+    kosdaq_close = market.get("kosdaq_close")
+    kosdaq_ma60 = market.get("kosdaq_ma60")
+    market_pass = None
+    if kosdaq_close is not None and kosdaq_ma60 is not None:
+        market_pass = float(kosdaq_close) > float(kosdaq_ma60)
+        sources["protina_8.filters.market.kosdaq_above_ma60"] = "computed"
+    else:
+        sources["protina_8.filters.market.kosdaq_above_ma60"] = "unset"
+        unset.append("protina_8.filters.market.kosdaq_above_ma60")
+
+    alignment = raw.get("stock_alignment_passed")
+    sources["protina_8.filters.stock_alignment_passed"] = "recorded" if alignment is not None else "unset"
+    if alignment is None:
+        unset.append("protina_8.filters.stock_alignment_passed")
+
+    overheat = raw.get("overheat_passed")
+    sources["protina_8.filters.overheat_passed"] = "recorded" if overheat is not None else "unset"
+    if overheat is None:
+        unset.append("protina_8.filters.overheat_passed")
+
+    exit_days = int(raw.get("exit_days") or PROTINA_EXIT_DAYS)
+    sources["protina_8.exit_days"] = "recorded" if raw.get("exit_days") is not None else "rule"
+
+    cash_weight = _weight(scope["cash"], scope["total"])
+    sources["protina_8.cash_weight"] = "computed" if cash_weight is not None else "unset"
+    if cash_weight is None:
+        unset.append("protina_8.cash_weight")
+
+    holdings: list[dict] = []
+    for p in scope["positions"]:
+        code = p["code"]
+        avg = float(p["avg_price"])
+        stop_price = p.get("stop_price")
+        last_price = p.get("last_price")
+        r_multiple = None
+        if stop_price is not None and last_price is not None and avg > float(stop_price):
+            risk = avg - float(stop_price)
+            r_multiple = round((float(last_price) - avg) / risk, 2)
+        sources[f"protina_8.holdings.{code}.r_multiple"] = "computed" if r_multiple is not None else "unset"
+        if r_multiple is None:
+            unset.append(f"protina_8.holdings.{code}.r_multiple")
+
+        opened = parse_date(p.get("opened_at"))
+        held_days = business_days_between(opened, today) if opened else None
+        remaining = max(0, exit_days - held_days) if held_days is not None else None
+        if held_days is None:
+            unset.append(f"protina_8.holdings.{code}.held_business_days")
+        sources[f"protina_8.holdings.{code}.held_business_days"] = (
+            "computed" if held_days is not None else "unset")
+
+        holdings.append({
+            "code": code,
+            "name": p.get("name") or code,
+            "qty": p["qty"],
+            "avg_price": p["avg_price"],
+            "last_price": last_price,
+            "stop_price": stop_price,
+            "r_multiple": r_multiple,
+            "breakeven_at_1r": None if r_multiple is None else r_multiple >= 1.0,
+            "half_profit_at_2r": None if r_multiple is None else r_multiple >= 2.0,
+            "opened_at": p.get("opened_at"),
+            "held_business_days": held_days,
+            "exit_rule_days": exit_days,
+            "exit_remaining_days": remaining,
+            "exit_due": None if held_days is None else held_days >= exit_days,
+            "day_count_basis": "business-days-weekday-only",
+        })
+
+    mode_label = {"shadow": "섀도", "paper": "모의", "live": "실주문"}.get(str(mode), "미확인")
+
+    return {
+        "id": "protina_8",
+        "label": TRACK_LABELS["protina_8"],
+        "badge": "모의·섀도 전용",
+        "mode": mode,
+        "mode_label": mode_label,
+        "currency": scope["currency"],
+        "cash": clean_number(scope["cash"]),
+        "cash_source": scope["cash_source"],
+        "filters": {
+            "market": {
+                "kosdaq_close": clean_number(kosdaq_close),
+                "kosdaq_ma60": clean_number(kosdaq_ma60),
+                "kosdaq_above_ma60": market_pass,
+            },
+            "stock_alignment_passed": alignment,
+            "overheat_passed": overheat,
+        },
+        "cash_weight": cash_weight,
+        "holdings": holdings,
+        "as_of": raw.get("as_of"),
+        "reason": scope["issue"],
+        "sources": sources,
+        "unset": unset,
+    }
+
+
+def _account_summary(portfolio: dict) -> dict:
+    """통화별 평가액만 낸다. 서로 다른 통화를 더한 '총액'은 만들지 않는다."""
+    by_currency: dict[str, float] = {}
+    unpriced: list[str] = []
+    for p in portfolio.get("positions") or []:
+        lp = p.get("last_price")
+        if lp is None:
+            unpriced.append(p["code"])
+            continue
+        currency = _currency_of(p["code"])
+        by_currency[currency] = by_currency.get(currency, 0.0) + float(p["qty"]) * float(lp)
+    return {
+        "currency": str(portfolio.get("currency") or "KRW").upper(),
+        "cash": clean_number(float(portfolio.get("cash") or 0)),
+        "positions_value": {k: clean_number(v) for k, v in sorted(by_currency.items())},
+        "unpriced_codes": unpriced,
+        "source": "computed" if not unpriced else "partial",
+    }
+
+
+def build_track_states(portfolio: dict, today: date | None = None) -> dict:
+    """portfolio.json 에 기록된 값 + 순수 계산만으로 세 트랙 상태를 만든다."""
+    today = today or today_kst()
+    tracks_raw = portfolio.get("tracks") if isinstance(portfolio.get("tracks"), dict) else {}
+
+    def block(track_id: str) -> dict:
+        value = tracks_raw.get(track_id)
+        return value if isinstance(value, dict) else {}
+
+    return {
+        "us_a_65_35": _us_a_track(portfolio, block("us_a_65_35"), today),
+        "kr_v3_shadow": _kr_v3_track(portfolio, block("kr_v3_shadow"), today),
+        "protina_8": _protina_track(portfolio, block("protina_8"), today),
+        "account": _account_summary(portfolio),
+        "updated_at": portfolio.get("updated_at"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# 입력 파싱
+# ---------------------------------------------------------------------------
+
+
+def parse_codes(raw: str | None) -> tuple[list[str], list[str]]:
+    codes: list[str] = []
+    errors: list[str] = []
+    for token in (raw or "").split(","):
+        code = token.strip()
+        if not code:
+            continue
+        if not CODE_RE.match(code):
+            errors.append(f"종목코드 형식이 올바르지 않습니다: {code}")
+            continue
+        code = code.upper()
+        if code not in codes:
+            codes.append(code)
+    if not codes and not errors:
+        errors.append("codes 파라미터가 필요합니다. 예: /api/quote?codes=005930,000660")
+    if len(codes) > MAX_CODES_PER_REQUEST:
+        errors.append(f"한 번에 {MAX_CODES_PER_REQUEST}개까지 조회할 수 있습니다.")
+    return codes, errors
+
+
+# ---------------------------------------------------------------------------
+# 안내 화면 (index.html 이 아직 없을 때)
+# ---------------------------------------------------------------------------
+
+NOTICE_HTML = """<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>주식 시세·가상추적 · 백엔드</title>
+<style>
+  :root{--bg:#101114;--card:#191A1F;--line:#2A2C33;--tx:#F2F4F6;--tx2:#B0B8C1;--muted:#8B95A1;--blue:#3182F6;--blue2:#4E8FF9}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  main{max-width:560px;margin:0 auto;padding:48px 20px 64px}
+  .badge{display:inline-block;font-size:12px;font-weight:700;color:var(--blue2);background:rgba(49,130,246,.12);border:1px solid rgba(49,130,246,.28);border-radius:999px;padding:5px 10px}
+  h1{font-size:22px;line-height:1.35;margin:14px 0 6px;letter-spacing:-.02em}
+  p{color:var(--tx2);margin:0 0 12px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:18px 0}
+  .card h2{font-size:13px;color:var(--muted);margin:0 0 8px;font-weight:700;letter-spacing:.02em}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;color:#C9D7FF;background:rgba(255,255,255,.05);border-radius:6px;padding:2px 6px}
+  ul{margin:0;padding-left:18px;color:var(--tx2)}
+  li{margin:6px 0}
+  a{color:var(--blue2);text-decoration:none}
+  .foot{margin-top:26px;font-size:12.5px;color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">BACKEND · v%s</span>
+  <h1>주식 시세·가상추적 백엔드가 실행 중입니다</h1>
+  <p>아직 화면(<code>index.html</code>)이 이 폴더에 없습니다. 다크모드 UI 는 조이 PR 로 들어올 예정이고, 지금은 API 만 동작합니다.</p>
+
+  <div class="card">
+    <h2>API</h2>
+    <ul>
+      <li><a href="/api/portfolio">GET /api/portfolio</a> — 가상 포트폴리오 + 트랙 3종 상태</li>
+      <li><code>POST /api/portfolio</code> — 가상 포트폴리오 저장</li>
+      <li><a href="/api/quote?codes=005930,SPYM">GET /api/quote?codes=005930,SPYM</a> — 공개 시세 조회</li>
+      <li><a href="/api/health">GET /api/health</a> — 상태·시세 소스 확인</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>시세 소스</h2>
+    <p style="margin:0">국내 6자리는 네이버 polling API, 그 외 티커는 Yahoo chart API 에서 받아옵니다. 값은 소스가 준 그대로이며, 실패하면 <code>ok: false</code> 와 사유를 돌려줍니다.</p>
+  </div>
+
+  <p class="foot">실제 주문·계좌 접속은 하지 않습니다. 모든 숫자는 가상 기록입니다.</p>
+</main>
+</body>
+</html>
+"""
+
+
+# ---------------------------------------------------------------------------
+# 앱
+# ---------------------------------------------------------------------------
+
+
+def create_app(config: dict | None = None) -> Flask:
+    app = Flask(__name__, static_folder=None)
+    app.config.update(MAX_CONTENT_LENGTH=MAX_BODY_BYTES, JSON_SORT_KEYS=False)
+    app.json.ensure_ascii = False
+    if config:
+        app.config.update(config)
+
+    portfolio_file = Path(app.config.get("PORTFOLIO_FILE") or PORTFOLIO_FILE)
+    ttl = int(app.config.get("QUOTE_TTL_SECONDS") or QUOTE_TTL_SECONDS)
+    provider = app.config.get("QUOTE_PROVIDER") or build_quote_provider()
+    cache = QuoteCache(ttl)
+
+    app.extensions["stock_tracker"] = {
+        "portfolio_file": portfolio_file,
+        "quote_provider": provider,
+        "quote_cache": cache,
+    }
+
+    # 미니앱은 다른 오리진(피클 앱 안 화면)에서 fetch 하므로 /api/* 만 열어 둔다.
+    # 인증 정보·개인키가 없고 실제 계좌와 연결되지 않는 가상 기록 API 다.
+    CORS(app, resources={r"/api/*": {"origins": "*"}}, methods=["GET", "POST", "OPTIONS"])
+
+    def api_error(status: int, message: str, **extra):
+        body = {"ok": False, "error": message}
+        body.update(extra)
+        return jsonify(body), status
+
+    @app.errorhandler(404)
+    def handle_404(exc):  # noqa: ANN001
+        if request.path.startswith("/api/"):
+            return api_error(404, "없는 엔드포인트입니다.")
+        return NOTICE_HTML_BODY, 404
+
+    @app.errorhandler(405)
+    def handle_405(exc):  # noqa: ANN001
+        return api_error(405, "허용되지 않은 메서드입니다.")
+
+    @app.errorhandler(413)
+    def handle_413(exc):  # noqa: ANN001
+        return api_error(413, "요청 본문이 너무 큽니다.")
+
+    @app.errorhandler(500)
+    def handle_500(exc):  # noqa: ANN001
+        return api_error(500, "서버 내부 오류입니다.", source="server")
+
+    # ----- 화면 -----
+
+    @app.get("/")
+    def index():
+        index_file = BASE_DIR / "index.html"
+        if index_file.exists():
+            return send_from_directory(BASE_DIR, "index.html")
+        return NOTICE_HTML_BODY
+
+    @app.get("/healthz")
+    def healthz():
+        return jsonify({"ok": True})
+
+    # ----- 포트폴리오 -----
+
+    @app.get("/api/portfolio")
+    def get_portfolio():
+        try:
+            portfolio, exists = load_portfolio(portfolio_file)
+        except ValueError as exc:
+            return api_error(500, str(exc), source="portfolio-file")
+        return jsonify({
+            "ok": True,
+            "exists": exists,
+            "portfolio": portfolio,
+            "tracks": build_track_states(portfolio),
+        })
+
+    @app.post("/api/portfolio")
+    def post_portfolio():
+        payload = request.get_json(silent=True)
+        if payload is None:
+            return api_error(400, "JSON 본문이 필요합니다.", errors=["본문을 JSON 으로 보내주세요."])
+        normalized, errors = _validate_portfolio(payload)
+        if errors or normalized is None:
+            return api_error(400, "포트폴리오 형식이 올바르지 않습니다.", errors=errors)
+        try:
+            saved = save_portfolio(portfolio_file, normalized)
+        except OSError as exc:
+            return api_error(500, f"포트폴리오를 저장하지 못했습니다: {exc}", source="portfolio-file")
+        return jsonify({"ok": True, "portfolio": saved, "tracks": build_track_states(saved)})
+
+    # ----- 시세 -----
+
+    @app.get("/api/quote")
+    def get_quote():
+        codes, errors = parse_codes(request.args.get("codes"))
+        if errors:
+            return api_error(400, "요청이 올바르지 않습니다.", errors=errors)
+
+        if not getattr(provider, "configured", False):
+            return api_error(
+                503,
+                "시세 소스가 설정되지 않았습니다. QuoteProvider 구현을 붙이고 "
+                "STOCK_TRACKER_QUOTE_PROVIDER 를 지정하면 켜집니다.",
+                source=getattr(provider, "name", "unconfigured"),
+                configured=False,
+                ttl_seconds=ttl,
+                quotes=[],
+                errors=["시세 소스 미설정"],
+            )
+
+        cached, missing = cache.split(codes)
+        errors = []
+        fetched: dict[str, dict] = {}
+        source = getattr(provider, "name", "unknown")
+
+        if missing:
+            try:
+                fetched = provider.fetch(missing)
+                if not isinstance(fetched, dict):
+                    raise QuoteProviderError("시세 소스 응답 형식이 올바르지 않습니다.")
+            except QuoteProviderNotConfigured:
+                return api_error(503, "시세 소스가 아직 설정되지 않았습니다.",
+                                 source=source, configured=False, ttl_seconds=ttl, quotes=[])
+            except Exception as exc:  # noqa: BLE001 - 소스별 예외를 한 곳에서 처리
+                log.warning("시세 조회 실패: %s", exc)
+                return api_error(502, f"시세 소스를 호출하지 못했습니다: {exc}",
+                                 source=source, configured=True, ttl_seconds=ttl, quotes=[])
+
+            clean: dict[str, dict] = {}
+            for code, quote in fetched.items():
+                if not isinstance(quote, dict) or quote.get("price") is None:
+                    errors.append(f"{code} 의 시세 응답이 올바르지 않습니다.")
+                    continue
+                item = dict(quote)
+                item.update({"code": code, "cached": False})
+                clean[code] = item
+            cache.store(clean)
+            fetched = clean
+
+        deep_errors = getattr(provider, "last_errors", {}) or {}
+        quotes = []
+        for code in codes:
+            quote = fetched.get(code) or cached.get(code)
+            if quote is None:
+                reason = deep_errors.get(code)
+                errors.append(f"{code} 의 시세를 받지 못했습니다" + (f": {reason}" if reason else "."))
+                continue
+            quotes.append(dict(quote, code=code))
+
+        return jsonify({
+            "ok": True,
+            "source": source,
+            "configured": True,
+            "ttl_seconds": ttl,
+            "fetched_at": iso_now(),
+            "quotes": quotes,
+            "errors": errors,
+        })
+
+    @app.get("/api/health")
+    def health():
+        return jsonify({
+            "ok": True,
+            "app": APP_NAME,
+            "version": APP_VERSION,
+            "time": iso_now(),
+            "quote_provider": getattr(provider, "name", "unknown"),
+            "quote_configured": bool(getattr(provider, "configured", False)),
+            "quote_ttl_seconds": ttl,
+            "portfolio_file": str(portfolio_file),
+            "portfolio_exists": portfolio_file.exists(),
+            "index_html": (BASE_DIR / "index.html").exists(),
+        })
+
+    return app
+
+
+NOTICE_HTML_BODY = NOTICE_HTML % APP_VERSION
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "5000"))
+    app.run(host=host, port=port, debug=False)

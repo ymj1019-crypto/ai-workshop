@@ -1,0 +1,43 @@
+{
+  "currency": "KRW",
+  "cash": 0,
+  "positions": [],
+  "tracks": {
+    "us_a_65_35": {
+      "status": null,
+      "selected_asset": null,
+      "safe_asset": "SGOV",
+      "signal_month": null,
+      "target_risky_weight": 0.65,
+      "target_safe_weight": 0.35,
+      "band_pp": 5,
+      "next_decision_date": null,
+      "cash": null,
+      "currency": "USD",
+      "note": null
+    },
+    "kr_v3_shadow": {
+      "dry_run": true,
+      "kill_switch_passed": null,
+      "kill_switch_reason": null,
+      "as_of": null,
+      "cash": null,
+      "currency": "KRW",
+      "signals": {
+        "A": { "signal": null, "no_entry_reason": null },
+        "B": { "signal": null, "no_entry_reason": null },
+        "C": { "signal": null, "no_entry_reason": null }
+      }
+    },
+    "protina_8": {
+      "mode": "shadow",
+      "market": { "kosdaq_close": null, "kosdaq_ma60": null },
+      "stock_alignment_passed": null,
+      "overheat_passed": null,
+      "exit_days": 20,
+      "cash": null,
+      "currency": "KRW",
+      "as_of": null
+    }
+  }
+}
