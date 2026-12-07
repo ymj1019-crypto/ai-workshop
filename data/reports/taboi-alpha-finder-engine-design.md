@@ -317,7 +317,7 @@ PitStore.as_of(t, table=None, strict=True) -> tuple[PitRecord, ...]
 | 시총 하한 | ADV 10억 | ADV 30억 | ADV 50억 |
 |---|---|---|---|
 | 300억 | sens-300억-10억 | sens-300억-30억 | sens-300억-50억 |
-| 500억 | sens-500억-10억 | **hypothesis-v0** | sens-500억-50억 |
+| 500억 | sens-500억-10억 | sens-500억-30억 (**값은 hypothesis-v0과 동일**) | sens-500억-50억 |
 | 1,000억 | sens-1000억-10억 | sens-1000억-30억 | sens-1000억-50억 |
 
 격자는 **민감도·PBO 계산에만** 쓴다. 여기서 최고 조합을 골라 기본값으로 옮기지 않는다(옮기면 사후 선택). [설계]
