@@ -3,7 +3,7 @@
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
     "version": "3.7.1",
-    "updated_at": "2026-12-08T07:05:00+09:00",
+    "updated_at": "2026-12-08T07:40:00+09:00",
     "updated_by": "mugeuk",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -309,17 +309,17 @@
       "id": "mugeuk-smallmid-v2-sm2-prereg-20261208",
       "title": "smallmid v2 재개 후보 사전 등록 명세 — SM2-03(월간 상대강도)·SM2-02(추세 복귀 ATR)",
       "agent": "mugeuk",
-      "stage": "doing",
-      "summary": "통합 판정(재설계필요·자본 배정 0%)에서 조건부 1순위로 남은 SM2-03·SM2-02를 점점이 그대로 실행할 수 있는 사전 등록(pre-registration) 명세로 고정합니다. ⑴ 신호 정의(수식·필요 컬럼)·유니버스/유동성·진입/청산/시간청산·사이징·비용 가정(최소 0.53%, 스트레스 0.96%)·파라미터 사전 고정값 표 ⑵ 반증 조건(SM2-02 S1 게이트 20일 평균 > +0.2%, SM2-03 IC 폐기 0.02·통과 0.03, 표본 50건·N_eff≥100·20일 Purge+Embargo·PBO<0.5, 위험유사 벤치마크 초과) ⑶ 점점이 바로 돌릴 config YAML 초안과 데이터 요구표(G0: PIT 유니버스·날짜별 관리/경고 이력·시점별 섹터 태그·폐지 커버리지≥80%) ⑷ 산출물 data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md. 탐색 금지·사후 파라미터 변경 금지, 매매 코드·주문 API 무수정, 기존 리포트 수정 금지.",
+      "stage": "done",
+      "summary": "지령서 taboi-20261208-mugeuk-sm2-prereg 이행 완료. data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md 1장(745줄)으로 SM2-02(추세 복귀 ATR)·SM2-03(월간 상대강도)를 점점이 그대로 실행할 수 있는 사전 등록 명세로 고정했습니다. ⑴ 신호 정의를 수식과 필요 컬럼으로 확정 — SM2-02는 stage2(MA50>150>200·MA200 20일 상승·250일 고점 75%)+3~10% 조정+MA10 회복+거래량 마름, SM2-03은 8성분 RS 점수 W2 동일가중(윈저화 1/99→백분위→섹터중립 0.5 혼합). ⑵ 사이징은 E-16 고정 비중(fixed_pct 12%)으로 손절폭-비중 교락 제거, 유동성 캡·capped_by 기록. ⑶ 비용 내역을 처음 산술로 고정 — 기본 왕복 0.53%(수수료 0.03+슬리피지 0.30+세금 0.20), 스트레스 0.81/0.96/2026 세율 반영 1.01%, 게이트 입력은 큰 쪽 1.01%. ⑷ 파라미터 사전 고정값 표 24항목(SM2-02)·22항목(SM2-03), 27조합 격자는 민감도·PBO 계산에만 쓰고 기본값 선택 금지. ⑸ 게이트 5단계(G0→S1→표본·과최적화→비용·체결→원장·섀도) + SM2-02 S1 비용 후 20일 >+0.20%, SM2-03 IC 폐기<0.02·통과≥0.03, 공통 50건·N_eff≥100·20일 Purge+Embargo·PBO<0.5·위험유사 벤치마크 초과·블록 부트스트랩 95% CI 하한>0. N_eff 100 ⇔ n≥220건 산술로 명시(5년 창에서 SM2-02 승격 사실상 불가, SM2-03만 300건으로 도달). ⑹ 점점 실행용 config YAML 2개 초안(engine 키와 S2_ 신규 키 분리), PR #3(fcbf2cb) 키 대조표 — 그대로 쓸 키/범위 확장 필요 3건/ P0 신규 5건(고정비중·ATR 손절·ATR 트레일·ma150/200·일간게이트 스위치)/P1 5건(6상태 체제·월간 교체 훅·RS 엔진·코스피 지수·NAV 익스포터), 통계 6종은 엔진에 미구현이라 stats_prereg.py 필요. ⑺ G0 데이터 요구표 10항목 — PIT 유니버스는 부분(마르캡 2021-03~2026-11 이 작업 환경, 2015~2020은 점점 환경 보고 기준), 데이터 없음 4건: 날짜별 관리·경고 이력 / 시점별 섹터 태그(C4 결측) / 폐지 커버리지 8/317=2.5%(요구 80%) / 코스피 지수 일별. G0 미통과이므로 모든 수치는 참고(PROVISIONAL)로 강등, 자본 판정 입력 금지. ⑻ 설계 문서 내 불일치 1건 확정(state_policy.hot 허용 ↔ 본문 상태 1·2/1·2·5) — 본문 채택, hot은 민감도 변형으로만. 안전선: kis-trader-v3/·kis-us-dual-mom/·kis-smallmid/ 기존 파일, 기존 리포트, 12/7 섀도 설정 무변경, PR #3 미병합, 주문 API 미호출. 전문: data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md",
       "priority": "high",
-      "updated_at": "2026-12-08T07:05:00+09:00",
+      "updated_at": "2026-12-08T07:40:00+09:00",
       "note": "지령서 data/directives/taboi-20261208-mugeuk-sm2-prereg.md (탭오이 발행, 기한 2026-12-10 22:00 KST 평일 밤). 근거: data/reports/oi-smallmid-v2-integrated-research.md(b706138), mugeuk v2 재설계(d5c1843), 탭오이 엔진 감사·테스트(PR #3, 머지 금지·읽기만), 조이 레드팀(1d5eb31). 데이터가 없어 못 채우는 항목은 추정 대신 '데이터 없음'으로 적습니다.",
       "started_at": "2026-12-08T07:05:00+09:00",
-      "done_at": null,
+      "done_at": "2026-12-08T07:40:00+09:00",
       "due": "2026-12-10",
       "directive": "data/directives/taboi-20261208-mugeuk-sm2-prereg.md",
-      "report": null,
-      "progress": 5
+      "report": "data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md",
+      "progress": 100
     },
     {
       "id": "office-directive-system-20261208",

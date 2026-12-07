@@ -6,7 +6,7 @@
 | 수신자 | `mugeuk` |
 | 우선순위 | `high` |
 | 기한 | `2026-12-10(수) 22:00 KST` — 평일 밤으로 잡았습니다(무극이 기기는 주말 짧은 외출 시 자리를 비웁니다) |
-| 상태 | `issued` |
+| 상태 | `done` (2026-12-08 회신: `data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md`) |
 | 연결 task id | `mugeuk-smallmid-v2-sm2-prereg-20261208` |
 | 안전선 | `kis-trader-v3/`·`kis-us-dual-mom/`·`kis-smallmid/` 기존 파일 무수정 · 실주문·모의주문 API 호출 금지 · 12/7 섀도 설정 무수정 · 기존 리포트 수정 금지(새 파일만) · 실명·연락처·구체적 금액 기재 금지 |
 
