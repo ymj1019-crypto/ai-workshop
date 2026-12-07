@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.7.0",
+    "version": "3.7.1",
     "updated_at": "2026-12-08T06:55:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
@@ -91,7 +91,7 @@
       "role_short": "전략 설계 · 백테스트 기획",
       "accent": "#f472b6",
       "status": "idle",
-      "status_text": "smallmid v2 통합 판정 완료(보류) · 대기 중",
+      "status_text": "SM2-03·SM2-02 사전 등록 명세 진행 중",
       "headline": "smallmid v2 심층 설계(d313b53) — 통합 판정: 트랙 재설계필요·자본배정 0%, SM2-01 명목 300억 폐기·SM2-01b 보류, SM2-02·03 조건부 1순위 연구",
       "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능 · stock-tracker 지표 설계 · smallmid v1 설계(c141344) → 점점 백테스트(bca3aeb, G0 미통과) → v2 재설계(d5c1843) → 심층 설계(d313b53, 자체 반증 2라운드) → 통합 보고서(oi-smallmid-v2-integrated-research) 완료",
       "updated_at": "2026-12-08T05:32:00+09:00",
@@ -305,6 +305,29 @@
     }
   ],
   "tasks": [
+    {
+      "id": "mugeuk-smallmid-v2-sm2-prereg-20261208",
+      "title": "smallmid v2 재개 후보 사전 등록 명세 — SM2-03(월간 상대강도)·SM2-02(추세 복귀 ATR)",
+      "agent": "mugeuk",
+      "stage": "queued",
+      "summary": "통합 판정(재설계필요·자본 배정 0%)에서 조건부 1순위로 남은 SM2-03·SM2-02를 점점이 그대로 실행할 수 있는 사전 등록(pre-registration) 명세로 고정합니다. ⑴ 신호 정의(수식·필요 컬럼)·유니버스/유동성·진입/청산/시간청산·사이징·비용 가정(최소 0.53%, 스트레스 0.96%)·파라미터 사전 고정값 표 ⑵ 반증 조건(SM2-02 S1 게이트 20일 평균 > +0.2%, SM2-03 IC 폐기 0.02·통과 0.03, 표본 50건·N_eff≥100·20일 Purge+Embargo·PBO<0.5, 위험유사 벤치마크 초과) ⑶ 점점이 바로 돌릴 config YAML 초안과 데이터 요구표(G0: PIT 유니버스·날짜별 관리/경고 이력·시점별 섹터 태그·폐지 커버리지≥80%) ⑷ 산출물 data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md. 탐색 금지·사후 파라미터 변경 금지, 매매 코드·주문 API 무수정, 기존 리포트 수정 금지.",
+      "priority": "high",
+      "updated_at": "2026-12-08T06:55:00+09:00",
+      "note": "지령서 data/directives/taboi-20261208-mugeuk-sm2-prereg.md (탭오이 발행, 기한 2026-12-10 22:00 KST 평일 밤). 근거: data/reports/oi-smallmid-v2-integrated-research.md(b706138), mugeuk v2 재설계(d5c1843), 탭오이 엔진 감사·테스트(PR #3, 머지 금지·읽기만), 조이 레드팀(1d5eb31). 데이터가 없어 못 채우는 항목은 추정 대신 '데이터 없음'으로 적습니다."
+    },
+    {
+      "id": "mugeuk-smallmid-v2-sm2-prereg-20261208",
+      "title": "smallmid v2 재개 후보 사전 등록 명세 — SM2-03(월간 상대강도)·SM2-02(추세 복귀 ATR)",
+      "agent": "mugeuk",
+      "stage": "queued",
+      "priority": "high",
+      "summary": "통합 판정(재설계필요·자본 배정 0%)에서 조건부 1순위로 남은 SM2-03·SM2-02를 점점이 그대로 실행할 수 있는 사전 등록 명세로 고정합니다. 신호 정의·유니버스·진입/청산·사이징·비용 가정·파라미터 고정값, 반증 조건(S1 게이트·IC 0.02/0.03·표본 50건·N_eff≥100·PBO<0.5), config YAML 초안, 데이터 요구표(G0)를 담아 data/reports/mugeuk-smallmid-v2-sm2-prereg-20261210.md로 커밋합니다. 매매 코드·주문 API 무수정.",
+      "started_at": null,
+      "done_at": null,
+      "due": "2026-12-10",
+      "directive": "data/directives/taboi-20261208-mugeuk-sm2-prereg.md",
+      "report": null
+    },
     {
       "id": "office-directive-system-20261208",
       "title": "AI 오피스 지령(directive) 체계 신설 — data/directives/ 규칙·예시 지령서·에이전트 접근성 메타",
