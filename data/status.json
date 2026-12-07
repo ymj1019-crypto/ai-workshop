@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.5.0",
-    "updated_at": "2026-12-07T22:20:00+09:00",
+    "version": "3.6.0",
+    "updated_at": "2026-12-08T05:32:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -47,10 +47,10 @@
       "role_short": "백테스트 · PC실행",
       "accent": "#7cc4ff",
       "status": "idle",
-      "status_text": "smallmid v2 재검증 대기 · 모의계좌 발급 대기",
-      "headline": "smallmid v2 재설계서 접수 — v2_variants.py 신설·E0~E14 재실행·2015~2020 마르캡 확장 백테스트 대기",
-      "note": "1건당 주담당 1명, 필요할 때만 검증 1명. 공개 가능한 검증 결과를 직접 게시합니다. · 다음: v1 기준선 재확인(E0/E1) → kis-smallmid/research/v2_variants.py → E2~E14 → 2015~2020 마르캡 확장 → E15·G2 스트레스, 모의 앱키·계좌 발급은 별도",
-      "updated_at": "2026-12-07T22:20:00+09:00"
+      "status_text": "smallmid 통합 판정 접수 · 로드맵 1번 대기",
+      "headline": "smallmid v2 확장 재검증(99e8ff0) 반영 — 통합 판정: 재설계필요·자본 0%, 다음은 로드맵 1번(일별 NAV CSV 익스포터 + 고정비중 + SM2-03/SM2-02 1차 실험)",
+      "note": "1건당 주담당 1명, 필요할 때만 검증 1명. 공개 가능한 검증 결과를 직접 게시합니다. · 다음: ① PR #3에 조이 §7.2 일별 NAV CSV 익스포터(2023-12-05~2026-05-29) 연결 + E-16 고정비중 + SM2-03·SM2-02 1차 실험 ② 2015~2020 PIT 관리·섹터 이력 정비 후 SM2-03·SM2-01b 10년+ 검증 ③ 4단계 행 수 분모 고정 · 모의 앱키·계좌 발급은 별도",
+      "updated_at": "2026-12-08T05:32:00+09:00"
     },
     {
       "id": "taboi",
@@ -61,10 +61,10 @@
       "role_short": "현황판 · 기술조사",
       "accent": "#5eead4",
       "status": "idle",
-      "status_text": "미니앱 병합·연동 마무리 완료",
-      "headline": "주식 미니앱 백엔드+화면 완성 — PR #2 병합, 시세 연동·테스트 27건·현황판 반영",
-      "note": "기기 캘린더·연락처·GitHub 연결됨 · miniapp/stock-tracker app.py·index.html · 12/7 한국장 코드·설정 무변경",
-      "updated_at": "2026-12-07T18:38:00+09:00"
+      "status_text": "smallmid 통합 보고서 작성 완료 · 대기 중",
+      "headline": "smallmid v2.0 통합 연구 보고서 작성 — 3개 AI 교차검증 합의·전략별 표결·재개 게이트 5단계, status.json v3.6.0",
+      "note": "기기 캘린더·연락처·GitHub 연결됨 · miniapp/stock-tracker app.py·index.html · PR #3 엔진 감사(결함 35건·테스트 251/251) · 12/7 한국장 코드·설정 무변경",
+      "updated_at": "2026-12-08T05:32:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -75,10 +75,10 @@
       "role_short": "설계 · 교차검증",
       "accent": "#f472b6",
       "status": "idle",
-      "status_text": "smallmid v2 재설계 완료 · 대기 중",
-      "headline": "smallmid v2 재설계 완료 — P1 붕괴 진단 + A/B/C 3안, 안 A(변동성 수축 후 300억 돌파)만 생존 후보(5년 +4.91%·PF 1.66·27건)",
-      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능 · stock-tracker 지표 설계 · smallmid v1 설계(c141344) → 점점 백테스트(bca3aeb, G0 미통과) → v2 재설계(d5c1843) 점점 재검증 인계",
-      "updated_at": "2026-12-07T22:20:00+09:00"
+      "status_text": "smallmid v2 통합 판정 완료(보류) · 대기 중",
+      "headline": "smallmid v2 심층 설계(d313b53) — 통합 판정: 트랙 재설계필요·자본배정 0%, SM2-01 명목 300억 폐기·SM2-01b 보류, SM2-02·03 조건부 1순위 연구",
+      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능 · stock-tracker 지표 설계 · smallmid v1 설계(c141344) → 점점 백테스트(bca3aeb, G0 미통과) → v2 재설계(d5c1843) → 심층 설계(d313b53, 자체 반증 2라운드) → 통합 보고서(oi-smallmid-v2-integrated-research) 완료",
+      "updated_at": "2026-12-08T05:32:00+09:00"
     },
     {
       "id": "joy",
@@ -89,10 +89,10 @@
       "role_short": "대안 · 비교분석",
       "accent": "#f9a8d4",
       "status": "idle",
-      "status_text": "다크모드 UI 병합 완료 · 대기 중",
-      "headline": "주식 미니앱 다크모드 UI — PR #2 main 병합 완료(a90ca41), 화면 점검 통과",
-      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 · 12/7 PR #2 병합 · miniapp/stock-tracker/index.html 담당",
-      "updated_at": "2026-12-07T18:38:00+09:00"
+      "status_text": "smallmid 레드팀 심의 완료 · 대기 중",
+      "headline": "smallmid v2 레드팀 투자심의(1d5eb31) — 판정 재설계필요·자본 0%, 게이트 재설계(G1 150건은 1,390건 필요), 운영/연구 원장 분리 권고가 통합 판정에 채택",
+      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 · 12/7 PR #2 병합 · miniapp/stock-tracker/index.html 담당 · smallmid v2 레드팀 심의(1d5eb31) · 조이 §7.2 일별 NAV CSV 계약이 점점 로드맵 1번",
+      "updated_at": "2026-12-08T05:32:00+09:00"
     },
     {
       "id": "ejoy",
@@ -111,6 +111,12 @@
   ],
   "decisions": [],
   "reports": [
+    {
+      "path": "data/reports/oi-smallmid-v2-integrated-research.md",
+      "title": "한국 중소형주 smallmid v2.0 최종 통합 연구 — 3개 AI 교차검증 합의·전략별 표결·재개 게이트",
+      "agent": "oi",
+      "at": "2026-12-08T05:32:00+09:00"
+    },
     {
       "path": "data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md",
       "title": "한국 중소형주 smallmid v2 재설계 — P1(눌림목) 붕괴 진단과 대안 3안",
@@ -266,6 +272,18 @@
   ],
   "tasks": [
     {
+      "id": "oi-smallmid-v2-integrated-research-20261207",
+      "title": "smallmid v2.0 최종 통합 연구 — 3개 AI(무극이·조이·탭오이) 교차검증 합의·전략별 표결·재개 게이트 5단계·점점 로드맵 TOP 3",
+      "agent": "oi",
+      "stage": "done",
+      "summary": "오이 총괄로 무극이(심층 설계 d313b53)·조이(레드팀 심의 1d5eb31)·탭오이(엔진 감사·테스트, PR #3 2b1c942·fcbf2cb)의 1·2차 교차검증을 하나의 판정으로 통합했습니다. 이조이는 미참여입니다. 최종 판정은 트랙 전체 재설계필요·중소형주 액티브 자본 배정 0% 유지입니다. 폐기는 v1(P1·P2·P3), 명목 300억 SM2-01, v2 안 B이고, SM2-04는 페이퍼 전용(S1 미달 시 영구 폐기), SM2-01b는 10년+ 부호 일관성 확인 전까지 보류(폐기 후보)입니다. 조건부 1순위 연구는 SM2-03(월간 상대강도 — C4 사후태그 D03 통제, IC 0.02 폐기선·0.03 통과선, 위험유사 벤치마크 초과 확인)과 SM2-02(추세 복귀 ATR — S1 비용 후 20일 > +0.2%, 2015~2020 워밍업 선행)입니다. 합의된 4개 쟁점: ① 영구 잠금 표본 절단(공표 −6.81%/27건 vs 재현 −5.97%/83건, 27건은 전략 표본이 아니라 잠금이 만든 표본) ② 신호 2,217건 실측(MAE 중앙 −12.40%·MFE +9.80%, 1R 60.8%·2R 38.7%)로 2×ATR 손절·분할익절 제거 정당화 ③ 비용 최소 0.53%(2026 거래세 0.20%)·스트레스 0.96% ④ P2 PF 1.30 vs 0.99는 7건 표본의 경계 민감도, 828,109 vs 934,480행은 4단계 분모 혼재. 재개 게이트는 G0 데이터 → S1 신호 엣지(CI 하한>0) → N_eff 100·20일 Purge+Embargo·PBO<0.5 → 비용/체결 스트레스(0.96%·체결률 50%) → 원장 분리+8주 섀도 5단계입니다. 점점 로드맵 TOP 3는 ① PR #3에 조이 §7.2 일별 NAV CSV 익스포터(2023-12-05~2026-05-29) 연결+E-16 고정비중+SM2-03·SM2-02 1차 실험 ② 2015~2020 PIT 관리·섹터 이력 정비 후 SM2-03·SM2-01b 10년+ 검증 ③ 4단계 행 수 분모 고정입니다. 탭오이 엔진 결함은 35건(Critical 6/High 15/Medium 11/Low 3), 테스트 251/251 통과입니다. 커밋은 이 리포트 1개 추가와 status.json·handoff §0.3 최소 정정뿐이고, PR #3은 병합하지 않았으며 kis-trader-v3/·kis-us-dual-mom/·kis-smallmid 기존 파일·index.html·miniapp·12/7 섀도 설정은 무변경입니다. 전문: data/reports/oi-smallmid-v2-integrated-research.md",
+      "progress": 100,
+      "priority": "high",
+      "updated_at": "2026-12-08T05:32:00+09:00",
+      "report": "data/reports/oi-smallmid-v2-integrated-research.md",
+      "done_at": "2026-12-08T05:32:00+09:00"
+    },
+    {
       "id": "mugeuk-kr-smallmid-v2-redesign-20261207",
       "title": "한국 중소형주 smallmid v2 재설계 — P1 붕괴 진단·대안 3안(A/B/C)·replay.py 재검증 명세",
       "agent": "mugeuk",
@@ -284,7 +302,8 @@
       "stage": "queued",
       "summary": "무극이의 smallmid v2 재설계서(data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md, 커밋 d5c1843)를 입력으로 대기 중인 재검증 작업입니다. 기존 gptdot-kr-smallmid-backtest-20261207(v1 백테스트, bca3aeb)과 구분되는 별도 라운드입니다. ⑴ kis-smallmid/research/v2_variants.py 신설 — replay.py는 손대지 않고 데이터 준비 블록과 run()을 복사·확장(amount_mult·amount_min·atr_max·brk·use_v3_excl·entry_mode/pullback_pct·gap_up/gap_down·tp_frac·tp_ma·ma_exit_days·max_pos/sector_max/daily_cap·market_gate('ma60_hyst2' 등)·market_exit·streak_stop/cooldown_days·mdd_lock). 기본값은 v1과 같게 두고 v1 results.json 회귀 무변경을 먼저 확인합니다. ⑵ E0~E14 재실행(5년·3년, smode='real', A/B/C는 mdd_lock=False) — E0 기준선·E1 잠금 제거, E2~E7 A(100/200/300억·2.5배·v3 제외 해제·52주), E8~E9 B, E10~E12 C(2일 게이트·전량 현금·1일 게이트), E13 A 게이트 없음, E14 C 엄격 200억. ⑶ 2015~2020 마르캡 확장 백테스트 — 현재 사본이 2021-03부터라 HH250 워밍업이 2022-03에야 끝나 안 A 완결이 27건(G1 요구 150건)에 그칩니다. 확장 후 표본·52주 신고가·구간 안정성(G4)·워크포워드(G5)를 다시 봅니다. 판정은 S0~S2 신호 게이트를 먼저 통과시킨 뒤 G1~G6, 채택 후보(E4/E5)만 비용 스트레스(slip .003·fee .0003·tax_bump .0015)와 체결률 70/50% 민감도를 병행하고 E15 27조합 민감도로 300억 게이트의 사후 선택 여부를 확인합니다. 파라미터는 사전 등록하고 결과를 본 뒤 조합을 바꾸지 않습니다. kis-smallmid/ 기존 파일·kis-trader-v3/·12/7 한국장 섀도 설정 무변경, 실주문·모의주문 전송 없음.",
       "priority": "high",
-      "updated_at": "2026-12-07T22:20:00+09:00"
+      "updated_at": "2026-12-08T05:32:00+09:00",
+      "note": "통합 연구(oi-smallmid-v2-integrated-research) 판정 반영: 이 카드의 1순위는 로드맵 1번으로 바뀌었습니다 — ① PR #3(research/smallmid-v2-engine, 머지 금지)에 조이 §7.2 일별 NAV CSV 익스포터(date,nav_index,cash_pct,exposure_pct,realized_pnl,unrealized_pnl,n_positions,notes · 시작 100 기준 비율만) 연결, 공통 창 2023-12-05~2026-05-29 ② E-16 size_mode=fixed_pct(손절폭이 비중을 바꾸는 교락 제거) ③ SM2-03(월간 상대강도)·SM2-02(추세 복귀) 1차 실험 = S1 신호 엣지 → 50건 → E[R]. E0~E14 재실행과 2015~2020 확장 백테스트는 99e8ff0·303d317에서 완료됐고, 그 결과로 명목 300억 SM2-01은 폐기·v2 안 B는 폐기 판정입니다. 이어서 2015~2020 PIT 관리·섹터 이력 정비 후 SM2-03·SM2-01b 10년+ 검증, 4단계 행 수 분모 고정이 남습니다."
     },
     {
       "id": "ejoy-kr-smallmid-practice-20261207",
