@@ -355,12 +355,12 @@
       "agent": "taboi",
       "stage": "done",
       "priority": "normal",
-      "summary": "지령서 taboi-20261208-taboi-alpha-finder 이행 완료. PR #4 · 브랜치 feat/taboi-alpha-finder-engine-design · 커밋 205bec3(본문) + ef0b040(무극이 도착분 반영). data/reports/taboi-alpha-finder-engine-design.md 1장(795줄, A~F+부록)과 kr-alpha-finder/research/ 골격(alpha_finder 14모듈 + schema/pit/corporate_actions, 합성 픽스처 16개 기업, pytest 96건 통과). ⑴ 14모듈 책임·입출력·실행 단위·실패 시 동작·캐시 정책 표와 시그니처, ⑵ 8필드 무결성 계약(검증 규칙 12개) + 기업행위(코드 변경·분할·합병·상장폐지·연결/별도·수정주가) 처리표, as_of(t) PIT 계약과 append-only 정정, ⑶ 10단계 파이프라인 + 유니버스 연구 가설(시총 500억~3조·ADV20 30억)과 민감도 9조합, ⑷ 과거 순위 불변성 자동 검증 — 미래 레코드 124건 추가 후에도 2026-11-30 스냅샷 해시 e3a6285…83fb 동일, t 이전 정정 투입 시 해시가 바뀌고 'accounts' 컬럼을 지목하는 양방향 테스트, ⑸ 정량/AI 3칸 분리(score_quant·score_ai·score_total)와 AI 근거 as_of 검증, ⑹ 주간·일간 리포트 규격(기준 미달 패딩 금지·0종목 정상·상한 신규10/집중5), ⑺ 무극이 정량 설계 도착분 반영(8필드 이름 대조, 시각 미상 보수 처리·valid_bar·유니버스 하한 100 코드 반영, 남은 차이 2건 명시). 이조이·조이·점점 미도착분은 §F에 [미적용]. KIS·DART 실호출·실주문 없음, kis-* 디렉터리·12/7 섀도 설정 무수정.",
+      "summary": "지령서 taboi-20261208-taboi-alpha-finder 이행 완료. PR #4 · 브랜치 feat/taboi-alpha-finder-engine-design · 커밋 205bec3(본문)·ef0b040(무극이 도착분 반영)·42b98f1(문구 정정). data/reports/taboi-alpha-finder-engine-design.md 1장(795줄, A~F+부록)과 kr-alpha-finder/research/ 골격(alpha_finder 14모듈 + schema/pit/corporate_actions, 합성 픽스처 16개 기업, pytest 96건 통과). ⑴ 14모듈 책임·입출력·실행 단위·실패 시 동작·캐시 정책 표와 시그니처, ⑵ 8필드 무결성 계약(검증 규칙 12개) + 기업행위(코드 변경·분할·합병·상장폐지·연결/별도·수정주가) 처리표, as_of(t) PIT 계약과 append-only 정정, ⑶ 10단계 파이프라인 + 유니버스 연구 가설(시총 500억~3조·ADV20 30억)과 민감도 9조합, ⑷ 과거 순위 불변성 자동 검증 — 미래 레코드 124건 추가 후에도 2026-11-30 스냅샷 해시 e3a6285…83fb 동일, t 이전 정정 투입 시 해시가 바뀌고 'accounts' 컬럼을 지목하는 양방향 테스트, ⑸ 정량/AI 3칸 분리(score_quant·score_ai·score_total)와 AI 근거 as_of 검증, ⑹ 주간·일간 리포트 규격(기준 미달 패딩 금지·0종목 정상·상한 신규10/집중5), ⑺ 무극이 정량 설계 도착분 반영(8필드 이름 대조, 시각 미상 보수 처리·valid_bar·유니버스 하한 100 코드 반영, 남은 차이 2건 명시). 이조이·조이·점점 미도착분은 §F에 [미적용]. KIS·DART 실호출·실주문 없음, kis-* 디렉터리·12/7 섀도 설정 무수정.",
       "updated_at": "2026-12-08T08:52:00+09:00",
       "due": "2026-12-11",
       "directive": "data/directives/taboi-20261208-taboi-alpha-finder.md",
       "report": "data/reports/taboi-alpha-finder-engine-design.md",
-      "note": "지령서 taboi-20261208-taboi-alpha-finder (자체 발행, 기한 2026-12-11 18:00 KST). PR #4 https://github.com/ymj1019-crypto/ai-workshop/pull/4 (205bec3·ef0b040, 96 tests). kr-alpha-finder/는 독립 브랜치/PR로만 반영, 기존 kis-* 코드·설정 무수정, KIS·DART 실호출 없음(스텁만). 무극이 문서(cb7eeea)는 §F.1에 반영 완료. 이조이·조이·점점 산출물 도착 시 §F.2~F.4 [미적용] 칸 갱신.",
+      "note": "지령서 taboi-20261208-taboi-alpha-finder (자체 발행, 기한 2026-12-11 18:00 KST). PR #4 https://github.com/ymj1019-crypto/ai-workshop/pull/4 (205bec3·ef0b040·42b98f1, 96 tests). kr-alpha-finder/는 독립 브랜치/PR로만 반영, 기존 kis-* 코드·설정 무수정, KIS·DART 실호출 없음(스텁만). 무극이 문서(cb7eeea)는 §F.1에 반영 완료. 이조이·조이·점점 산출물 도착 시 §F.2~F.4 [미적용] 칸 갱신.",
       "progress": 100
     },
     {

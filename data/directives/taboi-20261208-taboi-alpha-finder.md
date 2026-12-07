@@ -8,7 +8,7 @@
 | 기한 | `2026-12-11(금) 18:00 KST` |
 | 상태 | `done` (2026-12-08 회신: `data/reports/taboi-alpha-finder-engine-design.md`, `kr-alpha-finder/research/`, PR #4) |
 | 연결 task id | `taboi-alpha-finder-engine-20261208` |
-| 회신 | PR #4 https://github.com/ymj1019-crypto/ai-workshop/pull/4 · `205bec3` + `ef0b040` · pytest 96 passed |
+| 회신 | PR #4 https://github.com/ymj1019-crypto/ai-workshop/pull/4 · `205bec3`·`ef0b040`·`42b98f1` · pytest 96 passed |
 | 안전선 | `kis-trader-v3/`·`kis-trader-upgrade/`·`kis-us-dual-mom/`·`kis-smallmid/`·`miniapp/` 무수정 · 12/7 국장 섀도 설정 무수정 · `kr-alpha-finder/`는 **독립 브랜치/PR**로만(공통 파일 충돌 방지) · 실주문·모의주문 API 호출 금지 · 실명·연락처·계좌·앱키·개인 계좌 금액 기재 금지 |
 
 > 발행자와 수신자가 같습니다(탭오이 = 낮 총괄 + 엔진 담당). README §5의 "발행자와 수신자가 같은 커밋에서 상태를 바꾸지 않는다"는 규칙은 이 건에서 **설계 문서 커밋과 카드 갱신을 한 커밋에서 처리**하는 것으로 갈음하고, 그 사실을 커밋 메시지에 남깁니다.
