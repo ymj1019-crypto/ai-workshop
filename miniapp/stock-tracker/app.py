@@ -1062,17 +1062,61 @@ def _bridge_download_dir() -> Path:
         return WORKSPACE_ROOT / "tmp" / "kis-bridge"
 
 
-def _bridge_download(file_meta: dict, timeout: float) -> tuple[str, str]:
-    """Drive 파일 하나를 DATA_DIR/kis-bridge 에 내려받아 (파일명, 본문) 을 준다."""
-    name = re.sub(r"[^0-9A-Za-z._-]+", "_", str(file_meta.get("name") or ""))[:120]
-    name = name or "bridge-file"
+def _bridge_manifest_path() -> Path:
+    return _bridge_download_dir() / "manifest.json"
+
+
+def _read_bridge_manifest() -> dict:
+    try:
+        with _bridge_manifest_path().open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _manifest_entry(folder_key: str) -> dict:
+    entry = _read_bridge_manifest().get(folder_key)
+    return entry if isinstance(entry, dict) else {}
+
+
+def _write_manifest_entry(folder_key: str, entry: dict) -> None:
+    manifest = _read_bridge_manifest()
+    manifest[folder_key] = entry
+    try:
+        _atomic_write_json_hidden(_bridge_manifest_path(), manifest)
+    except OSError as exc:
+        log.warning("kis-bridge manifest 를 쓰지 못했습니다: %s", exc)
+
+
+def _atomic_write_json_hidden(path: Path, payload: dict) -> None:
+    """manifest 처럼 잠금 없이 쓰는 작은 파일용(원자적 교체만 보장한다)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}")
+    with tmp.open("w", encoding="utf-8") as fh:
+        json.dump(payload, fh, ensure_ascii=False, indent=2)
+        fh.write("\n")
+    os.replace(tmp, path)
+
+
+def _safe_bridge_name(raw: str) -> str:
+    name = re.sub(r"[^0-9A-Za-z._-]+", "_", str(raw or ""))[:120]
+    return name or "bridge-file"
+
+
+def _bridge_download(folder_key: str, file_meta: dict, timeout: float) -> tuple[str, str]:
+    """Drive 파일 하나를 DATA_DIR/kis-bridge 에 내려받고 manifest 를 남긴다.
+
+    미니앱 백엔드에서는 런타임이 `gog ... --out`(파일 쓰기)을 거부하므로,
+    그때는 BridgeSyncError 를 올리고 호출자가 이미 받아 둔 사본으로 물러난다.
+    """
+    name = _safe_bridge_name(file_meta.get("name"))
     raw_dir = _bridge_download_dir()
     try:
         raw_dir.mkdir(parents=True, exist_ok=True)
         target = raw_dir / name
-        staging = raw_dir / f".{name}.part"
+        staging = raw_dir / f".{name}.part-{os.getpid()}"
         staging_rel = staging.resolve().relative_to(WORKSPACE_ROOT)
-        target_rel = target.resolve().relative_to(WORKSPACE_ROOT)
     except (OSError, ValueError) as exc:
         raise BridgeSyncError("내려받을 경로가 작업 공간 밖입니다") from exc
     _gog_json(["drive", "download", str(file_meta.get("id")), "--out", str(staging_rel)], timeout)
@@ -1090,7 +1134,44 @@ def _bridge_download(file_meta: dict, timeout: float) -> tuple[str, str]:
         os.replace(staging, target)
     except OSError as exc:
         raise BridgeSyncError("내려받은 파일을 읽지 못했습니다") from exc
+    _write_manifest_entry(folder_key, {
+        "file_id": file_meta.get("id"),
+        "name": name,
+        "modified": file_meta.get("modifiedTime"),
+        "size": size,
+        "staged_at": iso_now(),
+    })
     return name, text
+
+
+def _ensure_local_copy(folder_key: str, latest: dict, timeout: float) -> tuple[str, str, dict]:
+    """(파일명, 본문, 상태) — 로컬 사본 우선, 없거나 낡았으면 download 시도.
+
+    백엔드에서 download 가 거부되면(productively: 런타임 규칙) 이미 받아 둔 사본을
+    stale=True 로 돌려주고, 사본조차 없을 때만 실패한다.
+    """
+    name = _safe_bridge_name(latest.get("name"))
+    target = _bridge_download_dir() / name
+    entry = _manifest_entry(folder_key)
+    same = (entry.get("file_id") == latest.get("id")
+            and entry.get("modified") == latest.get("modifiedTime")
+            and target.exists())
+    if same:
+        try:
+            return name, target.read_text(encoding="utf-8", errors="replace"), {"stale": False}
+        except OSError as exc:
+            raise BridgeSyncError("받아 둔 사본을 읽지 못했습니다") from exc
+    try:
+        downloaded_name, text = _bridge_download(folder_key, latest, timeout)
+        return downloaded_name, text, {"stale": False}
+    except BridgeSyncError as exc:
+        if target.exists() and entry:
+            try:
+                text = target.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                raise exc from None
+            return name, text, {"stale": True, "download_error": str(exc)[:120]}
+        raise
 
 
 def _json_rows(text: str) -> list[dict]:
@@ -1360,16 +1441,32 @@ def _perform_bridge_sync(previous: dict | None) -> dict:
               and isinstance(prev_kr.get("parsed"), dict)):
             result["kr_shadow"] = prev_kr
         else:
-            if remaining() < 2.0:
-                raise BridgeSyncError("요청 시간이 부족해 내려받지 못했습니다")
-            name, text = _bridge_download(latest, min(BRIDGE_DOWNLOAD_TIMEOUT_SECONDS, remaining()))
-            parsed = _parse_kr_shadow(text, fallback_day=_day_from_name(name))
-            result["kr_shadow"] = {
-                "file_id": latest.get("id"),
-                "file": name,
-                "modified": latest.get("modifiedTime"),
-                "parsed": parsed,
-            }
+            try:
+                name, text, state = _ensure_local_copy(
+                    "kr_shadow", latest, min(BRIDGE_DOWNLOAD_TIMEOUT_SECONDS, max(2.0, remaining())))
+            except BridgeSyncError as exc:
+                if prev_kr and isinstance(prev_kr.get("parsed"), dict):
+                    result["kr_shadow"] = dict(prev_kr, stale=True,
+                                              newer_file=latest.get("name"))
+                    result["errors"].append(
+                        f"kr-shadow: 새 파일 {latest.get('name')} 을(를) 내려받지 못해 "
+                        f"이전 사본을 씁니다({exc})")
+                else:
+                    raise
+            else:
+                parsed = _parse_kr_shadow(text, fallback_day=_day_from_name(name))
+                result["kr_shadow"] = {
+                    "file_id": latest.get("id"),
+                    "file": name,
+                    "modified": latest.get("modifiedTime"),
+                    "remote_modified": latest.get("modifiedTime"),
+                    "stale": bool(state.get("stale")),
+                    "parsed": parsed,
+                }
+                if state.get("stale"):
+                    result["errors"].append(
+                        "kr-shadow: Drive 파일이 더 새로우나 내려받을 수 없어 "
+                        "받아 둔 사본을 썼습니다")
     except BridgeSyncError as exc:
         result["errors"].append(f"kr-shadow: {exc}")
         result["kr_shadow"] = prev_kr
@@ -1390,14 +1487,30 @@ def _perform_bridge_sync(previous: dict | None) -> dict:
               and prev_us.get("modified") == latest.get("modifiedTime")):
             result["us_paper"] = dict(prev_us, files=len(files))
         else:
-            if remaining() < 2.0:
-                raise BridgeSyncError("요청 시간이 부족해 내려받지 못했습니다")
-            name, text = _bridge_download(latest, min(BRIDGE_DOWNLOAD_TIMEOUT_SECONDS, remaining()))
-            parsed = _parse_us_paper(text)
-            result["us_paper"] = {
-                "files": len(files), "file_id": latest.get("id"), "file": name,
-                "modified": latest.get("modifiedTime"), "parsed": parsed,
-            }
+            try:
+                name, text, state = _ensure_local_copy(
+                    "us_paper", latest, min(BRIDGE_DOWNLOAD_TIMEOUT_SECONDS, max(2.0, remaining())))
+            except BridgeSyncError as exc:
+                if prev_us and isinstance(prev_us.get("parsed"), dict):
+                    result["us_paper"] = dict(prev_us, files=len(files), stale=True,
+                                              newer_file=latest.get("name"))
+                    result["errors"].append(
+                        f"us-paper: 새 파일 {latest.get('name')} 을(를) 내려받지 못해 "
+                        f"이전 사본을 씁니다({exc})")
+                else:
+                    raise
+            else:
+                parsed = _parse_us_paper(text)
+                result["us_paper"] = {
+                    "files": len(files), "file_id": latest.get("id"), "file": name,
+                    "modified": latest.get("modifiedTime"),
+                    "remote_modified": latest.get("modifiedTime"),
+                    "stale": bool(state.get("stale")), "parsed": parsed,
+                }
+                if state.get("stale"):
+                    result["errors"].append(
+                        "us-paper: Drive 파일이 더 새로우나 내려받을 수 없어 "
+                        "받아 둔 사본을 썼습니다")
     except BridgeSyncError as exc:
         result["errors"].append(f"us-paper: {exc}")
         result["us_paper"] = prev_us
@@ -1447,6 +1560,7 @@ def _kr_bridge_meta(kr_entry: dict) -> dict:
         "dry_run": parsed.get("dry_run"),
         "last_event": parsed.get("last_event"),
         "last_at": parsed.get("last_at"),
+        "stale": bool(kr_entry.get("stale")),
         "tracks": parsed.get("tracks") or {},
         "positions": parsed.get("positions") or [],
     }
@@ -1471,6 +1585,7 @@ def _bridge_view(cache: dict | None) -> dict:
             "last_event": kr_parsed.get("last_event"),
             "last_at": kr_parsed.get("last_at"),
             "dry_run": kr_parsed.get("dry_run"),
+            "stale": bool(kr.get("stale")),
         },
         "us_paper": {
             "files": us.get("files"),
@@ -1478,6 +1593,7 @@ def _bridge_view(cache: dict | None) -> dict:
             "modified": us.get("modified"),
             "applied": bool(us_parsed.get("summary")),
             "positions": us_parsed.get("positions"),
+            "stale": bool(us.get("stale")),
         },
     }
 
@@ -2345,6 +2461,7 @@ def create_app(config: dict | None = None) -> Flask:
                 "errors": (cached_bridge or {}).get("errors") or [],
                 "kr_shadow_file": kr_entry.get("file"),
                 "kr_shadow_modified": kr_entry.get("modified"),
+                "kr_shadow_stale": bool(kr_entry.get("stale")),
                 "us_paper_files": us_entry.get("files"),
             },
         })

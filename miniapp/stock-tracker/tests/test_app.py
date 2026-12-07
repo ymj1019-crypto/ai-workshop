@@ -617,6 +617,9 @@ class BridgeSyncTests(BaseCase):
         original = st.DATA_DIR
         st.DATA_DIR = self.bridge_dir
         self.addCleanup(setattr, st, "DATA_DIR", original)
+        workspace = st.WORKSPACE_ROOT
+        st.WORKSPACE_ROOT = Path(self.tmp.name)
+        self.addCleanup(setattr, st, "WORKSPACE_ROOT", workspace)
         self.calls = []
 
     def _patch_bridge_io(self, kr_body=None, us_body=None, kr_error=None):
@@ -636,11 +639,16 @@ class BridgeSyncTests(BaseCase):
                          "mimeType": "application/json"}]
             return []
 
-        def fake_download(meta, timeout):
+        def fake_download(folder_key, meta, timeout):
             self.calls.append(("dl", meta["name"]))
-            if meta["id"] == "kr1":
-                return "kr-shadow-2026-12-07.jsonl", kr_body or kr_shadow_fixture(scans=2)
-            return "us-paper-2026-12-07.json", us_body or "{}"
+            body = (kr_body or kr_shadow_fixture(scans=2)) if meta["id"] == "kr1" else (us_body or "{}")
+            name = "kr-shadow-2026-12-07.jsonl" if meta["id"] == "kr1" else "us-paper-2026-12-07.json"
+            raw_dir = st._bridge_download_dir()
+            raw_dir.mkdir(parents=True, exist_ok=True)
+            (raw_dir / name).write_text(body, encoding="utf-8")
+            st._write_manifest_entry(folder_key, {"file_id": meta["id"], "name": name,
+                                                  "modified": meta["modifiedTime"]})
+            return name, body
 
         for target, fake in (("_bridge_list", fake_list), ("_bridge_download", fake_download)):
             patcher = mock.patch.object(st, target, fake)
@@ -762,6 +770,69 @@ class BridgeSyncTests(BaseCase):
         res = app.test_client().get("/api/load")
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.get_json()["ok"])
+
+    def _stage_copy(self, manifest_modified="2026-12-07T06:35:01.032Z", file_id="kr1"):
+        raw = self.bridge_dir / "kis-bridge"
+        raw.mkdir(parents=True, exist_ok=True)
+        (raw / "kr-shadow-2026-12-07.jsonl").write_text(
+            kr_shadow_fixture(scans=2), encoding="utf-8")
+        (raw / "manifest.json").write_text(json.dumps({
+            "kr_shadow": {"file_id": file_id, "name": "kr-shadow-2026-12-07.jsonl",
+                          "modified": manifest_modified},
+        }), encoding="utf-8")
+
+    def test_backend_uses_staged_copy_when_download_refused(self):
+        # 미니앱 백엔드는 gog --out(파일 쓰기)을 할 수 없다 — 받아 둔 사본을 읽는다
+        self._stage_copy()
+        files = [{"id": "kr1", "name": "kr-shadow-2026-12-07.jsonl",
+                  "modifiedTime": "2026-12-07T06:35:01.032Z",
+                  "mimeType": "application/octet-stream"}]
+        with mock.patch.object(st, "_bridge_list", side_effect=lambda folder_id, timeout: (
+                files if folder_id == st.KIS_BRIDGE_FOLDERS["kr_shadow"] else [])), \
+                mock.patch.object(st, "_bridge_download",
+                                  mock.Mock(side_effect=st.BridgeSyncError("backend_origin_readonly"))):
+            result = st.sync_kis_bridge(force=True)
+        self.assertTrue(result["ok"], result["errors"])
+        self.assertFalse(result["kr_shadow"]["stale"])
+        self.assertEqual(result["kr_shadow"]["parsed"]["scans"], 2)
+
+    def test_newer_drive_file_without_download_is_marked_stale(self):
+        # 받아 둔 사본이 Drive 최신 파일보다 낡았을 때: 사본을 쓰되 stale 로 표시
+        self._stage_copy(manifest_modified="2026-12-06T23:00:00.000Z")
+        files = [{"id": "kr1", "name": "kr-shadow-2026-12-07.jsonl",
+                  "modifiedTime": "2026-12-07T06:35:01.032Z",
+                  "mimeType": "application/octet-stream"}]
+        with mock.patch.object(st, "_bridge_list", side_effect=lambda folder_id, timeout: (
+                files if folder_id == st.KIS_BRIDGE_FOLDERS["kr_shadow"] else [])), \
+                mock.patch.object(st, "_bridge_download",
+                                  mock.Mock(side_effect=st.BridgeSyncError("backend_origin_readonly"))):
+            result = st.sync_kis_bridge(force=True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["kr_shadow"]["stale"])
+        self.assertTrue(any("내려받을 수 없어" in e for e in result["errors"]))
+
+    def test_new_day_without_download_keeps_prev_as_stale(self):
+        self._patch_bridge_io()
+        st.sync_kis_bridge(force=True)
+        files = [{"id": "kr2", "name": "kr-shadow-2026-12-08.jsonl",
+                  "modifiedTime": "2026-12-08T06:35:00.000Z",
+                  "mimeType": "application/octet-stream"}]
+        with mock.patch.object(st, "_bridge_list", side_effect=lambda folder_id, timeout: (
+                files if folder_id == st.KIS_BRIDGE_FOLDERS["kr_shadow"] else [])), \
+                mock.patch.object(st, "_bridge_download",
+                                  mock.Mock(side_effect=st.BridgeSyncError("backend_origin_readonly"))):
+            result = st.sync_kis_bridge(force=True)
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["kr_shadow"]["stale"])
+        self.assertEqual(result["kr_shadow"]["file"], "kr-shadow-2026-12-07.jsonl")
+        self.assertEqual(result["kr_shadow"]["parsed"]["day"], "2026-12-07")
+
+    def test_manifest_marks_downloaded_file(self):
+        self._patch_bridge_io()
+        st.sync_kis_bridge(force=True)
+        manifest = json.loads((self.bridge_dir / "kis-bridge" / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["kr_shadow"]["file_id"], "kr1")
+        self.assertEqual(manifest["kr_shadow"]["modified"], "2026-12-07T06:35:01.032Z")
 
 
 if __name__ == "__main__":
