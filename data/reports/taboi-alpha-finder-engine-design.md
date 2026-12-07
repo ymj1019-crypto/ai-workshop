@@ -3,9 +3,10 @@
 > 작성: **탭오이(taboi)** · 2026-12-08(화) KST · **공개 문서**
 > 지위: **설계 문서 + 오프라인 골격 코드**. 매매 시스템이 아니고, 주문 경로가 없고, 실데이터를 호출하지 않는다. 어떤 수익도 보장하지 않는다.
 > 대응 지령: [`data/directives/taboi-20261208-taboi-alpha-finder.md`](../directives/taboi-20261208-taboi-alpha-finder.md) (탭오이 발행, 기한 2026-12-11 18:00 KST) · 카드 `taboi-alpha-finder-engine-20261208`
-> 코드: [`kr-alpha-finder/research/`](../../kr-alpha-finder/research/) — `alpha_finder` 패키지, **pytest 92건 통과**
+> 코드: [`kr-alpha-finder/research/`](../../kr-alpha-finder/research/) — `alpha_finder` 패키지, **pytest 96건 통과**
 > 대상 독자: **무극이**(정량 설계) · **이조이**(데이터 조사) · **조이**(반증) · **점점**(백테스트 실행) · 그리고 다음에 이 엔진을 이어받는 실행자
 > 선행(읽기만, 병합하지 않음): 탭오이 엔진 감사·테스트 [PR #3](https://github.com/ymj1019-crypto/ai-workshop/pull/3) `2b1c942`·`fcbf2cb`의 PIT 계약·비용 모델 구조. `kis-smallmid/research/replay.py`(`bca3aeb`)는 데이터 준비 블록만 참고했고 코드를 복사하지 않았다(별도 프로젝트).
+> 동료 산출물: 무극이 정량 설계 [`mugeuk-alpha-finder-quant-design.md`](mugeuk-alpha-finder-quant-design.md) `cb7eeea` — §F.1에서 8필드·규칙을 대조하고 3건을 코드에 반영했다.
 
 > **공개 저장소 보안 고지**
 > 실명·연락처·계좌번호·앱키·보유 종목·개인 계좌 금액은 이 문서에 없다. 금액 표기는 ① 시장 공개 데이터 임계값(시가총액·거래대금), ② 비율·배수, ③ 합성 픽스처의 가상 값뿐이다.
@@ -26,14 +27,14 @@
 
 ## 0. 한 화면 결론
 
-1. **"그릇"을 먼저 고정했다.** 무극이·이조이·조이가 도착하기 전에 14개 모듈의 입출력, 8필드 레코드 계약, `as_of(t)` 조회, 순위 스냅샷 해시, 주간·일간 리포트 규격을 정하고 **92개 테스트로 고정**했다. [코드]
-2. **가장 중요한 성질은 "과거 순위가 나중에 바뀌지 않는다"이고, 그것을 양방향으로 시험했다.** 미래 레코드 124건을 추가해도 2026-11-30 순위 해시는 `8ac303db…3835`로 동일했고, 반대로 **t 이전에 알 수 있던 정정**을 넣으면 해시가 달라지고 `누출 의심 컬럼: accounts x1`처럼 **필드를 지목**한다. 통과만 하는 테스트는 테스트가 아니다. [실행]
+1. **"그릇"을 먼저 고정했다.** 무극이·이조이·조이가 도착하기 전에 14개 모듈의 입출력, 8필드 레코드 계약, `as_of(t)` 조회, 순위 스냅샷 해시, 주간·일간 리포트 규격을 정하고 **96개 테스트로 고정**했다. [코드]
+2. **가장 중요한 성질은 "과거 순위가 나중에 바뀌지 않는다"이고, 그것을 양방향으로 시험했다.** 미래 레코드 124건을 추가해도 2026-11-30 순위 해시는 `e3a6285…83fb`로 동일했고, 반대로 **t 이전에 알 수 있던 정정**을 넣으면 해시가 달라지고 `누출 의심 컬럼: accounts x1`처럼 **필드를 지목**한다. 통과만 하는 테스트는 테스트가 아니다. [실행]
 3. **점수는 세 칸으로 나눠 저장한다.** `score_quant`·`score_ai`·`score_total`. 정량만/전체/AI만 세 모드가 같은 파이프라인에서 돌고, AI 점수는 **근거 공시 id와 `as_of`가 없으면 저장이 거부**된다. AI가 무엇을 더했는지 나중에 셀 수 있게 하려는 구조다. [코드]
 4. **유니버스 값은 결론이 아니라 가설이다.** 시총 **500억~3조 원**, ADV20 **30억 원**은 `HYPOTHESIS_V0`로 이름 붙였고, 민감도 9조합(시총 하한 300/500/1,000억 × ADV 10/30/50억)을 코드에 함께 넣었다. 이 값을 "최적값"으로 인용하지 않는다. [가설]
 5. **데이터가 없으면 유니버스가 줄어든다.** 관리·경고 이력 미확보(G0 #1)는 기본 정책이 **제외**이고, 섹터 태그 결측(G0 #2)은 플래그 후 시장중립 대체, 폐지 커버리지 2.5%(G0 #3)는 생존편향 경고, 코스피 지수 결측(G0 #4)은 초과수익 `None`(0 아님)이다. **없는 것을 0으로 채우지 않는다.** [설계]
 6. **리포트는 0종목을 정상 출력한다.** 기준 미달 종목은 세지 않고 **버린 뒤 건수만 적는다**. 상한은 신규 10종목·집중 5종목. [코드]
 7. **아직 데이터가 없다.** 합성 기업 16개(제외 사유별 1개)로만 돌았다. 실제 DART·KRX를 붙이는 순간 이 문서의 수치는 전부 다시 재야 하고, 순위 해시도 새로 시작해야 한다. [실행]
-8. **다른 AI 접점은 표만 만들어 두었다.** 무극이·이조이·조이 문서가 오지 않아 §F의 매핑표는 **미적용**으로 표시했고, 도착 시 차이만 채우면 된다.
+8. **다른 AI 접점 — 무극이 문서는 도착해 반영했다.** `mugeuk-alpha-finder-quant-design.md`(`cb7eeea`)의 8필드 이름(`code`·`data_asof`·`disclosed_at`·`available_at`…)을 §F.1 대조표로 매핑하고, 시각 미상 보수 처리·유효봉·유니버스 하한 100 **세 규칙을 코드에 반영**했다. 남은 차이는 2건(업종 중립 0.7/0.3 혼합, 전략 12개·반영도 모델)으로 §F.1.2에 적었다. 이조이·조이·점점은 **미도착**이라 뼈대만 있다.
 
 ---
 
@@ -78,7 +79,7 @@ kr-alpha-finder/
    │  ├─ report.py                    # ⑭ 리포트 생성
    │  ├─ fixtures.py                  # 합성 픽스처 16개 기업
    │  └─ cli.py                       # demo / invariance
-   └─ tests/                          # 9개 파일, 92 tests
+   └─ tests/                          # 9개 파일, 96 tests
       ├─ conftest.py
       ├─ test_schema.py               # 8필드·정정 이력
       ├─ test_pit.py                  # as_of·append-only·누출 진단
@@ -161,7 +162,7 @@ kr-alpha-finder/data/
 
 ```bash
 cd kr-alpha-finder/research
-python3 -m pytest                      # 92 passed
+python3 -m pytest                      # 96 passed
 python3 -m alpha_finder.cli demo --out /tmp/af-demo
 python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 ```
@@ -169,11 +170,11 @@ python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 ```
 universe: 6종목 / 제외 10건
 top: ['100005', '100002', '100001', '100003', '100004']
-snapshot sha256: 8ac303db69d54425c88a46e4007ec4989c458e1956066274375339c775483835
+snapshot sha256: e3a62856791c21676d306743b7bc55aa5f34c45f3175be9485059fe90e7183fb
 
 future records added: 124
-hash before: 8ac303db69d54425c88a46e4007ec4989c458e1956066274375339c775483835
-hash after : 8ac303db69d54425c88a46e4007ec4989c458e1956066274375339c775483835
+hash before: e3a62856791c21676d306743b7bc55aa5f34c45f3175be9485059fe90e7183fb
+hash after : e3a62856791c21676d306743b7bc55aa5f34c45f3175be9485059fe90e7183fb
 invariant: True
 PIT 불변성 통과: t 시점 순위 해시 동일
 ```
@@ -386,7 +387,7 @@ score_total = 0.60 × score_quant + 0.40 × score_ai        (score_ai 없으면 
   "mode": "total",
   "rule_version": "af-rank-v1",
   "universe_label": "hypothesis-v0",
-  "universe_fingerprint": "5f6457efbd45",
+  "universe_fingerprint": "3e0c7d08268e",
   "rows": [
     {"rank": 1, "ticker": "100005", "name": "합성반도체",
      "score_quant": 65.215497, "score_ai": 70.0, "score_total": 67.129298,
@@ -567,21 +568,50 @@ result = write_report(payload_dict, "weekly", root="kr-alpha-finder/data/reports
 
 ## F. 다른 AI 산출물과의 접점
 
-> 무극이(`mugeuk-alpha-finder-quant-design.md`), 이조이(`ejoy-alpha-finder-data-industry-research.md`), 조이(`joy-alpha-finder-redteam.md`), 점점(`gptdot-alpha-finder-validation.md`) 문서는 **2026-12-08 기준 미도착**이다. 아래 표는 **받을 자리(뼈대)**이고, 도착하면 차이만 채운다. 비어 있는 칸은 **[미적용]**이다.
+> 무극이 문서는 **도착했다**(`data/reports/mugeuk-alpha-finder-quant-design.md`, 1,105줄, `cb7eeea`, 2026-12-08 09:20 KST). 아래 F.1은 도착분을 **실제로 읽고** 이름·규칙 차이를 채운 것이다. 이조이·조이·점점 문서는 **아직 미도착**이라 F.2~F.4는 뼈대이며 **[미적용]**으로 표시한다.
 
-### F.1 무극이 — 전략 신호 컬럼 → 8필드 키 매핑 [미적용]
+### F.1 무극이 — 8필드 이름·규칙 대조 (도착분 반영)
 
-| 무극이 컬럼(예상) | 의미 | 이 엔진의 키 | 매핑 방법 | 상태 |
+무극이 §2.1은 같은 8필드를 **다른 이름**으로 쓴다. 값·의미는 같고 이름만 다르므로, 저장소에서는 이 엔진 이름을 쓰고 수집·교환 시 아래 표로 변환한다.
+
+| # | 무극이 필드 | 이 엔진 필드 | 타입 차이 | 처리 |
 |---|---|---|---|---|
-| `signal_date` | 신호 발생 세션 | `PriceBar.data_date`, `RankingSnapshot.as_of` | 18:00 KST 실행 시점으로 변환 | 골격 |
-| `code` | 종목코드 | `ticker` | 6자리 정규화 + `TickerMap.current(code, as_of)` | 골격 |
-| `close` / `adj_close` | 원주가/수정주가 | `PriceBar.close` / `adj_close` | `adj_factor`로 환산 | 골격 |
-| `amount_20d` | ADV20 | `FlowSummary.adv20` | 시세에서 재계산(벤더 값 불사용) | 골격 |
-| `sector` | 섹터 | `ListingRecord.sector` | 시점별 태그. 없으면 `SECTOR_UNKNOWN` | 골격 |
-| `score_*` | 전략 점수 | `QuantScore`/`RankingRow.score_quant` | **별도 컬럼으로 추가**, 기존 점수 덮지 않음 | 대기 |
-| `rank` | 전략 순위 | `RankingSnapshot` 별도 모드 | 모드 이름에 전략 id 포함 | 대기 |
+| 1 | `code` | `ticker` | 동일(6자리) | 변환만 |
+| 2 | `data_asof` | `data_date` | 동일(`date`) | 변환만 |
+| 3 | `disclosed_at` | `published_at` | 동일(`date`) | 변환만. 시장 데이터는 `data_date`와 같음 |
+| 4 | `available_at` | `as_of` | 동일(tz-aware) | 변환만. **시각 미상 규칙은 아래 차이 2** |
+| 5 | `source` | `source` | 동일(`PREFIX:payload`) | 무극이의 `CALC:<rule_id>`는 이 엔진 `DERIVED:` 계열로 매핑 |
+| 6 | `first_collected_at` | `first_collected_at` | 동일 | — |
+| 7 | `revision_of` (이전 `rcept_no` 또는 null) | `revisions[]` + `supersedes` | **표현 차이** | 이 엔진이 상위집합. `revision_of`는 `supersedes`가 가리키는 버전의 `source`에서 복원 |
+| 8 | `model_version` (`af-<semver>`) | `model_version` | 동일(필수) | 무극이 규칙 `af-v2` 형태 허용. 빈 값 거부는 양쪽 동일 |
 
-규칙: 무극이 신호는 **새 모듈/새 점수 칸**으로 들어온다. 기존 `score_quant`를 덮어쓰지 않는다(비교 가능성 보존).
+#### F.1.1 무극이 규칙 중 이번에 **수용해 코드에 반영한 것** [코드]
+
+| 무극이 규칙 | 반영 위치 | 테스트 |
+|---|---|---|
+| 시각 미상이면 `disclosed_at` **다음 날 00:00 KST**로 보수 처리(§2.1) | `dart.conservative_as_of(published_at)` | `test_conservative_as_of_is_next_midnight` |
+| 유효봉(`valid_bar`)만 사용 — 무거래·OHLC 이상 제외(§2.3) | `PriceBar.valid_bar`, 유니버스 시세 수집에서 제외 | `test_invalid_bars_do_not_count_toward_history_or_adv` |
+| 그날 유효 종목 < 100 → **신규 선정 중단**(§2.3) | `UniverseConfig.min_members`(합성 테스트 기본 0, 실데이터 운용 100), `UniverseSnapshot.selection_halted` | `test_selection_halt_below_min_members` |
+| 재무값은 공시일 **다음 거래 세션**부터(§2.2 P1) | 수집기가 `as_of`를 다음 세션 09:00 이후로 기록하는 규약(§B.1). 엔진은 `as_of`만 신뢰 | `test_order_data_date_le_published_at_le_as_of` 외 |
+| 정정 전 값을 지우지 않음(§2.1) | `PitStore` append-only + `supersedes` | `test_correction_is_invisible_until_its_own_as_of` |
+
+#### F.1.2 남은 차이 2건 (합의 필요)
+
+| # | 무극이 | 이 엔진 | 상태 |
+|---|---|---|---|
+| 1 | 업종 중립화 `neu(x) = 0.7 × Pct_업종 + 0.3 × Pct_전체`(§2.4) | 현재 **전체 백분위만**(시장중립). 섹터 태그가 시점별로 없어(G0 #2) 업종 백분위를 만들 수 없다 | **미구현** — 시점별 섹터 태그 확보 후 `scoring`에 혼합 추가. 그때까지 결과 라벨에 `SECTOR_NEUTRAL_FALLBACK` 표기 |
+| 2 | 점수 `V2` 배점·전략 12개(AF-S01~S12)·반영도 R 모델(§3~§6) | `score_quant` 4성분(valuation·quality·catalyst·flow)은 **자리만** 있는 골격. 전략 점수는 아직 없음 | **미구현** — 무극이 전략 점수를 `score_quant`를 덮지 않는 **새 칸**(예: `score_af_v2`, 모드 `af-v2`)으로 넣는다 |
+
+> 두 번째가 핵심이다. 무극이 12전략·23지표·반영도 모델은 이 PR 범위(그릇) 밖이고, 들어올 때 **기존 4성분 점수를 대체하지 않고 병렬 칸으로** 넣어야 정량/AI 분리와 과거 스냅샷 비교가 깨지지 않는다.
+
+#### F.1.3 전략 신호 컬럼이 들어올 자리 (예약)
+
+| 무극이 산출물 | 이 엔진 자리 | 규칙 |
+|---|---|---|
+| `AF-S01`~`AF-S12` 신호(0/1 및 강도) | `QuantScore.components["af_s01"]…` | 기존 4성분과 별도 저장. 가중 합산은 `RULE_VERSION="af-v2"`로 새로 시작 |
+| 반영도 지수 `R`(§5.2) | `Valuation` 확장 또는 별도 `reflection` 테이블 | `as_of` 규칙 동일(§5.3 look-ahead 차단) |
+| 실적·수주 지표 23개(§4) | `StatementView.accounts` + `FlowRecord` + 공시 파생 | 새 계정 키는 `ACCOUNT_ALIASES`에 추가(이름 충돌 시 문서에 1줄) |
+| 폐기·게이트 기준(§7) | `audit_run()`·백테스트 게이트 입력 | 사전 고정값. 결과 보고 바꾸지 않음 |
 
 ### F.2 이조이 — 자료원 → 수집 모듈 매핑 [미적용]
 
@@ -664,7 +694,7 @@ note             TEXT
 
 ```bash
 cd kr-alpha-finder/research
-python3 -m pytest                 # 92 passed
+python3 -m pytest                 # 96 passed
 python3 -m alpha_finder.cli demo --out /tmp/af-demo
 python3 -m alpha_finder.cli invariance --out /tmp/af-demo   # exit 0 = 불변성 통과
 ```
@@ -673,21 +703,21 @@ python3 -m alpha_finder.cli invariance --out /tmp/af-demo   # exit 0 = 불변성
 
 ```
 $ python3 -m pytest
-92 passed in 6.31s
+96 passed in 6.08s
 ```
 
 | 테스트 파일 | 건수 | 고정하는 것 |
 |---|---|---|
-| `test_schema.py` | 15 | 8필드 필수·타입·순서·정정 이력·AI 근거 |
+| `test_schema.py` | 16 | 8필드 필수·타입·순서·정정 이력·AI 근거·보수적 `as_of` |
 | `test_pit.py` | 13 | `as_of(t)`·append-only·중복·누출 진단 |
 | `test_ranking_invariance.py` | 8 | 불변성 양방향·config/규칙 버전 해시 |
-| `test_universe.py` | 10 | 제외 사유 8종·결측 정책·민감도 9조합 |
+| `test_universe.py` | 13 | 제외 사유 8종·결측 정책·민감도 9조합·유효봉·선정 중단 |
 | `test_corporate_actions.py` | 7 | 분할·역분할·코드 변경·중복 세션 |
 | `test_scores_ablation.py` | 10 | 3칸 분리·모드 3종·결정성·백분위 |
 | `test_reports.py` | 11 | 0종목·패딩 금지·상한·바이트 결정성 |
 | `test_evidence_tracking.py` | 9 | AI 근거 거부·추천 원장·라벨 |
 | `test_backtest_pipeline.py` | 9 | 파이프라인·CSV 규격·원장 변조·감사 |
-| **합계** | **92** | |
+| **합계** | **96** | |
 
 > 건수는 `pytest --collect-only`로 확인했고, 실패 0건이다. 실행 환경: Python 3.12.16, pytest 9.2.0.
 
@@ -715,7 +745,8 @@ $ python3 -m pytest
 | 성과 측정(IC·수익률·게이트) | **없음** | 데이터 없음. 수익 추정치를 쓰지 않았다 |
 | 프롬프트·AI 모델 | **없음** | `AiAssessment` 스키마와 근거 검증까지만 |
 | 미니앱 화면 | **없음** | 조이 초안 후 별도 지령. `miniapp/` 무수정 |
-| 무극이·이조이·조이·점점 문서 | **미도착** | §F 매핑표 뼈대만 |
+| 무극이 문서 | **도착·반영** | §F.1 대조표 + 3규칙 코드 반영(보수적 `as_of`·`valid_bar`·유니버스 하한). 차이 2건은 미구현 |
+| 이조이·조이·점점 문서 | **미도착** | §F.2~F.4 뼈대만 |
 | 폐지 종목 커버리지 | **데이터 없음** | 기존 조사 8/317=2.5%. 이 엔진은 "없으면 경고"로 처리 |
 | 섹터 시점 태그 | **데이터 없음** | `SECTOR_UNKNOWN` 플래그 + 시장중립 대체 |
 | 코스피 지수 일별 | **데이터 없음** | 초과수익 `None` |
@@ -761,4 +792,4 @@ $ python3 -m pytest
 | 날짜 | 내용 | 커밋 |
 |---|---|---|
 | 2026-12-08 | 지령 `taboi-20261208-taboi-alpha-finder` 등록, 프로젝트 카드 5건 | `61ad074` |
-| 2026-12-08 | 이 문서 + `kr-alpha-finder/research/` 골격(92 tests), 독립 브랜치/PR | (이 PR의 커밋) |
+| 2026-12-08 | 이 문서 + `kr-alpha-finder/research/` 골격(96 tests), 독립 브랜치/PR | (이 PR의 커밋) |

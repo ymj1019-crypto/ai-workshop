@@ -157,3 +157,12 @@ def test_industry_unavailable_convention():
     assert validate(record) == []
     bad = IndustryRecord(**{**record.__dict__, "unavailable": True, "value": 1.0})
     assert "CONFLICT" in _codes(bad)
+
+
+def test_conservative_as_of_is_next_midnight():
+    """무극이 §2.1: 시각 미상이면 다음 거래일 00:00 KST으로 늦춘다(빠르면 look-ahead)."""
+    from datetime import datetime
+
+    from alpha_finder.dart import conservative_as_of
+
+    assert conservative_as_of(date(2026, 11, 27)) == datetime(2026, 11, 28, 0, 0, tzinfo=KST)

@@ -33,6 +33,16 @@ def filing_as_of(published_at: date, at: time = DART_CLOSE) -> datetime:
     return datetime.combine(published_at, at, timezone(timedelta(hours=9)))
 
 
+def conservative_as_of(published_at: date) -> datetime:
+    """무극이 §2.1 규칙: 시각 미상이면 **다음 거래일 00:00 KST**으로 보수 처리.
+
+    Being late is safe; being early is look-ahead. Used when the source gives a
+    date but no receipt time.
+    """
+    day = published_at + timedelta(days=1)
+    return datetime.combine(day, time(0, 0), timezone(timedelta(hours=9)))
+
+
 @dataclass(frozen=True)
 class RawFiling:
     """Shape of one OpenDART ``list.json`` row, trimmed to what we use."""

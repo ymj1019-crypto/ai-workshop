@@ -108,3 +108,38 @@ def test_sector_unknown_is_a_flag_not_an_exclusion(store):
     universe = build_universe(store, T0, cfg)
     reit = [m for m in universe.members if m.ticker == "100007"]
     assert reit and "SECTOR_UNKNOWN" in reit[0].flags
+
+
+def test_selection_halt_below_min_members(store):
+    from alpha_finder.backtest import PipelineConfig, run_pipeline
+
+    cfg = UniverseConfig(min_members=100)
+    universe = build_universe(store, T0, cfg)
+    assert universe.selection_halted is True
+    assert any("신규 선정 중단" in n for n in universe.notes)
+    result = run_pipeline(store, T0, PipelineConfig(universe=cfg))
+    assert any(w.startswith("SELECTION_HALTED") for w in result.warnings)
+
+
+def test_selection_halt_off_by_default(store):
+    assert build_universe(store, T0).selection_halted is False
+
+
+def test_invalid_bars_do_not_count_toward_history_or_adv():
+    from alpha_finder.fixtures import build_full_fixture
+    from alpha_finder.schema import KST, PriceBar
+    from datetime import date, datetime, timedelta
+
+    store = build_full_fixture("invalid-bar")
+    target = [r for r in store.records if isinstance(r, PriceBar) and r.ticker == "100001"][-1]
+    n_before = len(build_universe(store, T0).members)
+    store.append(target.corrected(
+        published_at=target.published_at,
+        as_of=datetime(2026, 11, 30, 16, 0, tzinfo=KST),
+        source="KRX:fix:invalid", reason="무거래 봉 표시",
+        changes=(("valid_bar", True, False),), valid_bar=False,
+    ))
+    universe = build_universe(store, T0)
+    member = [m for m in universe.members if m.ticker == "100001"][0]
+    assert member.sessions == 299
+    assert len(universe.members) == n_before

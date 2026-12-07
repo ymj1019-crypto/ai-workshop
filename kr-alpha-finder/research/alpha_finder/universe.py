@@ -56,6 +56,7 @@ class UniverseConfig:
     include_spac: bool = False
     include_etf: bool = False
     missing_policy: str = "exclude"          # "exclude" (default) | "flag"
+    min_members: int = 0                     # 이 값 미만이면 신규 선정 중단 (무극이 §2.3: 100)
     label: str = "hypothesis-v0"
 
     def fingerprint(self) -> str:
@@ -110,6 +111,7 @@ class UniverseSnapshot:
     members: Tuple[UniverseMember, ...]
     excluded: Tuple[Exclusion, ...]
     notes: Tuple[str, ...] = ()
+    selection_halted: bool = False
 
     @property
     def tickers(self) -> Tuple[str, ...]:
@@ -127,6 +129,7 @@ class UniverseSnapshot:
             "members": [m.payload() for m in self.members],
             "excluded": [e.__dict__ for e in self.excluded],
             "notes": list(self.notes),
+            "selection_halted": self.selection_halted,
         }
 
     def funnel(self) -> Dict[str, int]:
@@ -151,7 +154,8 @@ def _latest_listings(store: PitStore, t: datetime) -> Dict[str, ListingRecord]:
 
 
 def _bars_by_ticker(store: PitStore, t: datetime) -> Dict[str, List[PriceBar]]:
-    rows = [r for r in store.as_of(t, "price") if isinstance(r, PriceBar)]
+    rows = [r for r in store.as_of(t, "price")
+            if isinstance(r, PriceBar) and r.valid_bar]
     out: Dict[str, List[PriceBar]] = {}
     for row in rows:
         out.setdefault(row.ticker, []).append(row)
@@ -263,7 +267,12 @@ def build_universe(store: PitStore, t: datetime, config: Optional[UniverseConfig
     if sector_missing:
         notes.append(f"섹터 태그 결측 {sector_missing}종목 — 섹터중립 점수는 시장중립으로 대체")
 
+    halted = bool(cfg.min_members and len(members) < cfg.min_members)
+    if halted:
+        notes.append(
+            f"유니버스 {len(members)}종목 < 하한 {cfg.min_members}종목 — 신규 선정 중단(기존 추천 유지)"
+        )
     return UniverseSnapshot(
         as_of=t, config=cfg, members=tuple(members),
-        excluded=tuple(excluded), notes=tuple(notes),
+        excluded=tuple(excluded), notes=tuple(notes), selection_halted=halted,
     )

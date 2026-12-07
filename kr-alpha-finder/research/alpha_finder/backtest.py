@@ -86,6 +86,8 @@ def run_pipeline(store: PitStore, t: datetime, config: Optional[PipelineConfig] 
     cfg = config or PipelineConfig()
     universe = build_universe(store, t, cfg.universe)
     warnings: List[str] = list(universe.notes)
+    if universe.selection_halted:
+        warnings.append("SELECTION_HALTED: 신규 후보 선정을 중단합니다(유니버스 하한 미달)")
     tickers = universe.tickers
 
     listings = {r.ticker: r for r in store.as_of(t, "listing") if isinstance(r, ListingRecord)}

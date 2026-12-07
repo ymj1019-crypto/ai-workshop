@@ -20,7 +20,7 @@
 
 ```bash
 cd kr-alpha-finder/research
-python3 -m pytest                       # 92 tests
+python3 -m pytest                       # 96 tests
 python3 -m alpha_finder.cli demo --out /tmp/af-demo
 python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 ```
@@ -30,7 +30,7 @@ python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 ```
 universe: 6종목 / 제외 10건
 top: ['100005', '100002', '100001', '100003', '100004']
-snapshot sha256: 8ac303db69d54425c88a46e4007ec4989c458e1956066274375339c775483835
+snapshot sha256: e3a62856791c21676d306743b7bc55aa5f34c45f3175be9485059fe90e7183fb
 ```
 
 `invariance`는 같은 이력에 **미래 레코드 124건**(가격 10세션, 정정 1, 공시 1, 산업 1, AI 1 …)을
@@ -38,8 +38,8 @@ snapshot sha256: 8ac303db69d54425c88a46e4007ec4989c458e1956066274375339c77548383
 
 ```
 future records added: 124
-hash before: 8ac303db…3835
-hash after : 8ac303db…3835
+hash before: e3a6285…83fb
+hash after : e3a6285…83fb
 invariant: True
 ```
 

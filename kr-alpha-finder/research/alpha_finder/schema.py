@@ -400,6 +400,7 @@ class PriceBar(PitRecord):
     amount: float = 0.0                      # traded value, KRW
     market: str = "KOSPI"
     adj_factor: float = 1.0                  # cumulative split/rights factor, 1.0 = none
+    valid_bar: bool = True                   # OHLC 정합·거래량>0 (무극이 §2.3 유효봉)
 
     TABLE: ClassVar[str] = "price"
 
@@ -413,6 +414,7 @@ class PriceBar(PitRecord):
             "amount": self.amount,
             "market": self.market,
             "adj_factor": self.adj_factor,
+            "valid_bar": self.valid_bar,
         }
 
     def _extra_violations(self) -> List[Violation]:

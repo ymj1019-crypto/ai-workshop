@@ -7,7 +7,7 @@
 | 항목 | 값 |
 |---|---|
 | 단계 | 설계 + 오프라인 골격 (2026-12-08) |
-| 엔진 코드 | [`research/`](research/) — `alpha_finder` 패키지, pytest 92건 |
+| 엔진 코드 | [`research/`](research/) — `alpha_finder` 패키지, pytest 96건 |
 | 설계 문서 | [`data/reports/taboi-alpha-finder-engine-design.md`](../data/reports/taboi-alpha-finder-engine-design.md) |
 | 지령 | [`data/directives/taboi-20261208-taboi-alpha-finder.md`](../data/directives/taboi-20261208-taboi-alpha-finder.md) |
 | 상태 카드 | `status.json` → `taboi-alpha-finder-engine-20261208` |
