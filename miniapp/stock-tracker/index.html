@@ -1,0 +1,2230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101013">
+<title>모의투자 · 모의·섀도 포트폴리오</title>
+<!--
+  ─────────────────────────────────────────────────────────────────────────────
+  모의투자 미니앱 (단일 파일 · 외부 의존성 0)
+  데이터: GET api/portfolio (같은 폴더 기준 상대경로)
+  실패·로컬 미리보기(file://)·?sample=1 이면 내장 샘플로 즉시 렌더링합니다.
+
+  기대 JSON 스키마 v1.0
+  {
+    "schema_version": "1.0",
+    "mode": "paper_shadow",
+    "as_of": "2026-12-07T09:06:44+09:00",     // ISO 8601, KST 권장
+    "source": "kis",                            // "kis" | "sample"
+    "fx_usd_krw": 1465.0,                       // USD 트랙이 있을 때 원화 합산용
+    "tracks": [
+      {
+        "id": "us-a65",                         // us-a65 | kr-v3 | protina-8
+        "name": "미국 A 65/35",
+        "short_name": "미국 A",
+        "currency": "USD",                      // USD | KRW
+        "accent": "#7aa2ff",                    // 선택. 없으면 기본 트랙 색
+        "cash": 133.54,                         // 같은 통화의 남은 현금
+        "rule": "트랙 규칙 한 줄",
+        "status": {
+          "badges": [{"label": "모의", "tone": "neutral"}],
+          "signal_asset": "SPYM",
+          "momentum": [{"symbol": "SPYM", "value_pct": 8.92, "selected": true}],
+          "targets": [{"symbol": "SPYM", "target_weight": 0.65}],
+          "band_pct": 5.0,
+          "band_status": "in_band",             // in_band | rebalance_required
+          "cash_weight": 0.018,
+          "next_review": "2026-12-31",          // 미국 A: 다음 월말 판단일
+          "dry_run": true,                      // 국장 v3
+          "kill_switch": "normal",              // normal | triggered
+          "kill_switch_label": "킬스위치 정상",
+          "track_states": [                     // 국장 v3 A·B·C
+            {"id": "A", "state": "wait", "label": "대기", "detail": "후보 0"},
+            {"id": "C", "state": "blocked", "label": "차단", "detail": "체제 차단"}
+          ],
+          "no_entry_reason_code": "C_reference_regime_blocked",
+          "no_entry_reason": "KOSPI·KOSDAQ 모두 60일선 이하 · A/B 후보 0",
+          "next_scan": "2026-12-08T09:05:00+09:00",
+          "market_filter": {"label": "KOSDAQ > MA60", "state": "pass", "detail": "코스닥 60일선 상회"},
+          "trend_filter": {"label": "C > MA20 > MA60", "state": "pass"},
+          "r_rules": "+1R 본절 · +2R 절반 익절", // 프로티나
+          "exit_days_total": 20
+        },
+        "holdings": [
+          {
+            "symbol": "SPYM",
+            "name": "SPDR Portfolio S&P 500 ETF",
+            "display_name": "SPYM",             // 선택. 없으면 name
+            "market": "NYSE",
+            "currency": "USD",
+            "qty": 56,
+            "avg_price": 86.14,
+            "price": 87.05,
+            "prev_close": 87.31,                // 등락률 계산용(선택)
+            "change_pct": -0.30,                // 있으면 prev_close보다 우선
+            "entry_date": "2026-11-03",
+            "target_weight": 0.65,
+            "stop_loss": 47802,                 // 국장 v3: -7%, 프로티나: ATR 기반
+            "take_profit": 61680,               // 국장 v3: +20%, 프로티나: +2R 가격
+            "exit_days_left": 41,               // 시간청산 잔여(거래일)
+            "exit_days_total": 60,
+            "trend_ok": true,
+            "note": "상세 시트에 표시할 메모"
+          }
+        ],
+        "watchlist": [                          // 프로티나 관찰 종목(선택)
+          {"symbol": "950160", "name": "코오롱티슈진", "market": "KOSDAQ",
+           "close": 12680, "atr14_pct": 12.52, "turnover_krw": 11500000000, "note": "관찰 메모"}
+        ]
+      }
+    ]
+  }
+
+  ■ Flask 백엔드 호환 (miniapp/stock-tracker/app.py)
+    GET api/portfolio 는 아래 형태로 와도 그대로 받아 위 스키마로 변환합니다.
+    {"ok": true, "exists": true, "portfolio": {...},
+     "tracks": {"us_a_65_35": {...}, "kr_v3_shadow": {...}, "protina_8": {...}, "account": {...}}}
+    - portfolio.positions[]: code, name, qty, avg_price, last_price, track, opened_at, stop_price
+    - tracks.us_a_65_35: selected_asset, safe_asset, target{risky_weight,safe_weight,band_pp},
+      current{risky_weight,safe_weight,cash_weight,total_value}, drift_pp, band_exceeded, next_decision_date
+    - tracks.kr_v3_shadow: dry_run, kill_switch_passed, signals{A,B,C}, holdings[]
+      (stop_price, take_profit_price, exit_remaining_days, exit_rule_days)
+    - tracks.protina_8: filters{market, stock_alignment_passed, overheat_passed}, holdings[]
+      (r_multiple, stop_price, exit_remaining_days, exit_rule_days)
+    last_price가 없으면 평균단가로 평가하고 화면에 "평균단가 기준"으로 표시합니다.
+
+  값이 없으면 qty*price, (price-avg)*qty, prev_close 대비 등락률로 계산합니다.
+  value / pnl / pnl_pct / change_pct 를 서버가 보내면 그 값을 우선합니다.
+  개발용 쿼리: ?sample=1 (샘플 강제) · ?empty=1 (국장 v3 빈 상태 미리보기)
+  ─────────────────────────────────────────────────────────────────────────────
+-->
+<style>
+  :root{
+    color-scheme: dark;
+    --bg:#101013;
+    --bg-deep:#0b0b0e;
+    --surface:#17171c;
+    --surface-2:#1d1d23;
+    --surface-3:#282830;
+    --line:rgba(255,255,255,.06);
+    --line-strong:rgba(255,255,255,.11);
+    --text:#f4f5f7;
+    --text-2:#c5c8d0;
+    --muted:#8b8f99;
+    --muted-2:#6b6f79;
+    --up:#f04452;
+    --down:#3182f6;
+    --flat:#9aa0aa;
+    --ok:#4ade80;
+    --warn:#ffb340;
+    --danger:#ff6673;
+    --info:#8fb0ff;
+    --us:#7aa2ff;
+    --kr:#4ade80;
+    --pt:#c084fc;
+    --radius:20px;
+    --radius-sm:15px;
+    --pad:18px;
+    --safe-b:env(safe-area-inset-bottom, 0px);
+    --font:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Noto Sans CJK KR","Malgun Gothic",system-ui,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+
+  *,*::before,*::after{box-sizing:border-box}
+  html{background:var(--bg-deep)}
+  body{
+    margin:0;
+    min-height:100dvh;
+    background:
+      radial-gradient(900px 520px at 50% -12%, rgba(49,130,246,.11), transparent 62%),
+      radial-gradient(760px 460px at 92% 8%, rgba(192,132,252,.055), transparent 62%),
+      var(--bg-deep);
+    color:var(--text);
+    font-family:var(--font);
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum" 1;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+  }
+  button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  h1,h2,h3,p{margin:0}
+  svg{display:block}
+
+  .page{
+    width:100%;
+    max-width:560px;
+    min-height:100dvh;
+    margin:0 auto;
+    background:var(--bg);
+    border-left:1px solid transparent;
+    border-right:1px solid transparent;
+  }
+  @media (min-width:640px){
+    body{padding:0 20px}
+    .page{
+      border-left-color:var(--line);
+      border-right-color:var(--line);
+      box-shadow:0 0 0 1px rgba(255,255,255,.02), 0 36px 120px rgba(0,0,0,.55);
+    }
+  }
+
+  /* ── sticky header ───────────────────────────────────────────── */
+  .app-header{
+    position:sticky;
+    top:0;
+    z-index:30;
+    padding:calc(14px + env(safe-area-inset-top, 0px)) var(--pad) 0;
+    background:rgba(16,16,19,.87);
+    border-bottom:1px solid var(--line);
+    -webkit-backdrop-filter:blur(20px) saturate(140%);
+    backdrop-filter:blur(20px) saturate(140%);
+  }
+  .header-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .brand-mark{
+    width:34px;height:34px;flex:none;border-radius:11px;
+    background:linear-gradient(145deg,#3182f6 8%,#7aa2ff 92%);
+    display:grid;place-items:center;
+    box-shadow:0 6px 18px rgba(49,130,246,.28);
+  }
+  .brand-mark svg{width:18px;height:18px;color:#fff}
+  .brand h1{font-size:17px;font-weight:750;letter-spacing:-.025em;line-height:1.2}
+  .brand p{margin-top:2px;font-size:10.5px;color:var(--muted);letter-spacing:.01em}
+  .icon-btn{
+    width:38px;height:38px;flex:none;border-radius:12px;
+    border:1px solid var(--line);background:var(--surface);
+    display:grid;place-items:center;color:var(--text-2);
+    transition:transform .16s ease,background .16s ease,border-color .16s ease;
+  }
+  .icon-btn:hover{background:var(--surface-2);border-color:var(--line-strong)}
+  .icon-btn:active{transform:scale(.94)}
+  .icon-btn svg{width:17px;height:17px}
+  .icon-btn.is-spin svg{animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .tabs{
+    display:flex;gap:6px;
+    margin:0 calc(-1 * var(--pad));
+    padding:0 var(--pad) 10px;
+    overflow-x:auto;
+    scrollbar-width:none;
+    -ms-overflow-style:none;
+    scroll-snap-type:x proximity;
+  }
+  .tabs::-webkit-scrollbar{display:none}
+  .tab{
+    flex:none;scroll-snap-align:start;
+    padding:8px 13px;border-radius:10px;
+    font-size:12.5px;font-weight:600;letter-spacing:-.01em;
+    color:var(--muted);white-space:nowrap;
+    transition:color .18s ease,background .18s ease,box-shadow .18s ease;
+  }
+  .tab:hover{color:var(--text-2)}
+  .tab.is-active{
+    color:#fff;background:var(--surface-3);
+    box-shadow:inset 0 0 0 1px var(--line-strong);
+  }
+  .tab:focus-visible{outline:2px solid rgba(122,162,255,.65);outline-offset:1px}
+
+  /* ── main ────────────────────────────────────────────────────── */
+  .app-main{padding:16px var(--pad) calc(42px + var(--safe-b))}
+  .screen{display:flex;flex-direction:column;gap:12px;animation:screenIn .3s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes screenIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+
+  .card{
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:var(--pad);
+  }
+
+  /* ── summary ─────────────────────────────────────────────────── */
+  .summary{
+    position:relative;
+    overflow:hidden;
+    padding:18px;
+    background:linear-gradient(180deg,#1b1b22 0%,#15151a 100%);
+    border:1px solid var(--line-strong);
+    border-radius:22px;
+  }
+  .summary::after{
+    content:"";position:absolute;right:-56px;top:-76px;width:210px;height:210px;
+    background:radial-gradient(circle,rgba(122,162,255,.15),transparent 68%);
+    pointer-events:none;
+  }
+  .summary-top{position:relative;display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .badge{
+    display:inline-flex;align-items:center;gap:5px;
+    padding:4px 8px;border-radius:999px;
+    border:1px solid var(--line);
+    background:rgba(255,255,255,.04);
+    color:var(--text-2);
+    font-size:10px;font-weight:600;letter-spacing:.005em;
+    white-space:nowrap;
+  }
+  .badge .dot{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+  .badge.ok{color:var(--ok);background:rgba(74,222,128,.09);border-color:rgba(74,222,128,.16)}
+  .badge.warn{color:var(--warn);background:rgba(255,179,64,.09);border-color:rgba(255,179,64,.17)}
+  .badge.danger{color:var(--danger);background:rgba(240,68,82,.09);border-color:rgba(240,68,82,.17)}
+  .badge.info{color:var(--info);background:rgba(122,162,255,.09);border-color:rgba(122,162,255,.17)}
+  .badge.neutral{color:var(--text-2)}
+  .badge.source-live{color:var(--ok);border-color:rgba(74,222,128,.15);background:rgba(74,222,128,.07)}
+  .badge.source-sample{color:var(--warn);border-color:rgba(255,179,64,.16);background:rgba(255,179,64,.07)}
+  .as-of{margin-left:auto;font-size:10px;color:var(--muted-2);white-space:nowrap}
+
+  .summary-label{
+    position:relative;margin-top:17px;
+    display:flex;align-items:center;gap:7px;
+    font-size:11.5px;color:var(--muted);
+  }
+  .summary-track{font-size:10px;font-weight:650;color:var(--text-2)}
+  .summary-asset{
+    position:relative;
+    margin-top:5px;
+    font-size:34px;font-weight:800;letter-spacing:-.04em;line-height:1.08;
+    font-variant-numeric:tabular-nums;
+    word-break:break-all;
+  }
+  .summary-asset.is-usd{font-size:32px}
+  .summary-sub{position:relative;margin-top:6px;font-size:10.5px;color:var(--muted)}
+  .pnl-row{position:relative;display:flex;align-items:center;gap:8px;margin-top:11px;flex-wrap:wrap}
+  .pnl-pill{
+    display:inline-flex;align-items:center;
+    padding:5px 10px;border-radius:9px;
+    font-size:12.5px;font-weight:750;letter-spacing:-.01em;
+  }
+  .pnl-pill.up{color:var(--up);background:rgba(240,68,82,.11)}
+  .pnl-pill.down{color:var(--down);background:rgba(49,130,246,.12)}
+  .pnl-pill.flat{color:var(--flat);background:rgba(255,255,255,.06)}
+  .pnl-pct{font-size:12.5px;font-weight:700;letter-spacing:-.01em}
+  .pnl-caption{font-size:10px;color:var(--muted-2)}
+
+  .summary-stats{
+    position:relative;
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+    margin-top:17px;padding-top:15px;border-top:1px solid var(--line);
+  }
+  .stat{min-width:0}
+  .stat > span{display:block;font-size:10px;color:var(--muted);margin-bottom:4px;white-space:nowrap}
+  .stat > strong{display:block;font-size:12px;font-weight:650;letter-spacing:-.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stat > em{display:block;margin-top:2px;font-style:normal;font-size:9px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ── generic card head ───────────────────────────────────────── */
+  .card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+  .card-head h2{font-size:13px;font-weight:700;letter-spacing:-.015em}
+  .card-head .meta{font-size:10px;color:var(--muted-2);white-space:nowrap}
+
+  /* ── allocation ──────────────────────────────────────────────── */
+  .alloc-card{padding:16px 18px}
+  .alloc-bar{display:flex;gap:2px;height:9px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.04)}
+  .alloc-seg{height:100%;min-width:2px;border-radius:2px;transition:opacity .2s ease}
+  .alloc-legend{display:flex;flex-wrap:wrap;gap:7px 14px;margin-top:11px}
+  .legend-item{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--muted);min-width:0}
+  .legend-dot{width:7px;height:7px;border-radius:50%;flex:none}
+  .legend-item strong{color:var(--text-2);font-weight:650;margin-left:1px}
+
+  /* ── track overview (전체) ───────────────────────────────────── */
+  .track-list{display:flex;flex-direction:column}
+  .track-row{
+    display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+    padding:12px 0;border-top:1px solid var(--line);
+    transition:opacity .16s ease;
+  }
+  .track-row:first-child{border-top:0;padding-top:2px}
+  .track-row:last-child{padding-bottom:2px}
+  .track-row:active{opacity:.65}
+  .track-dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .track-row-main{flex:1;min-width:0}
+  .track-row-main strong{display:block;font-size:12.5px;font-weight:650;letter-spacing:-.01em;margin-bottom:3px}
+  .track-row-main span{display:block;font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-row-side{display:flex;align-items:center;gap:7px;flex:none}
+  .chev{width:14px;height:14px;color:var(--muted-2);flex:none}
+
+  /* ── track status ────────────────────────────────────────────── */
+  .status-card{padding:16px 16px 14px}
+  .status-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .status-head h2{font-size:13px;font-weight:700;letter-spacing:-.015em;margin-bottom:3px}
+  .status-head p{font-size:10.5px;color:var(--muted)}
+  .status-badges{display:flex;flex-wrap:wrap;gap:4px;justify-content:flex-end;max-width:58%}
+  .status-block{margin-top:13px;padding-top:13px;border-top:1px solid var(--line)}
+  .status-label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:10px;color:var(--muted)}
+  .status-label > span:last-child{color:var(--muted-2);text-align:right}
+
+  .momentum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .momentum-item{
+    border:1px solid var(--line);background:rgba(255,255,255,.025);
+    border-radius:10px;padding:8px 9px;min-width:0;
+  }
+  .momentum-item span{display:block;font-size:9.5px;color:var(--muted);margin-bottom:2px}
+  .momentum-item strong{display:block;font-size:11.5px;font-weight:700;letter-spacing:-.01em}
+  .momentum-item.is-selected{border-color:rgba(122,162,255,.34);background:rgba(122,162,255,.08)}
+  .momentum-item.is-selected span{color:#a9c0ff}
+  .signal-line{
+    display:flex;align-items:center;gap:8px;min-height:38px;
+    padding:9px 11px;border:1px solid var(--line);border-radius:10px;
+    background:rgba(255,255,255,.025);font-size:10.5px;color:var(--muted);line-height:1.45;
+  }
+  .signal-line span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .hint{margin-top:7px;font-size:9.5px;line-height:1.55;color:var(--muted-2)}
+
+  .mini-alloc{display:flex;gap:2px;height:6px;border-radius:99px;overflow:hidden;background:rgba(255,255,255,.04);margin-bottom:9px}
+  .alloc-row{
+    display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;
+    padding:3px 0;font-size:10.5px;
+  }
+  .alloc-row .name{display:flex;align-items:center;gap:6px;color:var(--muted);min-width:0}
+  .alloc-row .name span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .alloc-row > strong{font-weight:650;letter-spacing:-.01em}
+  .alloc-row > em{font-style:normal;font-size:9.5px;text-align:right;color:var(--ok);white-space:nowrap}
+  .alloc-row > em.out{color:var(--danger)}
+  .alloc-row > em.muted{color:var(--muted-2)}
+  .band-note{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);font-size:9.5px;color:var(--muted-2)}
+  .band-note strong{font-weight:650}
+
+  .track-chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .track-chip{border:1px solid var(--line);background:rgba(255,255,255,.025);border-radius:10px;padding:8px 9px;min-width:0}
+  .track-chip .id{display:flex;align-items:center;justify-content:space-between;font-size:9.5px;color:var(--muted)}
+  .track-chip strong{display:block;margin-top:2px;font-size:11.5px;font-weight:650}
+  .track-chip .detail{display:block;margin-top:1px;font-size:9px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .track-chip.blocked{border-color:rgba(240,68,82,.24);background:rgba(240,68,82,.07)}
+  .track-chip.blocked strong{color:var(--danger)}
+  .track-chip.enter{border-color:rgba(74,222,128,.22);background:rgba(74,222,128,.06)}
+  .track-chip.enter strong{color:var(--ok)}
+
+  .callout{
+    margin-top:9px;padding:10px 11px;border-radius:12px;
+    border:1px solid rgba(255,179,64,.15);background:rgba(255,179,64,.055);
+  }
+  .callout-label{font-size:9.5px;font-weight:600;color:#ffcf87;margin-bottom:3px}
+  .callout code{display:block;font-family:var(--mono);font-size:10px;color:#ffd79b;word-break:break-all;line-height:1.4}
+  .callout p{margin-top:3px;font-size:9.5px;line-height:1.5;color:var(--muted)}
+  .callout.danger{border-color:rgba(240,68,82,.2);background:rgba(240,68,82,.06)}
+  .callout.danger .callout-label{color:#ff9aa3}
+  .callout.danger code{color:#ffb3ba}
+
+  .filter-row{display:flex;align-items:center;gap:8px;padding:5px 0;font-size:11px;min-width:0}
+  .filter-check{
+    width:17px;height:17px;flex:none;border-radius:50%;
+    background:rgba(74,222,128,.12);color:var(--ok);
+    display:grid;place-items:center;
+  }
+  .filter-check svg{width:10px;height:10px}
+  .filter-check.off{background:rgba(240,68,82,.1);color:var(--danger)}
+  .filter-check.unknown{background:rgba(255,255,255,.07);color:var(--muted)}
+  .filter-row b{font-weight:650;color:var(--text-2);white-space:nowrap}
+  .filter-row > span:last-child{margin-left:auto;font-size:9.5px;color:var(--muted-2);text-align:right}
+
+  .status-foot{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;
+    margin-top:11px;padding-top:10px;border-top:1px solid var(--line);
+    font-size:9.5px;color:var(--muted);
+  }
+  .status-foot strong{font-weight:650;color:var(--text-2);text-align:right}
+  .status-foot strong.ok{color:var(--ok)}
+  .status-foot strong.warn{color:var(--warn)}
+  .status-foot strong.danger{color:var(--danger)}
+
+  /* ── holdings ────────────────────────────────────────────────── */
+  .section-head{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:10px 2px -1px}
+  .section-head h2{font-size:14px;font-weight:750;letter-spacing:-.02em}
+  .section-head h2 .count{color:var(--muted-2);font-weight:600;margin-left:5px;font-size:11.5px}
+  .section-head > span{font-size:9.5px;color:var(--muted-2);white-space:nowrap}
+  .holdings{display:flex;flex-direction:column;gap:8px}
+
+  .holding{
+    display:block;width:100%;text-align:left;
+    background:var(--surface);
+    border:1px solid var(--line);
+    border-radius:var(--radius-sm);
+    padding:14px 15px 13px;
+    transition:transform .15s ease,background .15s ease,border-color .15s ease;
+  }
+  .holding:hover{background:#191920;border-color:rgba(255,255,255,.085)}
+  .holding:active{transform:scale(.985);background:var(--surface-2)}
+  .holding:focus-visible{outline:2px solid rgba(122,162,255,.6);outline-offset:2px}
+
+  .holding-head{display:flex;align-items:center;gap:6px;margin-bottom:7px;min-width:0}
+  .market-tag{margin-left:auto;font-size:9px;color:var(--muted-2);letter-spacing:.03em;white-space:nowrap}
+  .track-badge{
+    display:inline-flex;align-items:center;
+    padding:3px 7px;border-radius:7px;
+    border:1px solid transparent;
+    font-size:9px;font-weight:650;letter-spacing:.005em;white-space:nowrap;
+  }
+  .track-badge.us{color:#a3bdff;background:rgba(122,162,255,.1);border-color:rgba(122,162,255,.17)}
+  .track-badge.kr{color:#83e9ab;background:rgba(74,222,128,.085);border-color:rgba(74,222,128,.16)}
+  .track-badge.pt{color:#d8b3ff;background:rgba(192,132,252,.09);border-color:rgba(192,132,252,.17)}
+
+  .holding-main{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+  .holding-id{min-width:0}
+  .holding-name{font-size:15.5px;font-weight:700;letter-spacing:-.025em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .holding-sub{margin-top:3px;font-size:9.5px;color:var(--muted);line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .price-block{text-align:right;flex:none}
+  .price{display:block;font-size:15.5px;font-weight:700;letter-spacing:-.025em;line-height:1.25}
+  .day{display:block;margin-top:2px;font-size:10px;font-weight:650}
+
+  .holding-foot{
+    display:flex;align-items:flex-end;justify-content:space-between;gap:10px;
+    margin-top:11px;padding-top:10px;border-top:1px solid var(--line);
+  }
+  .meta-lines{display:flex;flex-direction:column;gap:2px;min-width:0;font-size:9.5px;line-height:1.4;color:var(--muted)}
+  .meta-lines span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pnl-block{text-align:right;flex:none}
+  .pnl-block strong{display:block;font-size:12.5px;font-weight:700;letter-spacing:-.01em}
+  .pnl-block span{display:block;margin-top:1px;font-size:10px;font-weight:600}
+
+  .up{color:var(--up)}
+  .down{color:var(--down)}
+  .flat{color:var(--flat)}
+  .ok-text{color:var(--ok)}
+  .warn-text{color:var(--warn)}
+  .danger-text{color:var(--danger)}
+
+  /* risk / band mini bars */
+  .risk{margin-top:10px}
+  .risk-bar{position:relative;height:5px;border-radius:99px;background:rgba(255,255,255,.06)}
+  .risk-fill{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,rgba(49,130,246,.55),rgba(240,68,82,.62))}
+  .risk-tick{position:absolute;top:-2px;width:1px;height:9px;background:rgba(255,255,255,.2)}
+  .risk-mark{
+    position:absolute;top:50%;width:9px;height:9px;border-radius:50%;
+    background:#fff;border:2px solid var(--surface);
+    transform:translate(-50%,-50%);
+    box-shadow:0 0 0 1px rgba(0,0,0,.35);
+  }
+  .risk-labels{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-top:5px;font-size:9px;color:var(--muted-2)}
+  .risk-labels span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .risk-labels span:nth-child(2){text-align:center;color:var(--muted)}
+  .risk-labels span:last-child{text-align:right}
+  .risk-labels b{font-weight:650;color:var(--muted)}
+
+  .band{margin-top:10px}
+  .band-bar{position:relative;height:5px;border-radius:99px;background:rgba(255,255,255,.06)}
+  .band-zone{position:absolute;top:0;bottom:0;background:rgba(74,222,128,.14);border-radius:99px}
+  .band-target{position:absolute;top:-2px;bottom:-2px;width:1px;background:rgba(255,255,255,.45)}
+  .band-actual{position:absolute;top:50%;width:8px;height:8px;border-radius:50%;background:#a3bdff;transform:translate(-50%,-50%);border:1.5px solid var(--surface)}
+  .band-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px;font-size:9px;color:var(--muted-2)}
+  .band-foot span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ── watchlist ───────────────────────────────────────────────── */
+  .watch-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .watch-chip{
+    text-align:left;min-width:0;
+    border:1px solid var(--line);background:var(--surface);
+    border-radius:11px;padding:9px 10px;
+    transition:background .15s ease,border-color .15s ease,transform .15s ease;
+  }
+  .watch-chip:hover{background:#191920;border-color:rgba(255,255,255,.085)}
+  .watch-chip:active{transform:scale(.98)}
+  .watch-chip strong{display:block;font-size:11px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .watch-chip span{display:block;margin-top:2px;font-size:9px;color:var(--muted-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+  /* ── empty / skeleton ────────────────────────────────────────── */
+  .empty{
+    display:flex;flex-direction:column;align-items:center;text-align:center;
+    padding:32px 20px 28px;
+    border:1px dashed var(--line-strong);border-radius:var(--radius);
+    background:rgba(255,255,255,.014);
+  }
+  .empty-icon{
+    width:52px;height:52px;border-radius:17px;
+    background:var(--surface-2);color:var(--muted);
+    display:grid;place-items:center;margin-bottom:12px;
+  }
+  .empty-icon svg{width:24px;height:24px}
+  .empty h3{font-size:13.5px;font-weight:700;letter-spacing:-.015em;margin-bottom:5px}
+  .empty p{max-width:285px;font-size:10.5px;line-height:1.6;color:var(--muted)}
+  .empty p code{font-family:var(--mono);font-size:9.5px;color:#ffcf87;word-break:break-all}
+  .empty button{
+    margin-top:14px;padding:9px 14px;border-radius:10px;
+    border:1px solid var(--line-strong);background:var(--surface-2);
+    font-size:11px;font-weight:650;color:var(--text-2);
+  }
+  .empty button:active{transform:scale(.97)}
+
+  .sk-card{padding:18px}
+  .sk{height:11px;border-radius:7px;background:linear-gradient(90deg,#1d1d23 25%,#282830 37%,#1d1d23 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
+  .sk + .sk{margin-top:9px}
+  .sk.w30{width:30%}
+  .sk.w45{width:45%}
+  .sk.w60{width:60%}
+  .sk.w75{width:75%}
+  .sk.h24{height:25px}
+  @keyframes shimmer{0%{background-position:100% 0}100%{background-position:-100% 0}}
+
+  .footnote{margin:10px 4px 0;font-size:9px;line-height:1.65;color:var(--muted-2)}
+  .footnote strong{color:var(--muted);font-weight:600}
+  .footnote .sep{margin:0 5px;opacity:.5}
+
+  /* ── toast ───────────────────────────────────────────────────── */
+  .toast{
+    position:fixed;left:50%;bottom:calc(24px + var(--safe-b));
+    transform:translate(-50%,12px);
+    padding:10px 14px;border-radius:12px;
+    background:#26262e;border:1px solid var(--line-strong);
+    color:var(--text-2);font-size:11px;font-weight:550;
+    opacity:0;pointer-events:none;z-index:90;
+    box-shadow:0 12px 34px rgba(0,0,0,.45);
+    transition:opacity .2s ease,transform .2s ease;
+    max-width:calc(100vw - 40px);text-align:center;
+  }
+  .toast.is-show{opacity:1;transform:translate(-50%,0)}
+
+  /* ── bottom sheet ────────────────────────────────────────────── */
+  .sheet-root{position:fixed;inset:0;z-index:60;pointer-events:none}
+  .sheet-root.is-open{pointer-events:auto}
+  .sheet-backdrop{
+    position:absolute;inset:0;background:rgba(0,0,0,.64);
+    opacity:0;transition:opacity .26s ease;
+    -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  }
+  .sheet-root.is-open .sheet-backdrop{opacity:1}
+  .sheet{
+    position:absolute;left:50%;bottom:0;
+    width:100%;max-width:560px;max-height:88dvh;
+    transform:translate(-50%,103%);
+    overflow-y:auto;overscroll-behavior:contain;
+    background:#18181f;
+    border:1px solid var(--line-strong);border-bottom:0;
+    border-radius:24px 24px 0 0;
+    padding:10px var(--pad) calc(22px + var(--safe-b));
+    box-shadow:0 -24px 70px rgba(0,0,0,.55);
+    transition:transform .3s cubic-bezier(.2,.8,.2,1);
+  }
+  .sheet-root.is-open .sheet{transform:translate(-50%,0)}
+  .sheet:focus{outline:none}
+  .sheet-handle{width:36px;height:4px;border-radius:99px;background:rgba(255,255,255,.17);margin:0 auto 13px}
+  .sheet-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+  .sheet-top > div{min-width:0}
+  .sheet-title{margin-top:7px;font-size:19px;font-weight:750;letter-spacing:-.03em;line-height:1.25;word-break:break-all}
+  .sheet-sub{margin-top:3px;font-size:10.5px;color:var(--muted)}
+  .sheet-close{
+    width:32px;height:32px;flex:none;border-radius:50%;
+    background:var(--surface-2);color:var(--muted);
+    display:grid;place-items:center;
+  }
+  .sheet-close svg{width:14px;height:14px}
+  .sheet-close:active{transform:scale(.94)}
+  .sheet-price{display:flex;align-items:baseline;gap:8px;margin:17px 0 18px;flex-wrap:wrap}
+  .sheet-price strong{font-size:27px;font-weight:800;letter-spacing:-.035em;line-height:1.1}
+  .sheet-price span{font-size:11.5px;font-weight:650}
+  .sheet-price em{margin-left:auto;font-style:normal;font-size:11px;font-weight:600}
+  .sheet-grid{
+    display:grid;grid-template-columns:1fr 1fr;gap:1px;
+    background:var(--line);border:1px solid var(--line);
+    border-radius:14px;overflow:hidden;
+  }
+  .sheet-cell{background:var(--surface);padding:11px 12px;min-width:0}
+  .sheet-cell span{display:block;font-size:9.5px;color:var(--muted);margin-bottom:4px}
+  .sheet-cell strong{display:block;font-size:12.5px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sheet-section{margin-top:12px;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:13px 14px}
+  .sheet-section h3{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;font-weight:600;color:var(--muted);margin-bottom:9px}
+  .kv{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:5px 0;font-size:11px}
+  .kv > span{color:var(--muted);flex:none}
+  .kv > strong{font-weight:650;text-align:right;line-height:1.4;word-break:break-all}
+  .sheet-note{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);font-size:9.5px;line-height:1.6;color:var(--muted-2);word-break:break-all}
+  .sheet-actions{margin-top:14px}
+  .btn{
+    display:block;width:100%;padding:12px;border-radius:13px;
+    background:var(--surface-2);border:1px solid var(--line-strong);
+    font-size:12.5px;font-weight:650;text-align:center;color:var(--text);
+  }
+  .btn:active{transform:scale(.99);background:var(--surface-3)}
+  body.sheet-open{overflow:hidden}
+
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="app-header">
+    <div class="header-top">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 16.5 9 11l3.6 3.6L20 7"/><path d="M15.5 7H20v4.5"/>
+          </svg>
+        </span>
+        <div>
+          <h1>모의투자</h1>
+          <p>모의 · 섀도 포트폴리오</p>
+        </div>
+      </div>
+      <button class="icon-btn" id="refreshBtn" type="button" aria-label="새로고침">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 11a8 8 0 1 0-2.34 5.66"/><path d="M20 4v7h-7"/>
+        </svg>
+      </button>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="트랙 선택">
+      <button class="tab is-active" type="button" role="tab" aria-selected="true" data-track="all">전체</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-track="us-a65">미국 A 65/35</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-track="kr-v3">국장 v3 섀도</button>
+      <button class="tab" type="button" role="tab" aria-selected="false" data-track="protina-8">프로티나 8종목</button>
+    </nav>
+  </header>
+
+  <main class="app-main" id="app" aria-live="polite"></main>
+</div>
+
+<div class="sheet-root" id="sheetRoot"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* ──────────────────────────────────────────────────────────────
+     내장 샘플 — 2026-12-04 종가와 트랙 설계값을 반영한 예시.
+     실계좌 수치가 아니며 api/portfolio 실패 시 폴백으로만 쓰입니다.
+     ────────────────────────────────────────────────────────────── */
+  const SAMPLE = {
+    schema_version: "1.0",
+    mode: "paper_shadow",
+    as_of: "2026-12-07T09:06:44+09:00",
+    source: "sample",
+    fx_usd_krw: 1465,
+    tracks: [
+      {
+        id: "us-a65",
+        name: "미국 A 65/35",
+        short_name: "미국 A",
+        currency: "USD",
+        accent: "#7aa2ff",
+        cash: 133.54,
+        rule: "월말 M12 모멘텀으로 위험자산을 고르고 65:35 목표를 ±5%p 밴드로만 맞춥니다. 밴드 안이면 주문하지 않습니다.",
+        status: {
+          badges: [
+            { label: "모의", tone: "neutral" },
+            { label: "밴드 내", tone: "ok" }
+          ],
+          signal_asset: "SPYM",
+          signal_note: "M12 12개월 조정종가 모멘텀 1위 (+8.92%)",
+          momentum: [
+            { symbol: "SPYM", value_pct: 8.92, selected: true },
+            { symbol: "QQQM", value_pct: 7.61, selected: false },
+            { symbol: "IEF", value_pct: -2.41, selected: false }
+          ],
+          targets: [
+            { symbol: "SPYM", target_weight: 0.65 },
+            { symbol: "SGOV", target_weight: 0.35 }
+          ],
+          band_pct: 5,
+          band_status: "in_band",
+          cash_weight: 0.018,
+          next_review: "2026-12-31"
+        },
+        holdings: [
+          {
+            symbol: "SPYM",
+            name: "SPDR Portfolio S&P 500 ETF",
+            display_name: "SPYM",
+            market: "NYSE",
+            currency: "USD",
+            qty: 56,
+            avg_price: 86.14,
+            price: 87.05,
+            prev_close: 87.31,
+            entry_date: "2026-11-03",
+            target_weight: 0.65,
+            note: "12월 목표 65%. ±5%p 밴드 안이면 리밸런싱 주문이 없습니다."
+          },
+          {
+            symbol: "SGOV",
+            name: "iShares 0-3 Month Treasury Bond ETF",
+            display_name: "SGOV",
+            market: "NYSE",
+            currency: "USD",
+            qty: 25,
+            avg_price: 100.97,
+            price: 101.02,
+            prev_close: 101.01,
+            entry_date: "2026-11-03",
+            target_weight: 0.35,
+            note: "현금성 완충 35%. 위험자산 신호가 약할 때 방어 자산으로 씁니다."
+          }
+        ],
+        watchlist: []
+      },
+      {
+        id: "kr-v3",
+        name: "국장 v3 섀도",
+        short_name: "국장 v3",
+        currency: "KRW",
+        accent: "#4ade80",
+        cash: 3910000,
+        rule: "국장 v3 A·B·C 트랙 섀도. 손절 -7%, 익절 +20%, 60일 시간청산. DRY_RUN=true로 실주문을 보내지 않습니다.",
+        status: {
+          badges: [
+            { label: "DRY_RUN=true", tone: "warn" },
+            { label: "킬스위치 정상", tone: "ok" }
+          ],
+          dry_run: true,
+          kill_switch: "normal",
+          kill_switch_label: "킬스위치 정상",
+          kill_switch_detail: "연속 3손실 아님",
+          track_states: [
+            { id: "A", state: "wait", label: "대기", detail: "후보 0" },
+            { id: "B", state: "wait", label: "대기", detail: "후보 0" },
+            { id: "C", state: "blocked", label: "차단", detail: "체제 차단" }
+          ],
+          no_entry_reason_code: "C_reference_regime_blocked",
+          no_entry_reason: "KOSPI·KOSDAQ 모두 60일선 이하 · A/B 후보 0",
+          next_scan: "2026-12-08T09:05:00+09:00"
+        },
+        holdings: [
+          {
+            symbol: "058470",
+            name: "리노공업",
+            display_name: "리노공업",
+            market: "KOSDAQ",
+            currency: "KRW",
+            qty: 40,
+            avg_price: 51400,
+            price: 52200,
+            prev_close: 51900,
+            entry_date: "2026-11-18",
+            target_weight: 0.26,
+            stop_loss: 47802,
+            take_profit: 61680,
+            exit_days_left: 41,
+            exit_days_total: 60,
+            note: "A 트랙 · 60일선 위 유지. -7% 손절, +20% 익절, 60일 시간청산."
+          },
+          {
+            symbol: "064350",
+            name: "현대로템",
+            display_name: "현대로템",
+            market: "KOSPI",
+            currency: "KRW",
+            qty: 30,
+            avg_price: 67800,
+            price: 69300,
+            prev_close: 70100,
+            entry_date: "2026-11-25",
+            target_weight: 0.25,
+            stop_loss: 63054,
+            take_profit: 81360,
+            exit_days_left: 48,
+            exit_days_total: 60,
+            note: "B 트랙 · 방산 섹터. -7% 손절, +20% 익절, 60일 시간청산."
+          }
+        ],
+        watchlist: []
+      },
+      {
+        id: "protina-8",
+        name: "프로티나 8종목",
+        short_name: "프로티나 8",
+        currency: "KRW",
+        accent: "#c084fc",
+        cash: 3400000,
+        rule: "프로티나 B안: 정배열 + 코스닥 60일선 + 눌림 재돌파. 종목별 1회 진입, 손절 2ATR(8~22%), +1R 본절, +2R 절반 익절, 20일 시간청산.",
+        status: {
+          badges: [
+            { label: "모의·섀도 전용", tone: "warn" },
+            { label: "시장·정배열 통과", tone: "ok" }
+          ],
+          market_filter: { label: "KOSDAQ > MA60", state: "pass", detail: "코스닥 60일선 상회" },
+          trend_filter: { label: "C > MA20 > MA60", state: "pass", detail: "보유 2/2 정배열" },
+          r_rules: "+1R 본절 · +2R 절반 익절",
+          exit_days_total: 20
+        },
+        holdings: [
+          {
+            symbol: "468530",
+            name: "프로티나",
+            display_name: "프로티나",
+            market: "KOSDAQ",
+            currency: "KRW",
+            qty: 30,
+            avg_price: 61200,
+            price: 63400,
+            prev_close: 62100,
+            entry_date: "2026-11-25",
+            target_weight: 0.28,
+            stop_loss: 56304,
+            take_profit: 70992,
+            exit_days_left: 8,
+            exit_days_total: 20,
+            trend_ok: true,
+            note: "B안 눌림 재돌파 · 1회 진입. +1R에서 본절, +2R에서 절반 익절."
+          },
+          {
+            symbol: "141080",
+            name: "리가켐바이오",
+            display_name: "리가켐바이오",
+            market: "KOSDAQ",
+            currency: "KRW",
+            qty: 25,
+            avg_price: 64800,
+            price: 63600,
+            prev_close: 64200,
+            entry_date: "2026-11-27",
+            target_weight: 0.23,
+            stop_loss: 59616,
+            take_profit: 75168,
+            exit_days_left: 10,
+            exit_days_total: 20,
+            trend_ok: true,
+            note: "ATR 8.30%로 손절폭 하한 8% 적용. 20일 시간청산 잔여 10일."
+          }
+        ],
+        watchlist: [
+          { symbol: "950160", name: "코오롱티슈진", market: "KOSDAQ", close: 12680, atr14_pct: 12.52, turnover_krw: 11500000000, note: "최고 변동성. 2026-07 나흘 연속 하한가 이력, 손절폭 22% 상한 빈발." },
+          { symbol: "226950", name: "올릭스", market: "KOSDAQ", close: 109700, atr14_pct: 9.94, turnover_krw: 20200000000, note: "1년 ATR14 9.94%, 20일 평균 거래대금 202억." },
+          { symbol: "310210", name: "보로노이", market: "KOSDAQ", close: 150500, atr14_pct: 9.35, turnover_krw: 13600000000, note: "1년 ATR14 9.35%, 20일 평균 거래대금 136억." },
+          { symbol: "290650", name: "셀리드", market: "KOSDAQ", close: 21600, atr14_pct: 8.91, turnover_krw: 9800000000, note: "유동성 경계(20일 98억). 체결 슬리피지 재확인 필요." },
+          { symbol: "298380", name: "에이비엘바이오", market: "KOSDAQ", close: 44300, atr14_pct: 8.11, turnover_krw: 20000000000, note: "ATR 8.11%로 규칙 하한 근접." },
+          { symbol: "086520", name: "에코프로", market: "KOSDAQ", close: 70000, atr14_pct: 7.46, turnover_krw: 54100000000, note: "참조·대형 유동성 대조군. ATR 7.46%로 8% 기준 미달." }
+        ]
+      }
+    ]
+  };
+
+  const TRACK_COLOR = { "us-a65": "#7aa2ff", "kr-v3": "#4ade80", "protina-8": "#c084fc" };
+  const TRACK_CLASS = { "us-a65": "us", "kr-v3": "kr", "protina-8": "pt" };
+  const TONE = { up: "var(--up)", down: "var(--down)" };
+
+  const params = new URLSearchParams(location.search);
+  const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const state = {
+    data: null,
+    source: "sample",
+    activeTrack: "all",
+    loading: false,
+    sheet: null,
+    lastFocus: null,
+    sheetTimer: null
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const app = $("#app");
+  const sheetRoot = $("#sheetRoot");
+  const nfKRW = new Intl.NumberFormat("ko-KR", { maximumFractionDigits: 0 });
+  const nfUSD = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  /* ── number / date helpers ─────────────────────────────────── */
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function money(v, currency = "KRW") {
+    const n = Math.abs(num(v));
+    return currency === "USD" ? "$" + nfUSD.format(n) : "₩" + nfKRW.format(Math.round(n));
+  }
+  function signedMoney(v, currency = "KRW") {
+    const n = num(v);
+    return (n > 0 ? "+" : n < 0 ? "-" : "") + money(n, currency);
+  }
+  function pct(v, digits = 2) {
+    const n = num(v);
+    return (n > 0 ? "+" : n < 0 ? "-" : "") + Math.abs(n).toFixed(digits) + "%";
+  }
+  function tone(v) {
+    const n = num(v);
+    return n > 0 ? "up" : n < 0 ? "down" : "flat";
+  }
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function seoul(iso) {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return { ymd: "--", md: "--.--", time: "--:--", weekday: "" };
+    const fmt = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+    });
+    const p = {};
+    for (const part of fmt.formatToParts(d)) if (part.type !== "literal") p[part.type] = part.value;
+    const weekday = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", weekday: "short" }).format(d);
+    return { ymd: `${p.year}-${p.month}-${p.day}`, md: `${p.month}.${p.day}`, time: `${p.hour}:${p.minute}`, weekday };
+  }
+  function shortDate(iso) {
+    if (!iso) return "—";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return String(iso);
+    const s = seoul(iso);
+    return `${s.md}`;
+  }
+  function dateTimeLabel(iso) {
+    if (!iso) return "—";
+    const s = seoul(iso);
+    return `${s.md}${s.weekday ? ` (${s.weekday})` : ""} ${s.time}`;
+  }
+  function dday(target, from) {
+    if (!target) return "";
+    const a = new Date(String(target).length === 10 ? target + "T00:00:00+09:00" : target);
+    const b = new Date(from || new Date().toISOString());
+    if (isNaN(a.getTime()) || isNaN(b.getTime())) return "";
+    const days = Math.ceil((a.getTime() - b.getTime()) / 86400000);
+    return days > 0 ? `D-${days}` : days === 0 ? "D-DAY" : `D+${-days}`;
+  }
+  function pctBetween(v, lo, hi) {
+    if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi === lo) return 50;
+    return clamp(((v - lo) / (hi - lo)) * 100, 2, 98);
+  }
+  function eok(won) {
+    if (!won) return "—";
+    const v = num(won) / 1e8;
+    return (v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")) + "억";
+  }
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+  /* ── Flask 백엔드 응답 어댑터 ─────────────────────────────────
+     GET /api/portfolio 는 {ok, exists, portfolio, tracks:{...}} 형태입니다.
+     화면 내부 스키마(tracks 배열)로 옮겨서 같은 렌더러를 씁니다.           */
+  const SERVER_TRACK_META = {
+    us_a_65_35: { id: "us-a65", name: "미국 A 65/35", short: "미국 A", accent: "#7aa2ff" },
+    kr_v3_shadow: { id: "kr-v3", name: "국장 v3 섀도", short: "국장 v3", accent: "#4ade80" },
+    protina_8: { id: "protina-8", name: "프로티나 8종목", short: "프로티나 8", accent: "#c084fc" }
+  };
+  const isKrCode = code => /^\d{6}$/.test(String(code || ""));
+  const codeCurrency = code => (isKrCode(code) ? "KRW" : "USD");
+  const codeMarket = code => (isKrCode(code) ? "KRX" : "US");
+
+  function isServerPayload(raw) {
+    return !!raw && !!raw.portfolio && !!raw.tracks && !Array.isArray(raw.tracks) &&
+      (raw.tracks.us_a_65_35 || raw.tracks.kr_v3_shadow || raw.tracks.protina_8);
+  }
+
+  function adaptServerHolding(h, trackId, currency) {
+    const code = String(h.code || h.symbol || "");
+    const avg = num(h.avg_price);
+    const priced = h.last_price != null;
+    const stop = h.stop_price != null ? num(h.stop_price) : null;
+    let take = h.take_profit_price != null ? num(h.take_profit_price) : null;
+    if (trackId === "protina-8" && stop != null && avg > stop) take = avg + 2 * (avg - stop);
+    const note = !priced
+      ? "가격이 기록되지 않아 평균단가로 평가했습니다."
+      : trackId === "kr-v3"
+        ? "A/B/C 섀도 기록. -7% 손절, +20% 익절, 60일 시간청산."
+        : trackId === "protina-8"
+          ? "프로티나 B안 기록. stop_price 기준 R 배수, 20일 시간청산."
+          : "";
+    return {
+      symbol: code,
+      name: h.name || code,
+      display_name: trackId === "us-a65" ? code : (h.name || code),
+      market: trackId === "us-a65" ? codeMarket(code) : "KRX",
+      currency: trackId === "us-a65" ? codeCurrency(code) : currency,
+      qty: num(h.qty),
+      avg_price: avg,
+      price: priced ? num(h.last_price) : avg,
+      prev_close: null,
+      entry_date: h.opened_at || null,
+      target_weight: null,
+      stop_loss: stop,
+      take_profit: take,
+      exit_days_left: h.exit_remaining_days != null ? num(h.exit_remaining_days) : null,
+      exit_days_total: h.exit_rule_days != null ? num(h.exit_rule_days) : (trackId === "kr-v3" ? 60 : trackId === "protina-8" ? 20 : null),
+      estimated: !priced,
+      note
+    };
+  }
+
+  function mapServerSignals(signals) {
+    const states = [];
+    const reasons = [];
+    let cReason = null;
+    for (const letter of ["A", "B", "C"]) {
+      const s = (signals && signals[letter]) || {};
+      const sig = s.signal != null ? String(s.signal) : null;
+      const reason = s.no_entry_reason != null ? String(s.no_entry_reason) : null;
+      if (reason) reasons.push(reason);
+      if (letter === "C" && reason) cReason = reason;
+      const noSignal = !sig || ["none", "no_entry", "no-signal", "n/a", "-"].includes(sig.toLowerCase());
+      if (!noSignal) {
+        states.push({ id: letter, state: "enter", label: "신호", detail: sig });
+      } else if (reason) {
+        const blocked = /block|차단|regime|금지|중단/i.test(reason);
+        states.push({ id: letter, state: blocked ? "blocked" : "wait", label: blocked ? "차단" : "대기", detail: reason });
+      } else {
+        states.push({ id: letter, state: "wait", label: "미확인", detail: "기록 없음" });
+      }
+    }
+    const unique = [...new Set(reasons)];
+    return {
+      states,
+      code: cReason || unique[0] || null,
+      summary: unique.length ? unique.join(" · ") : "A/B/C 신호 기록 없음"
+    };
+  }
+
+  function adaptServerPayload(payload) {
+    const portfolio = payload.portfolio || {};
+    const server = payload.tracks || {};
+    const positions = Array.isArray(portfolio.positions) ? portfolio.positions : [];
+    const tracks = [];
+    let estimated = false;
+
+    /* 미국 A 65/35 */
+    const us = server.us_a_65_35 || {};
+    const usHoldings = positions
+      .filter(p => p.track === "us_a_65_35")
+      .map(p => {
+        const h = adaptServerHolding(p, "us-a65", "USD");
+        if (h.estimated) estimated = true;
+        return h;
+      });
+    const selected = us.selected_asset || null;
+    const safeAsset = us.safe_asset || "SGOV";
+    const targetRisky = us.target && us.target.risky_weight != null ? num(us.target.risky_weight) : 0.65;
+    const targetSafe = us.target && us.target.safe_weight != null ? num(us.target.safe_weight) : 0.35;
+    const bandPp = us.target && us.target.band_pp != null ? num(us.target.band_pp) : 5;
+    const current = us.current || {};
+    const hasUsValuation = current.total_value != null && num(current.total_value) > 0 && current.risky_weight != null;
+    const bandUnknown = !hasUsValuation;
+    const bandOut = us.band_exceeded === true;
+    tracks.push({
+      id: SERVER_TRACK_META.us_a_65_35.id,
+      name: SERVER_TRACK_META.us_a_65_35.name,
+      short_name: SERVER_TRACK_META.us_a_65_35.short,
+      accent: SERVER_TRACK_META.us_a_65_35.accent,
+      currency: us.currency || "USD",
+      cash: num(us.cash),
+      rule: "월말 M12 모멘텀으로 위험자산을 고르고 65:35 목표를 ±5%p 밴드로만 맞춥니다. 밴드 안이면 주문하지 않습니다.",
+      status: {
+        badges: [{
+          label: us.status_label || "미설정",
+          tone: us.status === "paper" ? "ok" : "neutral"
+        }],
+        signal_asset: selected || "",
+        signal_month: us.signal_month || null,
+        signal_note: selected ? `M12 선택 자산 ${selected}` : "M12 선택 자산이 기록되지 않았습니다.",
+        momentum: [],
+        targets: [
+          { symbol: selected || "위험자산", target_weight: targetRisky },
+          { symbol: safeAsset, target_weight: targetSafe }
+        ],
+        band_pct: bandPp,
+        band_status: bandUnknown ? "unknown" : bandOut ? "rebalance_required" : "in_band",
+        current,
+        cash_weight: current.cash_weight != null ? num(current.cash_weight) : null,
+        drift_pp: us.drift_pp != null ? num(us.drift_pp) : null,
+        next_review: us.next_decision_date || null,
+        reason: us.reason || null,
+        band_unknown: bandUnknown,
+        band_exceeded: us.band_exceeded
+      },
+      holdings: usHoldings,
+      watchlist: []
+    });
+
+    /* 국장 v3 섀도 */
+    const kr = server.kr_v3_shadow || {};
+    const krHoldings = (kr.holdings || []).map(h => {
+      const x = adaptServerHolding(h, "kr-v3", "KRW");
+      if (x.estimated) estimated = true;
+      return x;
+    });
+    const signalMap = mapServerSignals(kr.signals);
+    const kill = kr.kill_switch_passed;
+    tracks.push({
+      id: SERVER_TRACK_META.kr_v3_shadow.id,
+      name: SERVER_TRACK_META.kr_v3_shadow.name,
+      short_name: SERVER_TRACK_META.kr_v3_shadow.short,
+      accent: SERVER_TRACK_META.kr_v3_shadow.accent,
+      currency: kr.currency || "KRW",
+      cash: num(kr.cash),
+      rule: "국장 v3 A·B·C 트랙 섀도. 손절 -7%, 익절 +20%, 60일 시간청산. DRY_RUN=true로 실주문을 보내지 않습니다.",
+      status: {
+        badges: [
+          {
+            label: kr.dry_run === true ? "DRY_RUN=true" : kr.dry_run === false ? "실주문" : "DRY_RUN 미확인",
+            tone: kr.dry_run === true ? "warn" : kr.dry_run === false ? "danger" : "neutral"
+          },
+          {
+            label: kill === true ? "킬스위치 정상" : kill === false ? "킬스위치 발동" : "킬스위치 미확인",
+            tone: kill === true ? "ok" : kill === false ? "danger" : "neutral"
+          }
+        ],
+        dry_run: kr.dry_run === true ? true : kr.dry_run === false ? false : null,
+        kill_switch: kill === true ? "normal" : kill === false ? "triggered" : "unknown",
+        kill_switch_label: kill === true ? "킬스위치 정상" : kill === false ? "킬스위치 발동" : "킬스위치 미확인",
+        kill_switch_detail: kr.kill_switch_reason || "",
+        track_states: signalMap.states,
+        no_entry_reason_code: signalMap.code || "no_entry_reason_unset",
+        no_entry_reason: signalMap.summary,
+        next_scan: null,
+        as_of: kr.as_of || null,
+        reason: kr.reason || null
+      },
+      holdings: krHoldings,
+      watchlist: []
+    });
+
+    /* 프로티나 8종목 */
+    const pt = server.protina_8 || {};
+    const market = (pt.filters && pt.filters.market) || {};
+    const marketPass = market.kosdaq_above_ma60;
+    const alignPass = pt.filters ? pt.filters.stock_alignment_passed : null;
+    const overheat = pt.filters ? pt.filters.overheat_passed : null;
+    const stateOf = v => (v === true ? "pass" : v === false ? "fail" : "unset");
+    const filterBad = marketPass === false || alignPass === false;
+    const filterKnown = marketPass === true && alignPass === true;
+    const marketDetail = market.kosdaq_close != null && market.kosdaq_ma60 != null
+      ? `코스닥 ${nfKRW.format(num(market.kosdaq_close))} / MA60 ${nfKRW.format(num(market.kosdaq_ma60))}`
+      : "값 미기록";
+    const ptHoldings = (pt.holdings || []).map(h => {
+      const x = adaptServerHolding(h, "protina-8", "KRW");
+      x.trend_ok = alignPass;
+      if (x.estimated) estimated = true;
+      return x;
+    });
+    tracks.push({
+      id: SERVER_TRACK_META.protina_8.id,
+      name: SERVER_TRACK_META.protina_8.name,
+      short_name: SERVER_TRACK_META.protina_8.short,
+      accent: SERVER_TRACK_META.protina_8.accent,
+      currency: pt.currency || "KRW",
+      cash: num(pt.cash),
+      rule: "프로티나 B안: 정배열 + 코스닥 60일선 + 눌림 재돌파. 종목별 1회 진입, 손절 2ATR(8~22%), +1R 본절, +2R 절반 익절, 20일 시간청산.",
+      status: {
+        badges: [
+          { label: "모의·섀도 전용", tone: "warn" },
+          { label: filterBad ? "필터 미통과" : filterKnown ? "시장·정배열 통과" : "필터 미확인", tone: filterBad ? "danger" : filterKnown ? "ok" : "warn" }
+        ],
+        market_filter: { label: "KOSDAQ > MA60", state: stateOf(marketPass), detail: marketDetail },
+        trend_filter: {
+          label: "C > MA20 > MA60",
+          state: stateOf(alignPass),
+          detail: alignPass === true ? "보유 종목 정배열" : alignPass === false ? "미충족" : "기록 없음"
+        },
+        overheat,
+        r_rules: "+1R 본절 · +2R 절반 익절",
+        exit_days_total: pt.exit_days != null ? num(pt.exit_days) : 20
+      },
+      holdings: ptHoldings,
+      watchlist: []
+    });
+
+    const asOf = server.updated_at || portfolio.updated_at || kr.as_of || pt.as_of || new Date().toISOString();
+    return {
+      schema_version: "1.0",
+      mode: "paper_shadow",
+      as_of: asOf,
+      source: "kis",
+      fx_usd_krw: 1465,
+      meta: {
+        exists: payload.exists !== false,
+        updated_at: server.updated_at || portfolio.updated_at || null,
+        estimated,
+        account: server.account || null
+      },
+      tracks
+    };
+  }
+
+  /* ── normalize / derive ────────────────────────────────────── */
+  function normalize(raw) {
+    const d = JSON.parse(JSON.stringify(raw || {}));
+    d.fx_usd_krw = num(d.fx_usd_krw || (d.fx && d.fx.usd_krw) || 1465) || 1465;
+    d.as_of = d.as_of || new Date().toISOString();
+    d.meta = d.meta && typeof d.meta === "object" ? d.meta : {};
+    d.tracks = Array.isArray(d.tracks) ? d.tracks : [];
+    d.tracks.forEach(t => {
+      t.id = t.id || "track-" + Math.random().toString(36).slice(2, 6);
+      t.name = t.name || t.id;
+      t.short_name = t.short_name || t.name;
+      t.currency = (t.currency || (t.holdings && t.holdings[0] && t.holdings[0].currency) || "KRW").toUpperCase();
+      t.accent = t.accent || TRACK_COLOR[t.id] || "#8fb0ff";
+      t.cash = num(t.cash);
+      t.holdings = Array.isArray(t.holdings) ? t.holdings : [];
+      t.watchlist = Array.isArray(t.watchlist) ? t.watchlist : [];
+      t.status = t.status || {};
+      t.rule = t.rule || "";
+
+      t.holdings.forEach(h => {
+        h.currency = (h.currency || t.currency || "KRW").toUpperCase();
+        h.qty = num(h.qty);
+        h.avg_price = num(h.avg_price);
+        h.price = num(h.price);
+        h.value = h.value != null ? num(h.value) : h.qty * h.price;
+        h.cost = h.qty * h.avg_price;
+        h.pnl = h.pnl != null ? num(h.pnl) : h.value - h.cost;
+        h.pnl_pct = h.pnl_pct != null ? num(h.pnl_pct) : (h.cost ? (h.pnl / h.cost) * 100 : 0);
+        if (h.change_pct != null) h.day_pct = num(h.change_pct);
+        else if (h.prev_close != null && num(h.prev_close) !== 0) h.day_pct = (h.price / num(h.prev_close) - 1) * 100;
+        else h.day_pct = null;
+        h.target_weight = h.target_weight != null ? num(h.target_weight) : null;
+        h.stop_loss = h.stop_loss != null ? num(h.stop_loss) : null;
+        h.take_profit = h.take_profit != null ? num(h.take_profit) : null;
+        h.exit_days_total = h.exit_days_total != null ? num(h.exit_days_total) : null;
+        h.exit_days_left = h.exit_days_left != null ? num(h.exit_days_left) : null;
+        h.estimated = !!h.estimated;
+        h.r_multiple = h.r_multiple != null ? num(h.r_multiple) : null;
+        h.trend_ok = h.trend_ok === true ? true : h.trend_ok === false ? false : null;
+      });
+
+      t.holdings_value = t.holdings.reduce((s, h) => s + h.value, 0);
+      t.assets = t.holdings_value + t.cash;
+      t.pnl = t.holdings.reduce((s, h) => s + h.pnl, 0);
+      t.cost = t.holdings.reduce((s, h) => s + h.cost, 0);
+      t.pnl_pct = (t.assets - t.pnl) ? (t.pnl / (t.assets - t.pnl)) * 100 : 0;
+      t.holdings.forEach(h => { h.weight = t.assets > 0 ? h.value / t.assets : 0; });
+    });
+    return d;
+  }
+
+  function trackById(id) {
+    return state.data ? state.data.tracks.find(t => t.id === id) : null;
+  }
+
+  function totals() {
+    const fx = state.data.fx_usd_krw;
+    let assets = 0, pnl = 0, cash = 0, usdAssets = 0, usdCash = 0;
+    state.data.tracks.forEach(t => {
+      const f = t.currency === "USD" ? fx : 1;
+      assets += t.holdings_value * f + t.cash * f;
+      pnl += t.pnl * f;
+      cash += t.cash * f;
+      if (t.currency === "USD") {
+        usdAssets += t.assets;
+        usdCash += t.cash;
+      }
+    });
+    return {
+      assets, pnl, cash,
+      holdings: assets - cash,
+      pnl_pct: (assets - pnl) ? (pnl / (assets - pnl)) * 100 : 0,
+      usdAssets, usdCash,
+      invest_pct: assets > 0 ? ((assets - cash) / assets) * 100 : 0
+    };
+  }
+
+  /* ── HTML fragments ────────────────────────────────────────── */
+  function trackBadge(track) {
+    return `<span class="track-badge ${TRACK_CLASS[track.id] || "pt"}">${esc(track.short_name)}</span>`;
+  }
+
+  function statusBadges(list) {
+    return (Array.isArray(list) ? list : []).map(b =>
+      `<span class="badge ${esc(b.tone || "neutral")}">${esc(b.label)}</span>`
+    ).join("");
+  }
+
+  function sourceBadge() {
+    if (state.source === "live") {
+      return `<span class="badge source-live"><i class="dot"></i>실시간 API</span>`;
+    }
+    return `<span class="badge source-sample"><i class="dot"></i>샘플 데이터</span>`;
+  }
+
+  function summaryHTML(track) {
+    const metaBadges = `${state.data.meta && state.data.meta.exists === false ? `<span class="badge warn">포트폴리오 미기록</span>` : ""}${state.data.meta && state.data.meta.estimated ? `<span class="badge warn">일부 가격 미기록</span>` : ""}`;
+    if (!track) {
+      const t = totals();
+      const cashSub = t.usdCash > 0 ? `US ${money(t.usdCash, "USD")} 포함` : "";
+      const sub = t.usdAssets > 0
+        ? `USD 자산 ${money(t.usdAssets, "USD")} · 표시 환율 ${nfUSD.format(state.data.fx_usd_krw)} · 트랙 합산`
+        : `${state.data.tracks.length}개 트랙 합산`;
+      return `
+      <section class="card summary" aria-label="전체 요약">
+        <div class="summary-top">
+          <span class="badge neutral">모의·섀도</span>
+          ${sourceBadge()}
+          ${metaBadges}
+          <span class="as-of">${esc(dateTimeLabel(state.data.as_of))} 기준</span>
+        </div>
+        <div class="summary-label">총 평가자산</div>
+        <div class="summary-asset">${money(t.assets, "KRW")}</div>
+        <div class="summary-sub">${esc(sub)}</div>
+        <div class="pnl-row">
+          <span class="pnl-pill ${tone(t.pnl)}">${signedMoney(t.pnl, "KRW")}</span>
+          <span class="pnl-pct ${tone(t.pnl)}">${pct(t.pnl_pct)}</span>
+          <span class="pnl-caption">평가손익</span>
+        </div>
+        <div class="summary-stats">
+          <div class="stat"><span>보유 평가</span><strong>${money(t.holdings, "KRW")}</strong></div>
+          <div class="stat"><span>남은 현금</span><strong>${money(t.cash, "KRW")}</strong>${cashSub ? `<em>${esc(cashSub)}</em>` : ""}</div>
+          <div class="stat"><span>투자 비중</span><strong>${pct(t.invest_pct, 1).replace("+", "")}</strong></div>
+        </div>
+      </section>`;
+    }
+
+    const isUSD = track.currency === "USD";
+    const sub = isUSD
+      ? `${money(track.assets * state.data.fx_usd_krw, "KRW")} 환산 · 표시 환율 ${nfUSD.format(state.data.fx_usd_krw)}`
+      : `보유 ${track.holdings.length}종목 · 현금 ${pct(track.assets > 0 ? (track.cash / track.assets) * 100 : 0, 1).replace("+", "")}`;
+    const cashSub = isUSD && track.cash > 0 ? `${money(track.cash * state.data.fx_usd_krw, "KRW")}` : "";
+    return `
+    <section class="card summary" aria-label="${esc(track.name)} 요약">
+      <div class="summary-top">
+        <span class="badge neutral">모의·섀도</span>
+        ${sourceBadge()}
+        ${metaBadges}
+        <span class="as-of">${esc(dateTimeLabel(state.data.as_of))} 기준</span>
+      </div>
+      <div class="summary-label">총 평가자산 <span class="summary-track" style="color:${esc(track.accent)}">${esc(track.name)}</span></div>
+      <div class="summary-asset${isUSD ? " is-usd" : ""}">${money(track.assets, track.currency)}</div>
+      <div class="summary-sub">${esc(sub)}</div>
+      <div class="pnl-row">
+        <span class="pnl-pill ${tone(track.pnl)}">${signedMoney(track.pnl, track.currency)}</span>
+        <span class="pnl-pct ${tone(track.pnl)}">${pct(track.pnl_pct)}</span>
+        <span class="pnl-caption">평가손익</span>
+      </div>
+      <div class="summary-stats">
+        <div class="stat"><span>보유 평가</span><strong>${money(track.holdings_value, track.currency)}</strong></div>
+        <div class="stat"><span>남은 현금</span><strong>${money(track.cash, track.currency)}</strong>${cashSub ? `<em>${cashSub}</em>` : ""}</div>
+        <div class="stat"><span>투자 비중</span><strong>${pct(track.assets > 0 ? (track.holdings_value / track.assets) * 100 : 0, 1).replace("+", "")}</strong></div>
+      </div>
+    </section>`;
+  }
+
+  function allocationHTML(track) {
+    const fx = state.data.fx_usd_krw;
+    let segments = [];
+    if (track) {
+      segments = track.holdings
+        .filter(h => h.value > 0)
+        .map((h, i) => ({
+          label: h.display_name || h.name,
+          weight: track.assets > 0 ? h.value / track.assets : 0,
+          color: track.accent,
+          opacity: 1 - Math.min(i, 3) * 0.18
+        }));
+      if (track.cash > 0 && track.assets > 0) {
+        segments.push({ label: "현금", weight: track.cash / track.assets, color: "#4a4a55", opacity: 1 });
+      }
+    } else {
+      segments = state.data.tracks.map(t => ({
+        label: t.name,
+        weight: (t.assets * (t.currency === "USD" ? fx : 1)) / Math.max(totals().assets, 1),
+        color: t.accent,
+        opacity: 1
+      }));
+    }
+    segments = segments.filter(s => s.weight > 0.0005);
+    if (!segments.length) return "";
+
+    const bar = segments.map(s =>
+      `<span class="alloc-seg" style="width:${(s.weight * 100).toFixed(2)}%;background:${esc(s.color)};opacity:${s.opacity}"></span>`
+    ).join("");
+    const legend = segments.map(s =>
+      `<span class="legend-item"><i class="legend-dot" style="background:${esc(s.color)}"></i>${esc(s.label)} <strong>${pct(s.weight * 100, 1).replace("+", "")}</strong></span>`
+    ).join("");
+    return `
+    <section class="card alloc-card" aria-label="자산 구성">
+      <div class="card-head"><h2>자산 구성</h2><span class="meta">평가자산 기준</span></div>
+      <div class="alloc-bar" role="img" aria-label="${esc(segments.map(s => `${s.label} ${(s.weight * 100).toFixed(0)}%`).join(", "))}">${bar}</div>
+      <div class="alloc-legend">${legend}</div>
+    </section>`;
+  }
+
+  function usBand(track) {
+    const s = track.status || {};
+    const current = s.current || {};
+    const hasCurrent = ["risky_weight", "safe_weight", "cash_weight", "total_value"]
+      .some(k => current[k] != null);
+    const unknown = !!s.band_unknown ||
+      (hasCurrent && (current.risky_weight == null || !(num(current.total_value) > 0))) ||
+      (!hasCurrent && track.assets <= 0);
+    const targets = Array.isArray(s.targets) ? s.targets : [];
+    const band = s.band_pct != null ? num(s.band_pct) : 5;
+    const rows = targets.map((x, i) => {
+      const isRisky = i === 0;
+      const isSafe = i === 1;
+      const h = track.holdings.find(y => y.symbol === x.symbol);
+      let actual = h ? h.weight * 100 : 0;
+      if (hasCurrent && isRisky && current.risky_weight != null) actual = num(current.risky_weight) * 100;
+      if (hasCurrent && isSafe && current.safe_weight != null) actual = num(current.safe_weight) * 100;
+      const target = num(x.target_weight) * 100;
+      const dev = actual - target;
+      const rowUnknown = unknown || (hasCurrent && ((isRisky && current.risky_weight == null) || (isSafe && current.safe_weight == null)));
+      return { symbol: x.symbol, target, actual, dev, inBand: Math.abs(dev) <= band, unknown: rowUnknown };
+    });
+    const out = s.band_exceeded === true || (!unknown && rows.some(r => !r.inBand));
+    return { rows, band, out, unknown, drift: s.drift_pp };
+  }
+
+  function krBlocked(track) {
+    const states = (track.status && track.status.track_states) || [];
+    return states.find(x => x.state === "blocked") || null;
+  }
+
+  function overviewHTML() {
+    const rows = state.data.tracks.map(t => {
+      const color = t.accent || TRACK_COLOR[t.id] || "#8fb0ff";
+      let badge = `<span class="badge neutral">모의</span>`;
+      let sub = t.rule ? t.rule.slice(0, 46) : "";
+      if (t.id === "us-a65") {
+        const band = usBand(t);
+        badge = `<span class="badge ${band.unknown ? "warn" : band.out ? "danger" : "ok"}">${band.unknown ? "기록 없음" : band.out ? "리밸런싱 필요" : "밴드 내"}</span>`;
+        const targets = (t.status.targets || []).map(x => `${x.symbol} ${Math.round(num(x.target_weight) * 100)}`).join(" · ");
+        sub = `${targets} · ${t.status.next_review ? `다음 판단 ${shortDate(t.status.next_review)}` : "판단일 미기록"}`;
+      } else if (t.id === "kr-v3") {
+        const blocked = krBlocked(t);
+        const dry = t.status.dry_run;
+        const dryLabel = dry === true ? "DRY_RUN=true" : dry === false ? "실주문" : "DRY_RUN 미확인";
+        const noSignals = (t.status.track_states || []).every(x => x.label === "미확인");
+        badge = `<span class="badge ${blocked ? "danger" : dry === false ? "danger" : dry === true ? "warn" : "neutral"}">${blocked ? `${blocked.id} 체제 차단` : dry === false ? "실주문" : dry === true ? "DRY_RUN" : "기록 없음"}</span>`;
+        sub = `${dryLabel} · ${noSignals ? "신호 없음" : "A/B 후보 0"} · ${t.status.kill_switch_label || "킬스위치 미확인"}`;
+      } else if (t.id === "protina-8") {
+        badge = `<span class="badge warn">모의·섀도 전용</span>`;
+        sub = `KOSDAQ > MA60 · +1R/+2R · 20일 청산`;
+      }
+      return `
+      <button class="track-row" type="button" data-action="goto" data-track="${esc(t.id)}" aria-label="${esc(t.name)} 트랙 보기">
+        <span class="track-dot" style="background:${esc(color)}"></span>
+        <span class="track-row-main"><strong>${esc(t.name)}</strong><span>${esc(sub)}</span></span>
+        <span class="track-row-side">${badge}
+          <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </span>
+      </button>`;
+    }).join("");
+    return `
+    <section class="card" aria-label="트랙 현황">
+      <div class="card-head"><h2>트랙 현황</h2><span class="meta">${state.data.tracks.length}개 트랙</span></div>
+      <div class="track-list">${rows}</div>
+    </section>`;
+  }
+
+  function trackStatusHTML(track) {
+    const s = track.status || {};
+    let body = "";
+
+    if (track.id === "us-a65") {
+      const band = usBand(track);
+      const momentumData = (s.momentum || []).filter(m => m && m.value_pct != null);
+      const momentum = momentumData.length
+        ? `<div class="momentum">${momentumData.map(m => `
+            <div class="momentum-item${m.selected ? " is-selected" : ""}">
+              <span>${esc(m.symbol)}${m.selected ? " · 선택" : ""}</span>
+              <strong class="${tone(m.value_pct)}">${pct(m.value_pct)}</strong>
+            </div>`).join("")}</div>`
+        : `<div class="signal-line"><span class="badge info">${esc(s.signal_asset || "—")}</span><span>${esc(s.signal_month ? `${s.signal_month} 신호` : (s.signal_asset ? (s.signal_note || "M12 선택 자산") : "선택 자산 미기록"))}</span></div>`;
+      const rows = band.rows.map(r => `
+        <div class="alloc-row">
+          <span class="name"><i class="legend-dot" style="background:${esc(track.accent)}"></i><span>${esc(r.symbol)}</span></span>
+          <strong>${r.unknown ? "—" : `${r.actual.toFixed(1)}%`}</strong>
+          <em class="${r.unknown ? "muted" : r.inBand ? "" : "out"}">${r.unknown ? "값 미기록" : `목표 ${r.target.toFixed(0)}% · ${r.dev > 0 ? "+" : ""}${r.dev.toFixed(1)}%p`}</em>
+        </div>`).join("");
+      const cashWeight = s.current && s.current.cash_weight != null
+        ? num(s.current.cash_weight) * 100
+        : (track.assets > 0 ? (track.cash / track.assets) * 100 : null);
+      const safeTarget = (s.targets || [])[1];
+      const safeText = safeTarget ? `완충 ${safeTarget.symbol} ${Math.round(num(safeTarget.target_weight) * 100)}%` : "완충 자산 미기록";
+      const badges = [
+        ...(s.badges || []).filter(b => !["밴드 내", "리밸런싱 필요", "평가 불가"].includes(b.label)),
+        { label: band.unknown ? "평가 불가" : band.out ? "리밸런싱 필요" : "밴드 내", tone: band.unknown ? "warn" : band.out ? "danger" : "ok" }
+      ];
+      body = `
+      <div class="status-block">
+        <div class="status-label"><span>M12 선택 자산</span><span>12개월 모멘텀</span></div>
+        ${momentum}
+        <p class="hint">${esc(s.signal_asset ? (s.signal_note || "M12 선택 자산") : "월말 M12 신호")} · ${esc(safeText)}</p>
+      </div>
+      <div class="status-block">
+        <div class="status-label"><span>목표 비중 대비 현재</span><span>밴드 ±${band.band}%p</span></div>
+        <div class="mini-alloc">${track.holdings.map(h => `<span class="alloc-seg" style="width:${(h.weight * 100).toFixed(2)}%;background:${esc(track.accent)};opacity:.95"></span>`).join("")}${cashWeight != null && cashWeight > 0 ? `<span class="alloc-seg" style="width:${cashWeight.toFixed(2)}%;background:#4a4a55"></span>` : ""}</div>
+        ${rows}
+        <div class="alloc-row">
+          <span class="name"><i class="legend-dot" style="background:#4a4a55"></i><span>현금</span></span>
+          <strong>${cashWeight == null ? "—" : `${cashWeight.toFixed(1)}%`}</strong>
+          <em class="muted">완충</em>
+        </div>
+        <div class="band-note"><span>밴드 이탈</span><strong class="${band.unknown ? "warn-text" : band.out ? "danger-text" : "ok-text"}">${band.unknown ? "평가 불가 · 가격/현금 기록 확인" : band.out ? "있음 · 리밸런싱 필요" : "없음 · 주문 불필요"}</strong></div>
+      </div>
+      <div class="status-foot"><span>다음 월말 판단일</span><strong>${s.next_review ? `${shortDate(s.next_review)} (${dday(s.next_review, state.data.as_of)})` : "—"}</strong></div>`;
+      return statusShell(badges, body, "미국 A 65/35 · 월말 판단");
+    }
+
+    if (track.id === "kr-v3") {
+      const blocked = krBlocked(track);
+      const chips = (s.track_states || []).map(x => {
+        const tag = x.state === "blocked" ? "OFF" : x.state === "enter" ? "SIGNAL" : x.label === "미확인" ? "—" : "ON";
+        return `
+        <div class="track-chip ${x.state === "blocked" ? "blocked" : x.state === "enter" ? "enter" : ""}">
+          <div class="id"><span>${esc(x.id)} 트랙</span><span>${tag}</span></div>
+          <strong>${esc(x.label || x.state)}</strong>
+          <span class="detail">${esc(x.detail || "")}</span>
+        </div>`;
+      }).join("");
+      const reason = s.no_entry_reason_code || (blocked ? "regime_blocked" : "no_signal");
+      const rawReason = s.no_entry_reason || "A/B/C 진입 후보가 없습니다.";
+      const reasonText = rawReason !== reason
+        ? rawReason
+        : reason === "C_reference_regime_blocked"
+          ? "C 트랙 기준 지수(코스피·코스닥)가 60일선 이하로 차단되었습니다."
+          : "";
+      const hasReason = reason && reason !== "no_entry_reason_unset";
+      const scanLabel = s.next_scan
+        ? `다음 스캔 ${esc(dateTimeLabel(s.next_scan))}`
+        : s.as_of ? `기록 ${esc(dateTimeLabel(s.as_of))}` : "스캔 기록 없음";
+      const killClass = s.kill_switch === "triggered" ? "danger" : s.kill_switch === "normal" ? "ok" : "warn";
+      body = `
+      <div class="status-block">
+        <div class="status-label"><span>트랙별 당일 상태</span><span>${scanLabel}</span></div>
+        <div class="track-chips">${chips || `<div class="track-chip"><strong>—</strong></div>`}</div>
+        ${hasReason ? `<div class="callout${blocked ? " danger" : ""}">
+          <div class="callout-label">오늘 미진입 사유</div>
+          <code>${esc(reason)}</code>
+          ${reasonText ? `<p>${esc(reasonText)}</p>` : ""}
+        </div>` : `<p class="hint">A/B/C 신호와 미진입 사유가 아직 기록되지 않았습니다. 기록이 추가되면 여기에 표시됩니다.</p>`}
+      </div>
+      <div class="status-block">
+        <div class="status-label"><span>리스크 관리</span><span>종목별 기준선은 카드 하단</span></div>
+        <div class="filter-row"><span class="filter-check">${checkIcon()}</span>손절 <b>-7%</b><span>보유 ${track.holdings.length}종목 적용</span></div>
+        <div class="filter-row"><span class="filter-check">${checkIcon()}</span>익절 <b>+20%</b><span>도달 시 청산</span></div>
+        <div class="filter-row"><span class="filter-check">${checkIcon()}</span>시간청산 <b>60일</b><span>잔여일 카드 표시</span></div>
+        <div class="status-foot"><span>킬스위치</span><strong class="${killClass}">${esc(s.kill_switch_label || "미확인")}${s.kill_switch_detail ? " · " + esc(s.kill_switch_detail) : ""}</strong></div>
+      </div>`;
+      return statusShell(s.badges || [], body, "국장 v3 · A/B/C 섀도");
+    }
+
+    if (track.id === "protina-8") {
+      const mf = s.market_filter || {};
+      const tf = s.trend_filter || {};
+      const okRow = (label, value, detail, state) => {
+        const cls = state === "fail" ? " off" : state === "unset" ? " unknown" : "";
+        const icon = state === "fail" ? crossIcon() : state === "unset" ? dashIcon() : checkIcon();
+        return `
+        <div class="filter-row">
+          <span class="filter-check${cls}">${icon}</span>
+          ${esc(label)} <b>${esc(value)}</b><span>${esc(detail || "")}</span>
+        </div>`;
+      };
+      const overheatText = s.overheat === true ? "통과" : s.overheat === false ? "미통과" : "미기록";
+      body = `
+      <div class="status-block">
+        <div class="status-label"><span>진입 필터</span><span>KOSDAQ · 일봉</span></div>
+        ${okRow("시장 필터", mf.label || "KOSDAQ > MA60", mf.detail || (mf.state === "fail" ? "차단" : mf.state === "unset" ? "기록 없음" : "통과"), mf.state)}
+        ${okRow("정배열", tf.label || "C > MA20 > MA60", tf.detail || (tf.state === "fail" ? "미충족" : tf.state === "unset" ? "기록 없음" : "통과"), tf.state)}
+        <p class="hint">눌림 재돌파만 진입 · 당일 +15% / 5일 +35% / 20일 이격 +45% 과열 추격 금지 · 1회 진입(분할 없음) · 과열 필터 ${overheatText}</p>
+      </div>
+      <div class="status-block">
+        <div class="status-label"><span>R 관리 · 시간청산</span><span>ATR 기반</span></div>
+        <div class="filter-row"><span class="filter-check">${checkIcon()}</span><b>+1R 본절</b><span>손절선을 진입가로</span></div>
+        <div class="filter-row"><span class="filter-check">${checkIcon()}</span><b>+2R 절반 익절</b><span>보유의 50%</span></div>
+        <div class="status-foot"><span>시간청산</span><strong>${num(s.exit_days_total) || 20}일 · 종목별 잔여일 카드 표시</strong></div>
+      </div>`;
+      return statusShell(s.badges || [], body, "프로티나 B안 · 8종목 감시");
+    }
+
+    body = `<div class="status-block"><p class="hint">${esc(track.rule || "트랙 규칙이 없습니다.")}</p></div>`;
+    return statusShell(s.badges || [], body, track.name);
+  }
+
+  function statusShell(badges, body, subtitle) {
+    return `
+    <section class="card status-card" aria-label="트랙 상태">
+      <div class="status-head">
+        <div><h2>트랙 상태</h2><p>${esc(subtitle)}</p></div>
+        <div class="status-badges">${statusBadges(badges)}</div>
+      </div>
+      ${body}
+    </section>`;
+  }
+
+  function checkIcon() {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4.5 4.5L19 7"/></svg>`;
+  }
+  function crossIcon() {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>`;
+  }
+  function dashIcon() {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M7 12h10"/></svg>`;
+  }
+
+  function usHoldingBand(track, h) {
+    const s = track.status || {};
+    const targets = Array.isArray(s.targets) ? s.targets : [];
+    const idx = targets.findIndex(x => x.symbol === h.symbol);
+    if (idx < 0) return "";
+    const current = s.current || {};
+    const hasCurrent = ["risky_weight", "safe_weight", "total_value"].some(k => current[k] != null);
+    const unknown = !!s.band_unknown || (hasCurrent && current.risky_weight == null);
+    const band = s.band_pct != null ? num(s.band_pct) : 5;
+    const target = h.target_weight != null ? h.target_weight * 100 : num(targets[idx].target_weight) * 100;
+    let actual = h.weight * 100;
+    if (hasCurrent && idx === 0 && current.risky_weight != null) actual = num(current.risky_weight) * 100;
+    if (hasCurrent && idx === 1 && current.safe_weight != null) actual = num(current.safe_weight) * 100;
+    const dev = actual - target;
+    const inBand = Math.abs(dev) <= band;
+    const zoneLeft = clamp(target - band, 0, 100);
+    const zoneRight = clamp(target + band, 0, 100);
+    return `
+    <div class="band">
+      <div class="band-bar">
+        <span class="band-zone" style="left:${zoneLeft}%;width:${Math.max(zoneRight - zoneLeft, 1)}%"></span>
+        <span class="band-target" style="left:${clamp(target, 0, 100)}%"></span>
+        <span class="band-actual" style="left:${clamp(unknown ? target : actual, 0, 100)}%"></span>
+      </div>
+      <div class="band-foot">
+        <span>목표 ${target.toFixed(0)}% · 현재 ${unknown ? "—" : `${actual.toFixed(1)}%`}</span>
+        <span class="${unknown ? "warn-text" : inBand ? "ok-text" : "danger-text"}">${unknown ? "값 미기록" : `${dev > 0 ? "+" : ""}${dev.toFixed(1)}%p · ${inBand ? "밴드 내" : "리밸런싱"}`}</span>
+      </div>
+    </div>`;
+  }
+
+  function krHoldingRisk(h) {
+    const lo = h.stop_loss, hi = h.take_profit;
+    if (lo == null || hi == null) return "";
+    const marker = pctBetween(h.price, lo, hi);
+    const entry = pctBetween(h.avg_price, lo, hi);
+    const total = h.exit_days_total || 60;
+    const left = h.exit_days_left != null ? h.exit_days_left : null;
+    const elapsed = left != null ? Math.max(total - left, 0) : null;
+    return `
+    <div class="risk">
+      <div class="risk-bar">
+        <span class="risk-fill" style="width:${marker}%"></span>
+        <span class="risk-tick" style="left:${entry}%"></span>
+        <span class="risk-mark" style="left:${marker}%"></span>
+      </div>
+      <div class="risk-labels">
+        <span>손절 <b>${money(lo, h.currency)}</b> (-7%)</span>
+        <span>${left != null ? `${total}일 중 ${elapsed}일 경과` : `60일 청산`}</span>
+        <span>익절 <b>${money(hi, h.currency)}</b> (+20%)</span>
+      </div>
+    </div>`;
+  }
+
+  function protinaHoldingRisk(h) {
+    const stop = h.stop_loss;
+    if (stop == null) return "";
+    const entry = h.avg_price;
+    const hi = h.take_profit != null ? h.take_profit : entry + 2 * (entry - stop);
+    const marker = pctBetween(h.price, stop, hi);
+    const entryPos = pctBetween(entry, stop, hi);
+    const oneR = pctBetween(entry + (entry - stop), stop, hi);
+    const r = h.r_multiple != null
+      ? h.r_multiple
+      : (entry !== stop ? (h.price - entry) / (entry - stop) : null);
+    const total = h.exit_days_total || 20;
+    const left = h.exit_days_left != null ? h.exit_days_left : null;
+    const elapsed = left != null ? Math.max(total - left, 0) : null;
+    return `
+    <div class="risk">
+      <div class="risk-bar">
+        <span class="risk-fill" style="width:${marker}%"></span>
+        <span class="risk-tick" style="left:${entryPos}%"></span>
+        <span class="risk-tick" style="left:${oneR}%"></span>
+        <span class="risk-mark" style="left:${marker}%"></span>
+      </div>
+      <div class="risk-labels">
+        <span>손절 <b>${money(stop, h.currency)}</b></span>
+        <span><b class="${r == null ? "flat" : tone(r)}">${r == null ? "—" : `${r > 0 ? "+" : ""}${r.toFixed(2)}R`}</b>${elapsed != null ? ` · ${total}일 중 ${elapsed}일` : ""}</span>
+        <span>+2R <b>${money(hi, h.currency)}</b></span>
+      </div>
+    </div>`;
+  }
+
+  function holdingHTML(track, h) {
+    const name = h.display_name || h.name;
+    const subParts = [];
+    if (h.display_name && h.display_name !== h.name) {
+      subParts.push(h.name);
+      if (h.market) subParts.push(h.market);
+    } else {
+      if (h.symbol !== name) subParts.push(h.symbol);
+      if (h.market) subParts.push(h.market);
+    }
+    const day = h.day_pct != null
+      ? `<span class="day ${tone(h.day_pct)}">${pct(h.day_pct)}</span>`
+      : `<span class="day flat">${h.estimated ? "평균단가 기준" : "기록가 기준"}</span>`;
+    let risk = "";
+    if (track.id === "us-a65") risk = usHoldingBand(track, h);
+    else if (track.id === "kr-v3") risk = krHoldingRisk(h);
+    else if (track.id === "protina-8") risk = protinaHoldingRisk(h);
+
+    return `
+    <button class="holding" type="button" data-action="holding" data-track="${esc(track.id)}" data-symbol="${esc(h.symbol)}" aria-label="${esc(name)} 상세 보기">
+      <span class="holding-head">${trackBadge(track)}<span class="market-tag">${esc(h.market || "")}</span></span>
+      <span class="holding-main">
+        <span class="holding-id">
+          <span class="holding-name">${esc(name)}</span>
+          <span class="holding-sub">${esc(subParts.join(" · "))}</span>
+        </span>
+        <span class="price-block">
+          <span class="price">${money(h.price, h.currency)}</span>
+          ${day}
+        </span>
+      </span>
+      <span class="holding-foot">
+        <span class="meta-lines">
+          <span>${nfKRW.format(h.qty)}주 · 평균 ${money(h.avg_price, h.currency)}${h.estimated ? " · 평균단가 평가" : ""}</span>
+          <span>평가 ${money(h.value, h.currency)} · 비중 ${(h.weight * 100).toFixed(1)}%</span>
+        </span>
+        <span class="pnl-block">
+          <strong class="${tone(h.pnl)}">${signedMoney(h.pnl, h.currency)}</strong>
+          <span class="${tone(h.pnl_pct)}">${pct(h.pnl_pct)}</span>
+        </span>
+      </span>
+      ${risk}
+    </button>`;
+  }
+
+  function holdingsHTML(track) {
+    const list = track ? track.holdings : state.data.tracks.flatMap(t => t.holdings.map(h => ({ track: t, h })));
+    const count = list.length;
+    if (track && count === 0) {
+      const e = emptyCopy(track);
+      return `
+      <div class="section-head"><h2>보유 종목<span class="count">0</span></h2><span>${esc(track.name)}</span></div>
+      <div class="empty">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/></svg>
+        </div>
+        <h3>${esc(e.title)}</h3>
+        <p>${e.desc}</p>
+        <button type="button" data-action="refresh">다시 불러오기</button>
+      </div>
+      ${watchlistHTML(track)}`;
+    }
+    if (!track && count === 0) {
+      const noPortfolio = state.data.meta && state.data.meta.exists === false;
+      return `
+      <div class="section-head"><h2>보유 종목<span class="count">0</span></h2><span>전체 트랙</span></div>
+      <div class="empty">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m7 15 4-4 3 3 5-6"/></svg>
+        </div>
+        <h3>${noPortfolio ? "기록된 보유 종목이 없어요" : "모든 트랙에 보유 종목이 없어요"}</h3>
+        <p>${noPortfolio ? "가상 포트폴리오에 아직 보유 종목이 없습니다. 기록이 추가되면 여기에 표시됩니다." : "오늘은 체제 필터와 신호 조건을 통과한 진입이 없습니다. 트랙 상태에서 사유를 확인하세요."}</p>
+        <button type="button" data-action="refresh">다시 불러오기</button>
+      </div>`;
+    }
+
+    const rows = track
+      ? list.slice().sort((a, b) => b.value - a.value).map(h => holdingHTML(track, h)).join("")
+      : list.slice().sort((a, b) => {
+          const av = a.h.value * (a.track.currency === "USD" ? state.data.fx_usd_krw : 1);
+          const bv = b.h.value * (b.track.currency === "USD" ? state.data.fx_usd_krw : 1);
+          return bv - av;
+        }).map(x => holdingHTML(x.track, x.h)).join("");
+
+    return `
+    <div class="section-head"><h2>보유 종목<span class="count">${count}</span></h2><span>평가금액순</span></div>
+    <div class="holdings">${rows}</div>
+    ${track ? watchlistHTML(track) : ""}`;
+  }
+
+  function emptyCopy(track) {
+    if (state.data && state.data.meta && state.data.meta.exists === false) {
+      return {
+        title: "기록된 보유 종목이 없어요",
+        desc: "가상 포트폴리오에 아직 보유 종목이 없습니다. 기록이 추가되면 여기에 표시됩니다."
+      };
+    }
+    if (track.id === "kr-v3") {
+      const s = track.status || {};
+      if (!s.no_entry_reason_code || s.no_entry_reason_code === "no_entry_reason_unset") {
+        return { title: "기록된 보유 종목이 없어요", desc: "이 트랙에 아직 보유 기록이 없습니다. 신호가 기록되면 여기에 표시됩니다." };
+      }
+      return {
+        title: "오늘은 진입 신호가 없어요",
+        desc: `<code>${esc(s.no_entry_reason_code)}</code><br>${esc(s.no_entry_reason || "A/B/C 후보가 없습니다.")}`
+      };
+    }
+    if (track.id === "us-a65") {
+      if (track.status && track.status.band_unknown) {
+        return { title: "기록된 보유 종목이 없어요", desc: "이 트랙에 아직 보유 기록이 없습니다. 기록이 추가되면 비중과 밴드를 계산합니다." };
+      }
+      return {
+        title: "이번 달 주문이 없어요",
+        desc: "목표 비중이 ±5%p 밴드 안이라 리밸런싱이 필요하지 않습니다. 다음 월말 판단일까지 유지합니다."
+      };
+    }
+    if (track.status && track.status.trend_filter && track.status.trend_filter.state === "unset") {
+      return { title: "기록된 보유 종목이 없어요", desc: "이 트랙에 아직 보유 기록이 없습니다. 진입 필터와 신호가 기록되면 여기에 표시됩니다." };
+    }
+    return {
+      title: "신호를 기다리고 있어요",
+      desc: "눌림 재돌파 신호가 확인되면 트랙 규칙에 따라 1회 진입합니다."
+    };
+  }
+
+  function watchlistHTML(track) {
+    if (!track || !track.watchlist.length) return "";
+    const chips = track.watchlist.map(w => `
+      <button class="watch-chip" type="button" data-action="watch" data-track="${esc(track.id)}" data-symbol="${esc(w.symbol)}" aria-label="${esc(w.name)} 관찰 상세">
+        <strong>${esc(w.name)}</strong>
+        <span>${esc(w.symbol)} · ATR ${num(w.atr14_pct).toFixed(1)}%</span>
+      </button>`).join("");
+    return `
+    <div class="section-head"><h2>관찰 종목<span class="count">${track.watchlist.length}</span></h2><span>미보유</span></div>
+    <div class="watch-grid">${chips}</div>`;
+  }
+
+  function footerHTML(track) {
+    const noPortfolio = state.data.meta && state.data.meta.exists === false;
+    const src = noPortfolio
+      ? "기록된 가상 포트폴리오가 없습니다. 가상 매매를 기록하면 이 화면에 표시됩니다."
+      : state.source === "live"
+        ? "가상 포트폴리오 API 기준 · 마지막 기록가로 평가 · 실제 주문 없음"
+        : "샘플 데이터 · 12/04(금) 종가와 트랙 설계값을 쓴 예시이며 실계좌 수치가 아닙니다.";
+    return `
+    <div class="footnote">
+      <p><strong>모의투자</strong> · 실제 주문이 발생하지 않습니다.<span class="sep">·</span>수익을 보장하지 않습니다.</p>
+      <p>${esc(src)}</p>
+      <p>데이터 ${esc(dateTimeLabel(state.data.as_of))} KST<span class="sep">·</span>api/portfolio · 화면 v1.0</p>
+    </div>`;
+  }
+
+  /* ── render ─────────────────────────────────────────────────── */
+  function render() {
+    if (!state.data) return;
+    const track = state.activeTrack === "all" ? null : trackById(state.activeTrack);
+    app.innerHTML = `<div class="screen">
+      ${summaryHTML(track)}
+      ${allocationHTML(track)}
+      ${track ? trackStatusHTML(track) : overviewHTML()}
+      ${holdingsHTML(track)}
+      ${footerHTML(track)}
+    </div>`;
+  }
+
+  function renderSkeleton() {
+    app.innerHTML = `<div class="screen">
+      <section class="card summary">
+        <div class="sk w30"></div><div class="sk w60 h24" style="margin-top:16px"></div><div class="sk w45" style="margin-top:12px"></div><div class="sk w75" style="margin-top:18px"></div>
+      </section>
+      <section class="card sk-card"><div class="sk w30"></div><div class="sk w75" style="margin-top:14px"></div><div class="sk w60"></div></section>
+      <section class="card sk-card"><div class="sk w30"></div><div class="sk w75" style="margin-top:14px"></div><div class="sk w75"></div><div class="sk w60"></div></section>
+    </div>`;
+  }
+
+  /* ── data load ─────────────────────────────────────────────── */
+  function applyData(raw, source) {
+    const adapted = isServerPayload(raw) ? adaptServerPayload(raw) : raw;
+    let data = normalize(adapted);
+    if (params.has("empty")) {
+      const kr = data.tracks.find(t => t.id === "kr-v3");
+      if (kr) { kr.holdings = []; kr.holdings_value = 0; kr.assets = kr.cash; kr.pnl = 0; kr.cost = 0; kr.pnl_pct = 0; }
+    }
+    state.data = data;
+    state.source = source;
+    if (state.activeTrack !== "all" && !trackById(state.activeTrack)) state.activeTrack = "all";
+    syncTabs();
+    render();
+  }
+
+  async function loadPortfolio({ manual = false } = {}) {
+    if (state.loading) return;
+    state.loading = true;
+    const btn = $("#refreshBtn");
+    btn.classList.add("is-spin");
+    btn.setAttribute("aria-busy", "true");
+
+    const forcedSample = location.protocol === "file:" || params.has("sample");
+    if (forcedSample) {
+      if (manual) await sleep(360);
+      applyData(SAMPLE, "sample");
+      state.loading = false;
+      btn.classList.remove("is-spin");
+      btn.removeAttribute("aria-busy");
+      if (manual) toast("로컬 미리보기 · 샘플 데이터입니다");
+      return;
+    }
+
+    if (!state.data) renderSkeleton();
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    try {
+      const res = await fetch("api/portfolio", {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: ctrl.signal,
+        cache: "no-store"
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const json = await res.json();
+      if (!json || json.ok === false) throw new Error((json && json.error) || "invalid response");
+      if (!(isServerPayload(json) || Array.isArray(json.tracks))) throw new Error("invalid schema");
+      applyData(json, json.source === "sample" ? "sample" : "live");
+      if (manual && state.source === "live") toast("API 데이터로 업데이트했습니다");
+    } catch (err) {
+      if (state.data && state.source === "live") {
+        if (manual) toast("업데이트 실패 · 기존 API 데이터를 유지합니다");
+      } else {
+        applyData(SAMPLE, "sample");
+        if (manual) toast("연결 실패 · 샘플 데이터로 표시합니다");
+      }
+    } finally {
+      clearTimeout(timer);
+      state.loading = false;
+      btn.classList.remove("is-spin");
+      btn.removeAttribute("aria-busy");
+    }
+  }
+
+  /* ── tabs ──────────────────────────────────────────────────── */
+  function syncTabs() {
+    document.querySelectorAll(".tab").forEach(tab => {
+      const on = tab.dataset.track === state.activeTrack;
+      tab.classList.toggle("is-active", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+      tab.tabIndex = on ? 0 : -1;
+    });
+  }
+
+  function switchTrack(id) {
+    if (!state.data || state.activeTrack === id) return;
+    if (id !== "all" && !trackById(id)) return;
+    state.activeTrack = id;
+    syncTabs();
+    render();
+    window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+  }
+
+  /* ── bottom sheet ──────────────────────────────────────────── */
+  function openHolding(trackId, symbol) {
+    const track = trackById(trackId);
+    if (!track) return;
+    const h = track.holdings.find(x => x.symbol === symbol);
+    if (!h) return;
+    state.lastFocus = document.activeElement;
+    state.sheet = { type: "holding", trackId, symbol };
+    renderSheet(holdingSheetHTML(track, h));
+  }
+
+  function openWatch(trackId, symbol) {
+    const track = trackById(trackId);
+    if (!track) return;
+    const w = track.watchlist.find(x => x.symbol === symbol);
+    if (!w) return;
+    state.lastFocus = document.activeElement;
+    state.sheet = { type: "watch", trackId, symbol };
+    renderSheet(watchSheetHTML(track, w));
+  }
+
+  function renderSheet(html) {
+    clearTimeout(state.sheetTimer);
+    sheetRoot.innerHTML = `<div class="sheet-backdrop" data-action="close-sheet"></div><div class="sheet" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">${html}</div>`;
+    document.body.classList.add("sheet-open");
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      sheetRoot.classList.add("is-open");
+      const sheet = sheetRoot.querySelector(".sheet");
+      if (sheet) sheet.focus({ preventScroll: true });
+    }));
+  }
+
+  function closeSheet() {
+    if (!state.sheet) return;
+    sheetRoot.classList.remove("is-open");
+    document.body.classList.remove("sheet-open");
+    const trigger = state.lastFocus;
+    state.sheet = null;
+    state.lastFocus = null;
+    clearTimeout(state.sheetTimer);
+    state.sheetTimer = setTimeout(() => { sheetRoot.innerHTML = ""; }, 280);
+    if (trigger && typeof trigger.focus === "function") trigger.focus({ preventScroll: true });
+  }
+
+  function sheetTop(track, title, sub) {
+    return `
+    <div class="sheet-handle"></div>
+    <div class="sheet-top">
+      <div>
+        ${trackBadge(track)}
+        <h2 class="sheet-title" id="sheetTitle">${esc(title)}</h2>
+        <p class="sheet-sub">${esc(sub)}</p>
+      </div>
+      <button class="sheet-close" type="button" data-action="close-sheet" aria-label="닫기">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>`;
+  }
+
+  function holdingSheetHTML(track, h) {
+    const name = h.display_name || h.name;
+    const sub = h.name !== name
+      ? [h.name, h.market].filter(Boolean).join(" · ")
+      : [h.symbol !== name ? h.symbol : "", h.market].filter(Boolean).join(" · ");
+    const day = h.day_pct != null
+      ? `<span class="${tone(h.day_pct)}">${pct(h.day_pct)}</span>`
+      : `<span class="flat">${h.estimated ? "평균단가 기준" : "기록가 기준"}</span>`;
+    const targetRow = (track.status && track.status.targets || []).find(x => x.symbol === h.symbol);
+    const targetPct = h.target_weight != null
+      ? h.target_weight * 100
+      : targetRow && targetRow.target_weight != null ? num(targetRow.target_weight) * 100 : null;
+    const target = targetPct != null ? `${targetPct.toFixed(0)}%` : "—";
+    let section = "";
+
+    if (track.id === "us-a65") {
+      const s = track.status || {};
+      const band = s.band_pct != null ? num(s.band_pct) : 5;
+      const targets = s.targets || [];
+      const idx = targets.findIndex(x => x.symbol === h.symbol);
+      const current = s.current || {};
+      const hasCurrent = ["risky_weight", "safe_weight", "total_value"].some(k => current[k] != null);
+      const unknown = !!s.band_unknown || (hasCurrent && current.risky_weight == null);
+      let actualPct = h.weight * 100;
+      if (hasCurrent && idx === 0 && current.risky_weight != null) actualPct = num(current.risky_weight) * 100;
+      if (hasCurrent && idx === 1 && current.safe_weight != null) actualPct = num(current.safe_weight) * 100;
+      const targetWeight = targetPct != null ? targetPct : 0;
+      const dev = actualPct - targetWeight;
+      const inBand = Math.abs(dev) <= band;
+      section = `
+      <div class="sheet-section">
+        <h3><span>목표 비중 · 밴드</span><span class="badge ${unknown ? "warn" : inBand ? "ok" : "danger"}">${unknown ? "평가 불가" : inBand ? "밴드 내" : "리밸런싱 필요"}</span></h3>
+        <div class="kv"><span>목표 비중</span><strong>${targetWeight.toFixed(0)}%</strong></div>
+        <div class="kv"><span>현재 비중</span><strong>${unknown ? "—" : `${actualPct.toFixed(1)}% (${dev > 0 ? "+" : ""}${dev.toFixed(1)}%p)`}</strong></div>
+        <div class="kv"><span>허용 밴드</span><strong>±${band}%p</strong></div>
+        <div class="kv"><span>진입일</span><strong>${esc(h.entry_date || "—")}</strong></div>
+        <div class="kv"><span>다음 월말 판단일</span><strong>${s.next_review ? `${shortDate(s.next_review)} (${dday(s.next_review, state.data.as_of)})` : "—"}</strong></div>
+        <p class="sheet-note">${esc(h.note || "")}${h.note && track.rule ? " " : ""}${esc(track.rule || "")}</p>
+      </div>`;
+    } else if (track.id === "kr-v3") {
+      const total = h.exit_days_total || 60;
+      const left = h.exit_days_left != null ? h.exit_days_left : null;
+      const elapsed = left != null ? Math.max(total - left, 0) : null;
+      const dry = track.status ? track.status.dry_run : undefined;
+      const dryLabel = dry === true ? "DRY_RUN=true" : dry === false ? "실주문" : "DRY_RUN 미확인";
+      section = `
+      <div class="sheet-section">
+        <h3><span>손절 · 익절 · 시간청산</span><span class="badge ${dry === false ? "danger" : "warn"}">${dryLabel}</span></h3>
+        <div class="kv"><span>손절가 (-7%)</span><strong class="down">${h.stop_loss != null ? money(h.stop_loss, h.currency) : "—"}</strong></div>
+        <div class="kv"><span>익절가 (+20%)</span><strong class="up">${h.take_profit != null ? money(h.take_profit, h.currency) : "—"}</strong></div>
+        <div class="kv"><span>60일 청산</span><strong>${left != null ? `${elapsed}일 경과 · ${left}일 남음` : "—"}</strong></div>
+        <div class="kv"><span>진입일</span><strong>${esc(h.entry_date || "—")}</strong></div>
+        <div class="kv"><span>실주문</span><strong>${dry === true ? "없음 · 섀도 기록" : dry === false ? "설정됨 · 확인 필요" : "미확인"}</strong></div>
+        <p class="sheet-note">${esc(h.note || "")}</p>
+      </div>`;
+    } else if (track.id === "protina-8") {
+      const stop = h.stop_loss;
+      const hi = h.take_profit != null ? h.take_profit : (stop != null ? h.avg_price + 2 * (h.avg_price - stop) : null);
+      const r = h.r_multiple != null
+        ? h.r_multiple
+        : (stop != null && h.avg_price !== stop ? (h.price - h.avg_price) / (h.avg_price - stop) : null);
+      const total = h.exit_days_total || 20;
+      const left = h.exit_days_left != null ? h.exit_days_left : null;
+      const elapsed = left != null ? Math.max(total - left, 0) : null;
+      const trendState = track.status && track.status.trend_filter ? track.status.trend_filter.state : "unset";
+      const trendText = trendState === "pass" ? "C > MA20 > MA60" : trendState === "fail" ? "미충족" : "기록 없음";
+      const trendClass = trendState === "pass" ? "ok-text" : trendState === "fail" ? "danger-text" : "warn-text";
+      section = `
+      <div class="sheet-section">
+        <h3><span>R 배수 · 시간청산</span><span class="badge warn">모의·섀도 전용</span></h3>
+        <div class="kv"><span>현재 R</span><strong class="${r == null ? "flat" : tone(r)}">${r == null ? "—" : `${r > 0 ? "+" : ""}${r.toFixed(2)}R`}</strong></div>
+        <div class="kv"><span>손절가 (ATR)</span><strong>${stop != null ? money(stop, h.currency) : "—"}</strong></div>
+        <div class="kv"><span>+2R 절반 익절</span><strong>${hi != null ? money(hi, h.currency) : "—"}</strong></div>
+        <div class="kv"><span>20일 청산</span><strong>${left != null ? `${elapsed}일 경과 · ${left}일 남음` : "—"}</strong></div>
+        <div class="kv"><span>정배열</span><strong class="${trendClass}">${trendText}</strong></div>
+        <div class="kv"><span>진입일</span><strong>${esc(h.entry_date || "—")}</strong></div>
+        <p class="sheet-note">${esc(h.note || "")}${h.note && track.rule ? " " : ""}${esc(track.rule || "")}</p>
+      </div>`;
+    }
+
+    return `
+    ${sheetTop(track, name, sub)}
+    <div class="sheet-price">
+      <strong>${money(h.price, h.currency)}</strong>
+      ${day}
+      <em class="${tone(h.pnl)}">${signedMoney(h.pnl, h.currency)} (${pct(h.pnl_pct)})</em>
+    </div>
+    <div class="sheet-grid">
+      <div class="sheet-cell"><span>평가금액</span><strong>${money(h.value, h.currency)}</strong></div>
+      <div class="sheet-cell"><span>평가손익</span><strong class="${tone(h.pnl)}">${signedMoney(h.pnl, h.currency)}</strong></div>
+      <div class="sheet-cell"><span>수익률</span><strong class="${tone(h.pnl_pct)}">${pct(h.pnl_pct)}</strong></div>
+      <div class="sheet-cell"><span>평균단가</span><strong>${money(h.avg_price, h.currency)}</strong></div>
+      <div class="sheet-cell"><span>보유수량</span><strong>${nfKRW.format(h.qty)}주</strong></div>
+      <div class="sheet-cell"><span>비중${targetPct != null ? " / 목표" : ""}</span><strong>${(h.weight * 100).toFixed(1)}%${targetPct != null ? ` / ${targetPct.toFixed(0)}%` : ""}</strong></div>
+    </div>
+    ${section}
+    <div class="sheet-actions"><button class="btn" type="button" data-action="close-sheet">닫기</button></div>`;
+  }
+
+  function watchSheetHTML(track, w) {
+    return `
+    ${sheetTop(track, w.name, `${w.symbol} · ${w.market || "KOSDAQ"} · 관찰 중`)}
+    <div class="sheet-price">
+      <strong>${money(w.close, "KRW")}</strong>
+      <span class="flat">12/04 종가</span>
+      <em class="warn-text">미보유</em>
+    </div>
+    <div class="sheet-grid">
+      <div class="sheet-cell"><span>ATR14</span><strong>${num(w.atr14_pct).toFixed(2)}%</strong></div>
+      <div class="sheet-cell"><span>20일 평균 거래대금</span><strong>${eok(w.turnover_krw)}</strong></div>
+      <div class="sheet-cell"><span>시장</span><strong>${esc(w.market || "KOSDAQ")}</strong></div>
+      <div class="sheet-cell"><span>상태</span><strong>신호 대기</strong></div>
+    </div>
+    <div class="sheet-section">
+      <h3><span>관찰 메모</span><span class="badge warn">모의·섀도 전용</span></h3>
+      <p class="sheet-note" style="margin-top:0;padding-top:0;border-top:0">${esc(w.note || "")}</p>
+      <p class="sheet-note">아직 보유하지 않았습니다. 정배열·시장 필터·눌림 재돌파가 확인되면 트랙 규칙에 따라 1회 진입합니다.</p>
+    </div>
+    <div class="sheet-actions"><button class="btn" type="button" data-action="close-sheet">닫기</button></div>`;
+  }
+
+  /* ── toast ─────────────────────────────────────────────────── */
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $("#toast");
+    el.textContent = msg;
+    el.classList.add("is-show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("is-show"), 2100);
+  }
+
+  /* ── events ────────────────────────────────────────────────── */
+  document.addEventListener("click", e => {
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const action = el.dataset.action;
+    if (action === "close-sheet") { closeSheet(); return; }
+    if (action === "refresh") { loadPortfolio({ manual: true }); return; }
+    if (action === "tab" || action === "goto") {
+      switchTrack(el.dataset.track);
+      if (action === "tab") el.focus({ preventScroll: true });
+      return;
+    }
+    if (action === "holding") { openHolding(el.dataset.track, el.dataset.symbol); return; }
+    if (action === "watch") { openWatch(el.dataset.track, el.dataset.symbol); return; }
+  });
+
+  $("#refreshBtn").addEventListener("click", () => loadPortfolio({ manual: true }));
+
+  const tabs = $("#tabs");
+  tabs.addEventListener("click", e => {
+    const tab = e.target.closest(".tab");
+    if (tab) switchTrack(tab.dataset.track);
+  });
+  tabs.addEventListener("keydown", e => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    const list = [...tabs.querySelectorAll(".tab")];
+    const i = list.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    const next = list[(i + (e.key === "ArrowRight" ? 1 : -1) + list.length) % list.length];
+    next.focus({ preventScroll: true });
+    switchTrack(next.dataset.track);
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && state.sheet) closeSheet();
+    if (e.key === "Tab" && state.sheet) {
+      const focusables = [...sheetRoot.querySelectorAll("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])")]
+        .filter(x => !x.disabled && x.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  // 디버그/검증용 최소 훅 (읽기 + 트랙 전환 + 시트 열기)
+  window.__stockTracker = {
+    get sample() { return SAMPLE; },
+    get data() { return state.data; },
+    get activeTrack() { return state.activeTrack; },
+    get source() { return state.source; },
+    switchTrack,
+    openHolding,
+    openWatch,
+    closeSheet
+  };
+
+  /* ── init ──────────────────────────────────────────────────── */
+  syncTabs();
+  loadPortfolio();
+})();
+</script>
+</body>
+</html>
