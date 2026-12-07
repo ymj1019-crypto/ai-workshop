@@ -1201,7 +1201,17 @@
         exit_days_total: pt.exit_days != null ? num(pt.exit_days) : 20
       },
       holdings: ptHoldings,
-      watchlist: []
+      watchlist: (Array.isArray(pt.watchlist) ? pt.watchlist : [])
+        .filter(w => w && w.code)
+        .map(w => ({
+          symbol: String(w.code),
+          name: w.name || String(w.code),
+          market: w.market || "KOSDAQ",
+          close: w.close != null ? num(w.close) : null,
+          atr14_pct: w.atr14_pct != null ? num(w.atr14_pct) : null,
+          turnover_krw: w.turnover_krw != null ? num(w.turnover_krw) : null,
+          note: w.note || ""
+        }))
     });
 
     const asOf = server.updated_at || portfolio.updated_at || kr.as_of || pt.as_of || new Date().toISOString();
@@ -1212,7 +1222,8 @@
       source: "kis",
       fx_usd_krw: 1465,
       meta: {
-        exists: payload.exists !== false,
+        exists: payload.exists !== false || payload.seeded === true,
+        seeded: payload.seeded === true,
         updated_at: server.updated_at || portfolio.updated_at || null,
         estimated,
         account: server.account || null
@@ -1325,7 +1336,7 @@
   }
 
   function summaryHTML(track) {
-    const metaBadges = `${quoteBadge()}${state.data.meta && state.data.meta.exists === false ? `<span class="badge warn">포트폴리오 미기록</span>` : ""}${state.data.meta && state.data.meta.estimated ? `<span class="badge warn">일부 가격 미기록</span>` : ""}`;
+    const metaBadges = `${quoteBadge()}${state.data.meta && state.data.meta.seeded ? `<span class="badge neutral">초기 기록</span>` : ""}${state.data.meta && state.data.meta.exists === false ? `<span class="badge warn">포트폴리오 미기록</span>` : ""}${state.data.meta && state.data.meta.estimated ? `<span class="badge warn">일부 가격 미기록</span>` : ""}`;
     if (!track) {
       const t = totals();
       const cashSub = t.usdCash > 0 ? `US ${money(t.usdCash, "USD")} 포함` : "";
@@ -1863,12 +1874,15 @@
 
   function footerHTML(track) {
     const noPortfolio = state.data.meta && state.data.meta.exists === false;
+    const seeded = state.data.meta && state.data.meta.seeded === true;
     const src = noPortfolio
       ? "기록된 가상 포트폴리오가 없습니다. 가상 매매를 기록하면 이 화면에 표시됩니다."
       : state.source === "live"
         ? (state.quotes
           ? `가상 포트폴리오 API 기준 · 현재가는 ${state.quotes.source} 공개 시세 ${dateTimeLabel(state.quotes.at)} · 실제 주문 없음`
-          : "가상 포트폴리오 API 기준 · 마지막 기록가로 평가 · 실제 주문 없음")
+          : (seeded
+            ? "초기 기록 기준 · 12/7(월) 섀도·모의 상태 · 실제 주문 없음"
+            : "가상 포트폴리오 API 기준 · 마지막 기록가로 평가 · 실제 주문 없음"))
         : "샘플 데이터 · 12/04(금) 종가와 트랙 설계값을 쓴 예시이며 실계좌 수치가 아닙니다.";
     return `
     <div class="footnote">
@@ -2008,6 +2022,21 @@
     if (state.activeTrack !== "all" && !trackById(state.activeTrack)) state.activeTrack = "all";
     syncTabs();
     render();
+  }
+
+  /* 피클 미니앱은 화면을 열 때 GET api/load 의 답을 window.initialData 로 먼저 준다.
+     있으면 그 값으로 바로 그리고(빈 화면 없이), 이어서 api/portfolio·api/quote 를 새로 받는다. */
+  function paintInitialData() {
+    if (location.protocol === "file:" || params.has("sample")) return false;
+    const initial = window.initialData;
+    if (!initial || typeof initial !== "object") return false;
+    if (!(isServerPayload(initial) || Array.isArray(initial.tracks))) return false;
+    try {
+      applyData(initial, "live");
+      return true;
+    } catch (err) {
+      return false;
+    }
   }
 
   async function loadPortfolio({ manual = false } = {}) {
@@ -2332,7 +2361,13 @@
 
   /* ── init ──────────────────────────────────────────────────── */
   syncTabs();
+  paintInitialData();
   loadPortfolio();
+
+  /* 탭에 돌아오면(다른 탭에 다녀옴) 보유 시세를 다시 받아 옵니다. */
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.data && !state.loading) loadPortfolio();
+  });
 })();
 </script>
 </body>

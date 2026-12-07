@@ -16,11 +16,13 @@ PORT=8080 python app.py           # 포트 변경
 HOST=0.0.0.0 python app.py        # 같은 네트워크의 휴대폰에서 접속
 ```
 
-포트폴리오 파일은 기본 `miniapp/stock-tracker/data/portfolio.json` 이고, 없으면 빈 포트폴리오로 시작합니다. 개인 가상 기록이므로 `.gitignore` 에 넣었습니다. 빈 템플릿을 복사해 쓰면 됩니다.
+포트폴리오 파일은 기본 **현재 작업 디렉터리의 `data/portfolio.json`** 이고(`STOCK_TRACKER_DATA_DIR`로 바꿀 수 있음), 없으면 12/7 KST 시드로 화면을 채운 뒤 파일로 저장하지 않습니다. 피클 미니앱 백엔드는 요청마다 새로 시작되고 작업 디렉터리가 곧 이 앱의 데이터 폴더라 `__file__` 옆이 아니라 `os.getcwd()/data`를 씁니다. 개인 가상 기록이므로 `.gitignore` 에 넣었습니다. 빈 템플릿을 복사해 쓰면 됩니다.
 
 ```bash
 mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 ```
+
+> 시드(`SEED_PORTFOLIO`)는 12/7(월) 실제 상태입니다: 미국 A 65/35는 모의계좌·앱키 발급 전이라 보유 0($7,500 가상금), 국장 v3 섀도는 `DRY_RUN=true` 75회 스캔·실주문 0건, 프로티나 8종목은 모의·섀도 전용 관심종목. 시드는 저장하지 않고, `POST /api/portfolio`로 기록이 생기면 그 파일이 우선합니다.
 
 > GitHub Pages(`https://ymj1019-crypto.github.io/ai-workshop/`)는 정적 호스팅이라 이 Flask 앱을 실행하지 못합니다. 페이지에는 코드·README만 공개되고, 실제 API는 이 앱을 실행한 곳(집 PC, 서버, 피클 미니앱 백엔드)에서 돕니다.
 
@@ -28,6 +30,7 @@ mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
+| GET | `/api/load` | 미니앱 첫 화면용 초기 데이터(`window.initialData`) — `/api/portfolio`와 같은 내용, 매번 바뀌는 시각 필드 없음 |
 | GET | `/api/portfolio` | 가상 포트폴리오 + 세 트랙 상태(`tracks`) |
 | POST | `/api/portfolio` | 가상 포트폴리오 저장(전체 교체, JSON 본문) |
 | GET | `/api/quote?codes=005930,SPYM` | 공개 시세 조회(콤마 구분, 최대 30개) |
@@ -35,7 +38,7 @@ mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 | GET | `/healthz` | 아주 가벼운 생존 확인 |
 | GET | `/` | `index.html` 있으면 그 화면, 없으면 API 안내 |
 
-모든 `/api/*` 응답은 CORS(`Access-Control-Allow-Origin: *`)를 허용하므로 다른 오리진의 미니앱 화면에서 `fetch` 할 수 있습니다.
+모든 `/api/*` 응답은 `Access-Control-Allow-Origin: *` 를 돌려주므로 다른 오리진(로컬 미리보기 등)에서 `fetch` 할 수 있습니다. `flask-cors` 없이 `after_request` 한 줄로 처리합니다.
 
 ### `GET /api/portfolio`
 

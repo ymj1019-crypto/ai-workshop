@@ -6,9 +6,11 @@
   2) 공개 시세를 조회해 프런트(미니앱)에 돌려준다.
   3) 포트폴리오 파일에 기록된 값만으로 세 트랙(미국 A 65/35 · 한국장 v3 섀도 ·
      프로티나 8종목)의 현재 상태를 계산해 함께 돌려준다.
+  4) GET /api/load 는 피클이 첫 화면에 넣는 window.initialData 용이다(시각 필드 없음).
 
 원칙
-  - 실제 계좌·매매 코드를 읽지 않는다. 이 앱이 아는 것은 portfolio.json 뿐이다.
+  - 실제 계좌·매매 코드를 읽지 않는다. 이 앱이 아는 것은 portfolio.json 과, 파일이
+    없을 때 첫 화면을 채우는 시드(SEED_PORTFOLIO) 뿐이다.
   - 기록되지 않은 값은 지어내지 않고 null + source "unset" 으로 표시한다.
   - 시세는 소스가 준 값을 그대로 쓴다(임의 보정 없음). 실패는 실패로 알린다.
 
@@ -29,7 +31,7 @@
 
 환경변수 (이름만; 값은 커밋하지 않는다)
   PORT, HOST                     실행 포트/바인드 주소
-  STOCK_TRACKER_DATA_DIR         포트폴리오 JSON 폴더
+  STOCK_TRACKER_DATA_DIR         포트폴리오 JSON 폴더 (기본: 현재 작업 디렉터리의 data/)
   STOCK_TRACKER_QUOTE_PROVIDER   auto(기본) | unconfigured | sample
   STOCK_TRACKER_QUOTE_TTL        시세 캐시 TTL 초 (기본 20)
   STOCK_TRACKER_QUOTE_TIMEOUT    시세 요청 타임아웃 초 (기본 4)
@@ -61,18 +63,19 @@ from pathlib import Path
 from typing import Any
 
 from flask import Flask, jsonify, request, send_from_directory
-from flask_cors import CORS
 
 # ---------------------------------------------------------------------------
 # 기본 설정
 # ---------------------------------------------------------------------------
 
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = Path(os.environ.get("STOCK_TRACKER_DATA_DIR", str(BASE_DIR / "data"))).resolve()
+# 피클 미니앱 백엔드는 요청마다 새로 시작되고 현재 작업 디렉터리가 곧 이 앱의
+# 데이터 폴더다. 그래서 __file__ 옆이 아니라 os.getcwd() 아래 data/ 를 쓴다.
+DATA_DIR = Path(os.environ.get("STOCK_TRACKER_DATA_DIR") or (Path.cwd() / "data")).resolve()
 PORTFOLIO_FILE = DATA_DIR / "portfolio.json"
 
 APP_NAME = "stock-tracker"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 KST = timezone(timedelta(hours=9))
 
 QUOTE_TTL_SECONDS = int(os.environ.get("STOCK_TRACKER_QUOTE_TTL", "20"))
@@ -103,9 +106,74 @@ KR_V3_TAKE_PROFIT_PCT = 20.0
 KR_V3_EXIT_DAYS = 60
 PROTINA_EXIT_DAYS = 20
 
-UA = "Mozilla/5.0 (compatible; stock-tracker-miniapp/0.2; +https://github.com/ymj1019-crypto/ai-workshop)"
+UA = "Mozilla/5.0 (compatible; stock-tracker-miniapp/0.3; +https://github.com/ymj1019-crypto/ai-workshop)"
 
 log = logging.getLogger(APP_NAME)
+
+# ---------------------------------------------------------------------------
+# 첫 화면 시드 (2026-12-07 KST 기록)
+#   portfolio.json 이 아직 없을 때만 이 값으로 화면을 채운다(파일로 저장하지 않는다).
+#   실제 상황만 적는다: 미국 A 65/35는 모의 계좌·앱키 발급 전이라 보유 0,
+#   국장 v3 섀도는 DRY_RUN=true 로 12/7 75회 스캔·실주문 0건, 프로티나 8종목은
+#   모의·섀도 전용 관심종목이다. 기록되지 않은 값은 비워 둔다.
+# ---------------------------------------------------------------------------
+
+SEED_PORTFOLIO: dict[str, Any] = {
+    "currency": "KRW",
+    "cash": 0,
+    "positions": [],
+    "updated_at": "2026-12-07T15:35:00+09:00",
+    "tracks": {
+        "us_a_65_35": {
+            "status": "ready",
+            "selected_asset": "SPYM",
+            "safe_asset": "SGOV",
+            "signal_month": "2026-12",
+            "target_risky_weight": 0.65,
+            "target_safe_weight": 0.35,
+            "band_pp": 5,
+            "next_decision_date": "2026-12-31",
+            "cash": 7500,
+            "currency": "USD",
+            "note": "12월 M12 신호 SPYM · 목표 65:35 · 모의계좌 발급 전",
+        },
+        "kr_v3_shadow": {
+            "dry_run": True,
+            "kill_switch_passed": True,
+            "kill_switch_reason": "정상",
+            "as_of": "2026-12-07T15:35:00+09:00",
+            "signals": {
+                "A": {"signal": "none", "no_entry_reason": "12/7 75회 스캔 · 진입 0 · 실주문 0건"},
+                "B": {"signal": "none", "no_entry_reason": "12/7 75회 스캔 · 진입 0 · 실주문 0건"},
+                "C": {"signal": "none", "no_entry_reason": "C_reference_regime_blocked"},
+            },
+        },
+        "protina_8": {
+            "mode": "shadow",
+            "market": {"kosdaq_close": 707.27, "kosdaq_ma60": 761.8},
+            "exit_days": 20,
+            "watchlist": [
+                {"code": "468530", "name": "프로티나", "market": "KOSDAQ", "close": 63400,
+                 "atr14_pct": 10.43, "turnover_krw": 16300000000, "note": "기준 종목. 20일 거래대금 163억"},
+                {"code": "950160", "name": "코오롱티슈진", "market": "KOSDAQ", "close": 12680,
+                 "atr14_pct": 12.52, "turnover_krw": 11500000000, "note": "최고 변동성. 하한가 이력, 손절폭 22% 빈발"},
+                {"code": "226950", "name": "올릭스", "market": "KOSDAQ", "close": 109700,
+                 "atr14_pct": 9.94, "turnover_krw": 20200000000, "note": "ATR 9.94, 20일 거래대금 202억"},
+                {"code": "310210", "name": "보로노이", "market": "KOSDAQ", "close": 150500,
+                 "atr14_pct": 9.35, "turnover_krw": 13600000000, "note": "ATR 9.35, 20일 거래대금 136억"},
+                {"code": "290650", "name": "셀리드", "market": "KOSDAQ", "close": 21600,
+                 "atr14_pct": 8.91, "turnover_krw": 9800000000, "note": "유동성 경계(20일 98억). 슬리피지 재확인"},
+                {"code": "141080", "name": "리가켐바이오", "market": "KOSDAQ", "close": 63600,
+                 "atr14_pct": 8.3, "turnover_krw": 18800000000, "note": "ATR 8.30으로 손절폭이 좁은 편"},
+                {"code": "298380", "name": "에이비엘바이오", "market": "KOSDAQ", "close": 44300,
+                 "atr14_pct": 8.11, "turnover_krw": 20000000000, "note": "ATR 8.11로 규칙 하한 근접"},
+                {"code": "086520", "name": "에코프로", "market": "KOSDAQ", "close": 70000,
+                 "atr14_pct": 7.46, "turnover_krw": 54100000000, "note": "대형 유동성 대조군. ATR 8% 기준 미달"},
+            ],
+        },
+    },
+}
+SEED_UPDATED_AT = SEED_PORTFOLIO["updated_at"]
 
 
 # ---------------------------------------------------------------------------
@@ -732,6 +800,27 @@ def _sanitize_tracks(raw: Any) -> tuple[dict, list[str]]:
             block["market"] = m
         if pt.get("as_of") is not None:
             block["as_of"] = str(pt["as_of"])[:40]
+        watch = pt.get("watchlist")
+        if isinstance(watch, list):
+            items: list[dict[str, Any]] = []
+            for raw_item in watch[:12]:
+                if not isinstance(raw_item, dict):
+                    continue
+                code = str(raw_item.get("code") or "").strip()
+                if not CODE_RE.match(code):
+                    continue
+                item: dict[str, Any] = {"code": code.upper()}
+                for key in ("name", "market", "note"):
+                    if raw_item.get(key) is not None:
+                        item[key] = str(raw_item[key])[:80]
+                for key in ("close", "atr14_pct", "turnover_krw"):
+                    if raw_item.get(key) is not None:
+                        try:
+                            item[key] = num(raw_item[key])
+                        except (TypeError, ValueError):
+                            errors.append(f"tracks.protina_8.watchlist.{code}.{key} 는 숫자여야 합니다.")
+                items.append(item)
+            block["watchlist"] = items
         _apply_track_money(block, pt, "protina_8", errors)
         out["protina_8"] = block
 
@@ -790,9 +879,7 @@ def _validate_portfolio(payload: Any) -> tuple[dict | None, list[str]]:
     }, []
 
 
-def load_portfolio(path: Path) -> tuple[dict, bool]:
-    if not path.exists():
-        return empty_portfolio(), False
+def _read_portfolio_dict(path: Path) -> dict:
     try:
         with path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
@@ -804,7 +891,25 @@ def load_portfolio(path: Path) -> tuple[dict, bool]:
     if errors:
         raise ValueError("포트폴리오 파일 형식이 올바르지 않습니다: " + "; ".join(errors))
     normalized["updated_at"] = data.get("updated_at") or normalized["updated_at"]
-    return normalized, True
+    return normalized
+
+
+def load_portfolio(path: Path, seed: dict | None = None) -> tuple[dict, bool, bool]:
+    """(portfolio, file_exists, seeded) 를 돌려준다.
+
+    portfolio.json 이 없으면 시드(있으면)로 첫 화면을 채운다. 시드는 저장하지 않는다.
+    저장은 POST /api/portfolio 로만 일어난다.
+    """
+    if not path.exists():
+        if seed is not None:
+            normalized, errors = _validate_portfolio(seed)
+            if errors:
+                log.warning("시드 포트폴리오가 올바르지 않습니다: %s", "; ".join(errors))
+            elif normalized is not None:
+                normalized["updated_at"] = seed.get("updated_at") or SEED_UPDATED_AT
+                return normalized, False, True
+        return empty_portfolio(), False, False
+    return _read_portfolio_dict(path), True, False
 
 
 _PORTFOLIO_LOCK = threading.Lock()
@@ -936,9 +1041,16 @@ def _us_a_track(portfolio: dict, raw: dict, today: date) -> dict:
 
     total = scope["total"]
     reason = scope["issue"]
+    # 모의 준비·일시정지 단계에서 보유가 없으면 65/35 밴드를 판정하지 않는다.
+    # (현금만 있는 상태를 '리밸런싱 필요'로 보여 주면 아직 시작하지 않은 트랙을 오해하게 된다)
+    ready_without_positions = not positions and str(status or "") in ("", "ready", "paused")
+    if ready_without_positions:
+        total = None
     if reason is None and total is None:
         if scope["unpriced"]:
             reason = "가격이 기록되지 않은 종목이 있습니다: " + ", ".join(scope["unpriced"])
+        elif ready_without_positions:
+            reason = "아직 모의 매매 기록이 없습니다(모의 준비)"
         else:
             reason = "평가액을 계산할 수 없습니다"
 
@@ -1218,6 +1330,20 @@ def _protina_track(portfolio: dict, raw: dict, today: date) -> dict:
 
     mode_label = {"shadow": "섀도", "paper": "모의", "live": "실주문"}.get(str(mode), "미확인")
 
+    watchlist: list[dict] = []
+    for w in raw.get("watchlist") or []:
+        if not isinstance(w, dict) or not w.get("code"):
+            continue
+        watchlist.append({
+            "code": str(w["code"]),
+            "name": w.get("name") or str(w["code"]),
+            "market": w.get("market") or "KOSDAQ",
+            "close": w.get("close"),
+            "atr14_pct": w.get("atr14_pct"),
+            "turnover_krw": w.get("turnover_krw"),
+            "note": w.get("note") or "",
+        })
+
     return {
         "id": "protina_8",
         "label": TRACK_LABELS["protina_8"],
@@ -1238,6 +1364,7 @@ def _protina_track(portfolio: dict, raw: dict, today: date) -> dict:
         },
         "cash_weight": cash_weight,
         "holdings": holdings,
+        "watchlist": watchlist,
         "as_of": raw.get("as_of"),
         "reason": scope["issue"],
         "sources": sources,
@@ -1377,6 +1504,8 @@ def create_app(config: dict | None = None) -> Flask:
         app.config.update(config)
 
     portfolio_file = Path(app.config.get("PORTFOLIO_FILE") or PORTFOLIO_FILE)
+    seed_config = app.config.get("SEED_PORTFOLIO", SEED_PORTFOLIO)
+    seed = seed_config if isinstance(seed_config, dict) and seed_config else None
     ttl = int(app.config.get("QUOTE_TTL_SECONDS") or QUOTE_TTL_SECONDS)
     provider = app.config.get("QUOTE_PROVIDER") or build_quote_provider()
     cache = QuoteCache(ttl)
@@ -1387,9 +1516,19 @@ def create_app(config: dict | None = None) -> Flask:
         "quote_cache": cache,
     }
 
-    # 미니앱은 다른 오리진(피클 앱 안 화면)에서 fetch 하므로 /api/* 만 열어 둔다.
-    # 인증 정보·개인키가 없고 실제 계좌와 연결되지 않는 가상 기록 API 다.
-    CORS(app, resources={r"/api/*": {"origins": "*"}}, methods=["GET", "POST", "OPTIONS"])
+    # 미니앱 화면은 같은 오리진의 상대경로(api/...)로 부른다. 다른 오리진에서
+    # 열어 보는 경우를 위해 읽기 응답에만 열어 두고, 의존성(flask-cors)은 쓰지 않는다.
+    @app.after_request
+    def allow_cors(response):  # noqa: ANN001
+        response.headers.setdefault("Access-Control-Allow-Origin", "*")
+        return response
+
+    @app.route("/api/<path:_path>", methods=["OPTIONS"])
+    def api_preflight(_path: str):
+        response = app.make_response(("", 204))
+        response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        response.headers["Access-Control-Allow-Headers"] = "Accept, Content-Type"
+        return response
 
     def api_error(status: int, message: str, **extra):
         body = {"ok": False, "error": message}
@@ -1429,18 +1568,33 @@ def create_app(config: dict | None = None) -> Flask:
 
     # ----- 포트폴리오 -----
 
+    # ----- 초기 데이터 (피클 미니앱이 window.initialData 로 화면에 바로 건네준다) -----
+
+    def portfolio_payload() -> dict:
+        portfolio, exists, seeded = load_portfolio(portfolio_file, seed)
+        return {
+            "ok": True,
+            "exists": exists,
+            "seeded": seeded,
+            "portfolio": portfolio,
+            "tracks": build_track_states(portfolio),
+        }
+
+    @app.get("/api/load")
+    def load_initial():
+        # 매번 바뀌는 값(실행 시각·시세 시각)을 넣지 않는다. 그래야 앱이 저장해 둔
+        # 초기 데이터와 비교해 필요할 때만 새로고침을 제안할 수 있다.
+        try:
+            return jsonify(portfolio_payload())
+        except ValueError as exc:
+            return api_error(500, str(exc), source="portfolio-file")
+
     @app.get("/api/portfolio")
     def get_portfolio():
         try:
-            portfolio, exists = load_portfolio(portfolio_file)
+            return jsonify(portfolio_payload())
         except ValueError as exc:
             return api_error(500, str(exc), source="portfolio-file")
-        return jsonify({
-            "ok": True,
-            "exists": exists,
-            "portfolio": portfolio,
-            "tracks": build_track_states(portfolio),
-        })
 
     @app.post("/api/portfolio")
     def post_portfolio():

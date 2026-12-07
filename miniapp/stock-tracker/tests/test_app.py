@@ -86,6 +86,7 @@ class BaseCase(unittest.TestCase):
             "PORTFOLIO_FILE": str(self.path),
             "QUOTE_PROVIDER": self.provider,
             "QUOTE_TTL_SECONDS": 20,
+            "SEED_PORTFOLIO": None,
         })
         self.client = self.app.test_client()
 
@@ -413,6 +414,100 @@ class MiscTests(BaseCase):
         res = self.client.get("/api/portfolio")
         self.assertEqual(res.status_code, 500)
         self.assertEqual(res.get_json()["source"], "portfolio-file")
+
+
+class SeedAndLoadTests(BaseCase):
+    """portfolio.json 이 없을 때 시드로 첫 화면을 채우고, /api/load 가 그 값을 돌려준다."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = st.create_app({
+            "TESTING": True,
+            "PORTFOLIO_FILE": str(self.path),
+            "QUOTE_PROVIDER": self.provider,
+            "QUOTE_TTL_SECONDS": 20,
+        })
+        self.client = self.app.test_client()
+
+    def test_load_returns_seed_without_writing_file(self):
+        res = self.client.get("/api/load")
+        body = res.get_json()
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(body["ok"])
+        self.assertFalse(body["exists"])
+        self.assertTrue(body["seeded"])
+        self.assertFalse(self.path.exists())
+        self.assertNotIn("fetched_at", body)
+        self.assertNotIn("time", body)
+
+        us = body["tracks"]["us_a_65_35"]
+        self.assertEqual(us["status"], "ready")
+        self.assertEqual(us["status_label"], "모의 준비")
+        self.assertEqual(us["selected_asset"], "SPYM")
+        self.assertEqual(us["cash"], 7500)
+        self.assertIsNone(us["current"]["risky_weight"])
+        self.assertIsNone(us["band_exceeded"])
+        self.assertIn("모의 준비", us["reason"])
+
+        kr = body["tracks"]["kr_v3_shadow"]
+        self.assertTrue(kr["dry_run"])
+        self.assertEqual(kr["badge"], "DRY_RUN")
+        self.assertTrue(kr["kill_switch_passed"])
+        self.assertEqual(kr["signals"]["C"]["no_entry_reason"], "C_reference_regime_blocked")
+        self.assertIn("실주문 0건", kr["signals"]["A"]["no_entry_reason"])
+
+        pt = body["tracks"]["protina_8"]
+        self.assertEqual(pt["mode"], "shadow")
+        self.assertFalse(pt["filters"]["market"]["kosdaq_above_ma60"])
+        self.assertEqual(len(pt["watchlist"]), 8)
+        self.assertEqual(pt["watchlist"][0]["code"], "468530")
+        self.assertEqual(pt["holdings"], [])
+
+    def test_load_is_stable_between_calls(self):
+        first = self.client.get("/api/load").get_json()
+        second = self.client.get("/api/load").get_json()
+        self.assertEqual(first, second)
+
+    def test_load_matches_portfolio(self):
+        load = self.client.get("/api/load").get_json()
+        portfolio = self.client.get("/api/portfolio").get_json()
+        self.assertEqual(load["portfolio"], portfolio["portfolio"])
+        self.assertEqual(load["tracks"], portfolio["tracks"])
+
+    def test_saved_record_replaces_seed(self):
+        payload = {"currency": "KRW", "cash": 0, "positions": [],
+                   "tracks": {"kr_v3_shadow": {"dry_run": True}}}
+        self.assertEqual(self.client.post("/api/portfolio", json=payload).status_code, 200)
+        body = self.client.get("/api/load").get_json()
+        self.assertTrue(body["exists"])
+        self.assertFalse(body["seeded"])
+        self.assertEqual(body["tracks"]["protina_8"]["watchlist"], [])
+
+    def test_ready_without_positions_has_no_band(self):
+        payload = {
+            "currency": "KRW", "cash": 0, "positions": [],
+            "tracks": {"us_a_65_35": {"status": "ready", "selected_asset": "SPYM",
+                                    "cash": 7500, "currency": "USD"}},
+        }
+        self.client.post("/api/portfolio", json=payload)
+        us = self.client.get("/api/portfolio").get_json()["tracks"]["us_a_65_35"]
+        self.assertIsNone(us["current"]["risky_weight"])
+        self.assertIsNone(us["band_exceeded"])
+        self.assertIn("모의 준비", us["reason"])
+
+    def test_protina_watchlist_round_trip(self):
+        payload = {
+            "currency": "KRW", "cash": 0, "positions": [],
+            "tracks": {"protina_8": {"mode": "shadow", "watchlist": [
+                {"code": "468530", "name": "프로티나", "market": "KOSDAQ", "close": 63400,
+                 "atr14_pct": 10.43, "turnover_krw": 16300000000, "note": "기준"},
+            ]}},
+        }
+        self.client.post("/api/portfolio", json=payload)
+        pt = self.client.get("/api/portfolio").get_json()["tracks"]["protina_8"]
+        self.assertEqual(len(pt["watchlist"]), 1)
+        self.assertEqual(pt["watchlist"][0]["name"], "프로티나")
+        self.assertAlmostEqual(pt["watchlist"][0]["atr14_pct"], 10.43)
 
 
 if __name__ == "__main__":
