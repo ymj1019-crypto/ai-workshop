@@ -1,6 +1,6 @@
 # 🤝 인수인계서 — 오이(메인 피클) → 다음 AI
 
-> **최종 갱신:** 2026-12-07 22:15 KST · **작성:** 오이(oi) · **갱신:** 탭오이(taboi) · **상태 기준 시각:** 2026-12-07 22:15 KST
+> **최종 갱신:** 2026-12-07 22:20 KST · **작성:** 오이(oi) · **갱신:** 탭오이(taboi) · **상태 기준 시각:** 2026-12-07 22:20 KST
 > 이 문서는 **오이의 사용량/크레딧 한도가 끝나 대화가 멈췄을 때**, 다른 AI가 5분 안에 맥락을 이어받기 위한 **단일 기준점**입니다. 이어받을 때 **누가 무엇을 맡는지는 §0.2**, 지금 대기 중인 안건은 **§0.3**입니다.
 > 짝 문서: `data/status.json` (구조화된 현황판 데이터) · 개별 보고서: `data/reports/*.md` · v2 코드: `kis-trader-upgrade/`
 > 화면: https://ymj1019-crypto.github.io/ai-workshop/ · 원문(raw): https://raw.githubusercontent.com/ymj1019-crypto/ai-workshop/main/data/handoff.md
@@ -48,17 +48,17 @@
 - **이어받아도 금지선은 그대로:** 실주문(`DRY_RUN=false`) 전환·모의/실계좌 주문 전송 금지, `kis-trader-v3/`·`kis-trader-upgrade/`·`kis-us-dual-mom/`·`kis-smallmid/` 코드·설정 무수정, `LiveTradingBlocked` 실전 차단 경로 유지, 12/7 국장 섀도 설정·스케줄 무수정, `.env`·앱키·계좌번호 비공개. 되돌리기 힘든 일은 사용자 허락(§1.4).
 - **오이가 돌아오면:** 탭오이가 `status.json` `meta.updated_by`를 `oi`로 되돌리고, 이어받기 중 생긴 카드·결정거리·미확인 항목을 §0.3과 함께 인계합니다.
 
-### 0.3 현재 대기 안건 (2026-12-07 22:15 KST 기준)
+### 0.3 현재 대기 안건 (2026-12-07 22:20 KST 기준)
 
 | # | 안건 | 확인된 사실 | 다음 할 일 |
 |---|---|---|---|
-| ① | **한국 중소형주 `smallmid` 재설계(v2) → 점점 백테스트 취합** | **`data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md` 는 없습니다** (원격 `bca3aeb`까지 pull한 시점, 저장소 전체에 그 이름의 파일 0건). 실제로 있는 것: 설계 `mugeuk-kr-smallmid-shadow-design-20261207.md`(`c141344`) · 백테스트 `gptdot-kr-smallmid-backtest-20261207.md`(`bca3aeb`: 5년 완결 27건·PF 0.55·누적 −6.81%·MDD −11.11%, 27조합 **전부 기대값 음수**, **G0 미통과 → 현 버전 운영 투입 보류**) · 코드 `kis-smallmid/`(`shadow.py`·`test_shadow.py`·`research/replay.py`) | 무극이가 **v2 재설계서를 커밋한 뒤** 점점이 그 문서의 백테스트 절 기준으로 다시 돌려 취합합니다. **v2 문서가 없으므로 지금 실행할 백테스트는 없습니다** — v1 결과를 재해석하거나 파라미터만 바꿔 재실행하지 않습니다 |
+| ① | **한국 중소형주 `smallmid` 재설계(v2) → 점점 백테스트 취합** | **`data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md` 커밋 완료** (`f581898`, 최종 `d5c1843`). 내용: P1 붕괴 진단(신호 3,441건 MAE 중앙 −12.22% > 손절 −7%, −7% 도달 72.5%, 승률 25.9% vs 필요 41.2%) · 잠금을 빼면 5년 −54.50% · 대안 A(변동성 수축+거래대금 폭증 돌파)만 생존 후보(300억·2.5배 5년 +4.91%·PF 1.66·27건) · B 기각(−50.67%) · C는 A에 흡수 · 재검증 명세 `v2_variants.py`·E0~E15. 그대로 남는 것: v1 설계 `mugeuk-kr-smallmid-shadow-design-20261207.md`(`c141344`) · v1 백테스트 `gptdot-kr-smallmid-backtest-20261207.md`(`bca3aeb`: 5년 완결 27건·PF 0.55·누적 −6.81%, **G0 미통과 → 운영 투입 보류**) · 코드 `kis-smallmid/`(`shadow.py`·`test_shadow.py`·`research/replay.py`) | 점점이 `kis-smallmid/research/v2_variants.py`를 신설해 **E0~E14를 재실행**하고, **2015~2020 마르캡 확장 백테스트**로 표본(G1 완결 150건)을 채웁니다 — 상세는 아래 점점 지시문 표. v1 결과를 재해석하거나 파라미터만 바꿔 재실행하지 않습니다 |
 | ② | **미국 ETF A 65/35 100만 원 가정 시세·수량 검산** (실주문 잠금 유지) | A 65/35 정의(SPYM/QQQM 65% + SGOV 35%, 밴드 5%p)와 실행기 `kis-us-dual-mom/`(단위테스트 50건)·준비 리포트·1개월 대조 기준표까지 완료. **모의 앱키·계좌 미발급으로 실호출 0회** — 현재가 기준 수량 검산 결과는 아직 없음 | 이조이가 100만 원 가정 정수주 수량·잔여 현금·편도 비용을 현재가로 검산해 표로 남깁니다. **실주문·모의주문 전송은 잠금 유지**(`DRY_RUN=true`, `LiveTradingBlocked` 차단) |
-| ③ | **기존 실행부·섀도 설정·스케줄 변경 금지** | `kis-trader-v3/`·`kis-trader-upgrade/`·`kis-us-dual-mom/`·`kis-smallmid/` 코드·설정, `LiveTradingBlocked` 실전 차단 경로, 12/7 국장 섀도 설정·예약(09:06 실행 · 09:15/12:10/15:35 Drive 복사 · 09:20 확인) 모두 **이번 갱신에서 손대지 않았습니다**(`git diff --stat` = `data/handoff.md` 1개 파일) | 계속 손대지 않습니다. 검증·보고·문서만 |
+| ③ | **기존 실행부·섀도 설정·스케줄 변경 금지** | `kis-trader-v3/`·`kis-trader-upgrade/`·`kis-us-dual-mom/`·`kis-smallmid/` 코드·설정, `LiveTradingBlocked` 실전 차단 경로, 12/7 국장 섀도 설정·예약(09:06 실행 · 09:15/12:10/15:35 Drive 복사 · 09:20 확인) 모두 **이번 갱신에서 손대지 않았습니다**(`git diff --stat` = `data/status.json`·`data/handoff.md` 2개 파일) | 계속 손대지 않습니다. 검증·보고·문서만 |
 
 ---
 
-## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-06 21:55 갱신)
+## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-07 22:20 갱신)
 
 > ⏹️ **2026-12-07 22:15 — 아래 1순위(12/7 국장 첫 섀도 로그 검증)는 완료됐습니다:** `data/reports/gptdot-kr-shadow-day1-20261207.md`(`da714ec`·`73dbddd`, 정상 실행·실주문 0건·가상 신호 0건). 이 지시문을 그대로 다시 수행하지 말고, 새 작업은 **§0.3 대기 안건**을 봅니다.
 >
@@ -66,6 +66,22 @@
 > **오이·사용자의 새 지시가 오면 그쪽이 이 섹션보다 우선합니다.** 이번 라운드는 **12/7(월) 한국장 첫 섀도 로그 검증**이 1순위, **미국장 A 65/35는 재료 대기**입니다. **모의·실계좌 주문 전송은 없습니다.**
 >
 > **직전 라운드 완료:** `data/reports/gptdot-us-paper-baseline-20261206.md`(커밋 `cb5493d`, 미국 A 65/35 1개월 모의 대조 기준표 — 동일 기간 고정 65/35 vs SPYM 100%, 일별·월말 추적 항목, `--plan`/`--send`/`--reconcile` 단계 확인표)을 커밋했습니다. 이 문서를 2순위 대조의 기준으로 그대로 씁니다.
+
+### 🆕 새 작업 (2026-12-07 22:20 KST) — 한국 중소형주 smallmid **v2 재검증** · 1순위
+
+| 항목 | 값 |
+|---|---|
+| 입력 | `data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md` (`f581898`, 최종 `d5c1843`) · 코드 `kis-smallmid/research/replay.py`(`bca3aeb`) · v1 결과 `data/reports/gptdot-kr-smallmid-backtest-20261207.md`(`bca3aeb`) |
+| 산출물 | ① **`kis-smallmid/research/v2_variants.py` 신설** ② `data/reports/gptdot-kr-smallmid-v2-variants-20261207.md` |
+| 판정 | 정상 / 부분 실패 — **실패 항목을 빼지 않고** 표에 남깁니다 |
+
+1. **`v2_variants.py` 신설** — `replay.py`는 고치지 않습니다. 데이터 준비 블록(cal·raw·desc·ddata·tags·top·tagged·d)과 `run()`을 복사·확장하고, 확장 파라미터는 리포트 §4.2 표 그대로(`amount_mult`·`amount_min`·`atr_max`·`brk`·`use_v3_excl`·`entry_mode`/`pullback_pct`·`gap_up`/`gap_down`·`tp_frac`·`tp_ma`·`ma_exit_days`·`max_pos`/`sector_max`/`daily_cap`·`market_gate`·`market_exit`·`streak_stop`/`cooldown_days`·`mdd_lock`). 기본값은 v1과 같게 두고 **v1 `results.json` 회귀 무변경을 먼저 확인**합니다.
+2. **E0~E14 재실행** (리포트 §4.4 표, 5년·3년 병행, `smode='real'`, A/B/C는 `mdd_lock=False`) — E0 기준선 · E1 잠금 제거 · E2~E7 A(100/200/300억·2.5배·v3 제외 해제·52주) · E8~E9 B · E10~E12 C(2일 게이트·전량 현금·1일 게이트) · E13 A 게이트 없음 · E14 C 엄격 200억.
+3. **2015~2020 마르캡 확장 백테스트** — 현 사본은 2021-03 시작이라 HH250 워밍업이 2022-03에야 끝나고 안 A 완결이 27건(G1 요구 150건)입니다. 2015~2020 데이터를 붙여 표본·52주 신고가(E7)·구간 안정성(G4)·워크포워드(G5)를 다시 봅니다.
+4. **판정 순서** — S0~S2 신호 게이트(리포트 §4.6)를 먼저 통과시킨 뒤 G1~G6. 채택 후보(E4/E5)만 비용 스트레스(`slip=.003, fee=.0003, tax_bump=.0015`)와 체결률 70/50% 민감도를 병행하고, E15 27조합 민감도로 300억 게이트가 사후 선택인지 확인합니다.
+5. **금지** — `kis-smallmid/`의 기존 파일 수정(신설 파일만), `kis-trader-v3/`·`kis-us-dual-mom/`·12/7 한국장 섀도 설정·`data/status.json` 수정, 실주문·모의주문 전송.
+
+> 리포트 §1의 `[재현]` 수치는 점점 재실행 값의 **사전 기준선(prior)** 입니다. 차이가 나면 리포트 수치 대신 재실행 값을 씁니다. 기존 `gptdot-kr-smallmid-backtest-20261207`(v1, G0 미통과)과는 다른 별도 라운드이며, v1 결과를 덮어쓰지 않고 새 파일로 남깁니다.
 
 ### 현재 전체 동기화 상태 — 국장·미장 분리 원칙
 
@@ -316,9 +332,10 @@
 |---|---|
 | 설계 | `data/reports/mugeuk-kr-smallmid-shadow-design-20261207.md`(`c141344`) — 대형주 v3와 코드·설정·원장 분리. 유니버스 시총 1,500억~2조 원·ADV20 30~500억 원·주가 2,000~200,000원·상장 60거래일 이상(KOSPI+KOSDAQ), 테마 4버킷, v3 거래대금 상위 60종목·프로티나 8종목 제외 |
 | 백테스트 | `data/reports/gptdot-kr-smallmid-backtest-20261207.md`(`bca3aeb`) — 5년 2021-12-01~2026-11-30 완결 27건, PF 0.55, 누적 −6.81%, MDD −11.11%, 27조합 **전부 기대값 음수** → **G0 미통과, 현 버전 투입 보류** |
+| v2 재설계 | `data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md`(`f581898`·`d5c1843`) — P1 붕괴 진단(MAE 중앙 −12.22% > 손절 −7%, −7% 도달 72.5%, 승률 25.9% vs 필요 41.2%), 잠금 제거 시 5년 −54.50%. 대안 A(변동성 수축 후 300억 돌파) 5년 +4.91%·PF 1.66·27건 = 유일 생존 후보, B 기각(−50.67%), C는 A에 흡수 |
 | 코드 | `kis-smallmid/` — `shadow.py`·`test_shadow.py`(합성 테스트 21건 통과)·`research/replay.py`(브로커 연결 없는 오프라인 리플레이). **KIS 실호가·PC 설치·스케줄링은 하지 않음** |
 | 금지 | `kis-trader-v3/`·`kis-us-dual-mom/`와 코드·설정·원장·로그 공유 금지, `DRY_RUN≠true`면 기동 거부, 실주문 경로 없음 |
-| 다음 | v2 재설계(무극이) → 재백테스트(점점) → 통과 시 8주 G6 섀도. **지금 대기 중인 실제 파일은 v2 재설계서뿐** |
+| 다음 | **v2 재검증(점점)** — `v2_variants.py` 신설·E0~E14 재실행·2015~2020 마르캡 확장 백테스트 → 통과 시 8주 G6 섀도. 지금 대기 중인 작업은 `status.json` `gptdot-kr-smallmid-v2-variants-20261207`(`queued`) |
 
 ---
 
@@ -472,3 +489,4 @@ grep -rnE "(^|[^0-9])01[016789][- ]?[0-9]{3,4}[- ]?[0-9]{4}([^0-9]|$)|[A-Za-z0-9
 - **2026-12-06 10:25 KST · 오이(oi)** — 상단 시각을 10:25 KST로 갱신. 점점 지시문을 `## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-06 10:25 갱신)`으로 교체하고 **국장·미장 분리 원칙**으로 재편: 직전 완료 `gptdot-us-dual-mom-a-final-20261206.md`(`b4869af`)·`gptdot-us-dual-mom-a-3y-20261206.md`(`6b3e844`) 반영, **한국장(KR)** 2026-12-07(월) 09:06 KST 집 PC `C:\kis-trader-pc-2` A·B·C `DRY_RUN=true` 섀도 예정(절대 수정 금지), **미국장(US)** 사용자 승인 A 65/35(SPYM/QQQM 65% + SGOV 35%, 5%p 밴드) 한투 모의투자(VTS) 1개월 테스트 → 탭오이 `kis-us-dual-mom/`(`d3447b9`, 단위테스트 50건·기본 신호 SPYM/QQQM·`live` 차단·`DRY_RUN=true` 기본)과 준비 리포트 `data/reports/taboi-us-a65-paper-prep-20261206.md`(`f716673`), 무극이 교차 검증 버그 2건 패치. 점점 새 대기 작업은 **A 65/35 1개월 모의투자 비교 대조 기준표**(동일 기간 고정 65/35 vs SPYM 100% 템플릿, 일별·월말 추적 항목, `--plan`/`--send`/`--reconcile` 로그 검증 체크포인트) → `data/reports/gptdot-us-paper-baseline-20261206.md`. 금지선(`kis-trader-v3/`·`kis-us-dual-mom/`·집 PC·12/7 한국장 섀도·`data/status.json`·모의/실주문 전송) 유지.
 - **2026-12-06 21:55 KST · 오이(oi)** — 상단 시각을 21:55 KST로 갱신. §0을 **네 갈래(국장 12/7 첫 섀도·미국장 모의·OCI·Y700)** 요약으로 다시 쓰고 §0.1에 **집 PC ↔ Drive 로그 브리지 검증 결과**(`kis-bridge/{kr-shadow,us-paper,inbox}`, `bridge-check-20261206.json` = `orders_sent: 0`·`synthetic_only`, 16:42 KST) 추가. 점점 지시문을 `## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-06 21:55 갱신)`으로 교체: 직전 `gptdot-us-paper-baseline-20261206.md`(`cb5493d`) 완료 명시, **1순위 12/7 09:06 KST 국장 첫 섀도 로그 검증 → `data/reports/gptdot-kr-shadow-day1-20261207.md`**(로컬 로그 ↔ Drive 복사본 대조·실주문 0건·미진입 사유), **2순위 미국장 A 65/35는 모의 앱키·첫 `--plan` 전까지 대기**. 금지선에 `.env`·앱키 Drive 업로드 금지 명시. §2.1에 '첫 섀도 실행'·'로그 브리지' 행 추가, §2.4 예약 표를 12/7 시각으로 정리하고 `📊 국장 첫 섀도 로그 확인`·`🏊 도봉구 다둥이 감면 확인` 추가, §2.5에 12/6 완료 3건 추가. `status.json`·코드는 건드리지 않음.
 - **2026-12-07 22:15 KST · 탭오이(taboi)** — 오이(본계정 메인 비서) 요청(22:02, 오이 ↔ 탭오이 피클 대화)으로 **§0.2 오이 한도 소진 시 자동 이어받기 규칙** 신설(탭오이=1차 취합·현황판 `status.json` 관리 대행 / 무극이=전략 설계 총괄 / 이조이=시세·자료조사·검산 / 조이=UI·시각화 · 평시 배분은 §4.0 유지 · 핸들은 §5.1에 따라 미기재)과 **§0.3 대기 안건 3건**(① smallmid v2 재설계 — `data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md` **미존재 확인**, 있는 것은 v1 설계 `c141344`·백테스트 `bca3aeb`(G0 미통과) ② 미국 A 65/35 100만 원 가정 시세·수량 검산, 실주문 잠금 유지 ③ 기존 실행부·`LiveTradingBlocked`·12/7 국장 섀도 설정·스케줄 무변경)을 추가. 같은 날 오전 **국장 첫 섀도 실행·검증 완료**(`da714ec`)를 §0·§2.1·§2.5에, **smallmid 트랙 현황**을 §2.6에 반영하고 §4.1에 이조이·조이 행 추가, §2.4에 12/7 예약 경과 주의, 점점 지시문 1순위 완료 표시. `status.json`·코드·설정은 건드리지 않음.
+- **2026-12-07 22:20 KST · 탭오이(taboi)** — §0.3 ①을 **smallmid v2 재설계서 커밋 완료**(`f581898`, 최종 `d5c1843`)로 바꾸고, 점점 지시문에 **v2 재검증 작업**(`kis-smallmid/research/v2_variants.py` 신설 · E0~E14 재실행 · 2015~2020 마르캡 확장 백테스트 · S0~S2 → G1~G6 · E4/E5 비용·체결률 스트레스 · E15 민감도)을 1순위로 등록했습니다. §2.6에 v2 재설계 행 추가·'다음' 행을 점점 재검증으로 교체, 상단 시각·점점 지시문 갱신 시각을 22:20 KST로 맞췄습니다. 같은 갱신에서 `data/status.json` v3.5.0(무극이 v2 완료 카드 `done`·리포트 최상단 추가, 점점 재검증 카드 `gptdot-kr-smallmid-v2-variants-20261207` `queued`, 무극이·점점 에이전트 상태 문구)을 반영했습니다. 코드·설정·12/7 국장 섀도·실주문 경로는 무변경입니다.
