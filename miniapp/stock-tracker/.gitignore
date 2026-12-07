@@ -2,3 +2,5 @@ __pycache__/
 *.py[cod]
 data/portfolio.json
 data/.*.tmp-*
+data/kis_bridge_cache.json
+data/kis-bridge/

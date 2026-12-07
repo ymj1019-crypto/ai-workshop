@@ -3,7 +3,7 @@
 가상 포트폴리오를 기록하고, **공개 시세**를 조회하고, 세 트랙(미국 A 65/35 · 한국장 v3 섀도 · 프로티나 8종목)의 현재 상태를 계산해 돌려주는 Flask 백엔드입니다.
 
 - 실제 계좌·주문 API와 연결되어 있지 않습니다. 모든 숫자는 **가상 기록**입니다.
-- 이 앱이 아는 것은 `data/portfolio.json` 하나뿐입니다. 매매 코드·실계좌를 읽지 않습니다.
+- 이 앱이 아는 것은 `data/portfolio.json` 과 Google Drive `kis-bridge` 의 읽기 전용 로그뿐입니다. 매매 코드·실계좌를 읽지 않습니다.
 - 화면(`index.html`)은 조이 PR #2로 병합됐습니다. Flask를 띄우면 `/` 가 이 화면을 서빙하고, 화면은 `api/portfolio`(기록)와 `api/quote`(공개 시세)를 함께 읽습니다. 시세를 못 받으면 `portfolio.json`의 기록가로 표시합니다. `index.html`이 없으면 `/` 가 API 안내 화면을 띄웁니다.
 
 ## 실행
@@ -30,7 +30,7 @@ mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/api/load` | 미니앱 첫 화면용 초기 데이터(`window.initialData`) — `/api/portfolio`와 같은 내용, 매번 바뀌는 시각 필드 없음 |
+| GET | `/api/load` | 미니앱 첫 화면용 초기 데이터(`window.initialData`) — `/api/portfolio`와 같은 내용 + Drive 동기화 요약(`bridge`), 매번 바뀌는 시각 필드 없음 |
 | GET | `/api/portfolio` | 가상 포트폴리오 + 세 트랙 상태(`tracks`) |
 | POST | `/api/portfolio` | 가상 포트폴리오 저장(전체 교체, JSON 본문) |
 | GET | `/api/quote?codes=005930,SPYM` | 공개 시세 조회(콤마 구분, 최대 30개) |
@@ -197,6 +197,22 @@ mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 
 `query1` 이 429를 내면 `query2` 로 한 번 더 시도하도록 되어 있어, 위처럼 한쪽이 막혀도 같은 응답을 받았습니다. Yahoo `as_of` 는 마지막 정규장 시각(주말·개장 전에는 직전 금요일 값)입니다.
 
+## Google Drive kis-bridge 동기화
+
+집 PC의 한국장 섀도·미국 모의 기록을 Google Drive 에서 읽어 트랙 상태에 자동 반영합니다. 실제 계좌·주문과는 무관한 **읽기 전용** 경로입니다.
+
+| 폴더 | Drive ID | 읽는 파일 |
+| --- | --- | --- |
+| `kis-bridge/kr-shadow` | `1CTQ_QuUCk-MrGdd_khy7EGQlNJzVfcgB` | 최신 `kr-shadow-YYYY-MM-DD.jsonl` 1개 |
+| `kis-bridge/us-paper` | `1-FtJQm4_pnid5ZvO4qS5l-FAtuldbjnb` | 최신 `*.jsonl` / `*.json` 1개(있을 때만) |
+
+- 읽기는 `gog --readonly drive ls|download` 로 한다. 한 번 동기화에 gog 호출은 최대 4회(폴더별 `ls` 1 + `download` 1)이고, 한 요청에 8회까지 허용된 백엔드 한도 안이다.
+- 결과는 `data/kis_bridge_cache.json` 에 남겨 **TTL 300초**(`STOCK_TRACKER_KIS_SYNC_TTL`) 동안 재사용한다. 같은 파일(`file_id` + `modifiedTime`)이면 다시 내려받지 않는다. 내려받은 원본은 `data/kis-bridge/` 에 둔다.
+- `kr-shadow` 로그에서 마지막 `scan`(순위 행·매핑 종목·이력 통과 수)과 `paper_compare`(A·B·C 가상 진입/청산/보유/차단 수, `dry_run`)를 뽑아 `kr_v3_shadow` 의 `signals`·`as_of`·`dry_run` 에 반영하고, 자세한 집계는 트랙의 `bridge` 필드에 남긴다. 로그에 없는 값(킬스위치·현금)은 파일·시드 기록을 그대로 둔다.
+- `us-paper` 에 파일이 있으면 `us_a_65_35` 의 현금·통화·상태·선택 자산·목표 비중 등 요약 필드만 반영하고, 없거나 읽지 못하면 시드를 유지한다.
+- gog 실패·시간 초과에도 **`/api/load` 는 항상 200** 이다. 직전 캐시 → 시드 순으로 응답하며, 실패 직후 60초(`STOCK_TRACKER_KIS_SYNC_RETRY`)는 재시도하지 않는다.
+- `load` 응답의 `bridge` 에는 Drive 내용에서 나온 값만 넣는다(동기화 시각·오류 같은 매번 바뀌는 값 없음). 그래야 `window.initialData` 비교가 불필요한 새로고침을 요청하지 않는다. 동기화 상태·오류는 `/api/health` 의 `bridge` 에서 본다.
+
 ## 환경변수
 
 | 이름 | 기본값 | 설명 |
@@ -208,6 +224,13 @@ mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 | `STOCK_TRACKER_QUOTE_TTL` | `20` | 종목별 캐시 TTL(초) |
 | `STOCK_TRACKER_QUOTE_TIMEOUT` | `4` | 시세 요청 타임아웃(초) |
 | `STOCK_TRACKER_YAHOO_HOST` | (없음) | Yahoo 호스트 override |
+| `STOCK_TRACKER_KIS_BRIDGE` | `1` | kis-bridge 동기화 on/off (`0` 이면 끔) |
+| `STOCK_TRACKER_KIS_SYNC_TTL` | `300` | kis-bridge 캐시 TTL(초) |
+| `STOCK_TRACKER_KIS_SYNC_RETRY` | `60` | 동기화 실패 뒤 재시도 최소 간격(초) |
+| `STOCK_TRACKER_KIS_SYNC_BUDGET` | `7.5` | 한 요청에서 동기화에 쓸 최대 시간(초) |
+| `STOCK_TRACKER_KIS_LS_TIMEOUT` | `4` | `gog drive ls` 타임아웃(초) |
+| `STOCK_TRACKER_KIS_DL_TIMEOUT` | `6` | `gog drive download` 타임아웃(초) |
+| `STOCK_TRACKER_GOG_BIN` | `gog` | gog 실행 파일 경로 |
 
 키·토큰·계좌 정보는 **저장소에 커밋하지 않습니다.** 현재 두 소스는 키가 필요 없고, 다른 소스로 바꿀 때만 환경변수로 값을 넣습니다(이름 예시: `STOCK_TRACKER_QUOTE_API_KEY`).
 
@@ -218,7 +241,7 @@ cd miniapp/stock-tracker
 python -m unittest discover -s tests -v
 ```
 
-네트워크 없이 도는 테스트입니다(파싱·저장·계산·에러 경로). 실제 시세 호출은 위 "실제 호출 확인" 표처럼 수동으로 확인했습니다.
+네트워크 없이 도는 테스트입니다(파싱·저장·계산·에러 경로, Drive 동기화는 gog 를 가짜로 바꿔 검증). 실제 시세·Drive 호출은 위 표처럼 수동으로 확인했습니다.
 
 ## 안전선
 

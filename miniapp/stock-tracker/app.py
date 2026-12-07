@@ -7,12 +7,26 @@
   3) 포트폴리오 파일에 기록된 값만으로 세 트랙(미국 A 65/35 · 한국장 v3 섀도 ·
      프로티나 8종목)의 현재 상태를 계산해 함께 돌려준다.
   4) GET /api/load 는 피클이 첫 화면에 넣는 window.initialData 용이다(시각 필드 없음).
+  5) Google Drive kis-bridge 폴더의 최신 섀도 로그(kr-shadow/`kr-shadow-YYYY-MM-DD.jsonl`,
+     us-paper/)를 gog 읽기 전용 호출로 읽어 트랙 상태에 자동 반영한다(아래 'kis-bridge 동기화').
 
 원칙
   - 실제 계좌·매매 코드를 읽지 않는다. 이 앱이 아는 것은 portfolio.json 과, 파일이
     없을 때 첫 화면을 채우는 시드(SEED_PORTFOLIO) 뿐이다.
   - 기록되지 않은 값은 지어내지 않고 null + source "unset" 으로 표시한다.
   - 시세는 소스가 준 값을 그대로 쓴다(임의 보정 없음). 실패는 실패로 알린다.
+
+kis-bridge 동기화 (Google Drive)
+  - 집 PC의 한국장 섀도 프로그램이 `kis-bridge/kr-shadow` 에 올리는 일별
+    `kr-shadow-YYYY-MM-DD.jsonl`(한 줄에 한 이벤트)과 `kis-bridge/us-paper`
+    폴더의 요약 파일을 `gog --readonly drive ls|download` 로 읽는다.
+  - 한 번 동기화할 때 gog 호출은 최대 4회(폴더별 ls 1 + download 1)이고, 결과를
+    DATA_DIR/kis_bridge_cache.json 에 남겨 TTL(기본 300초) 동안 재사용한다.
+    같은 파일(file_id + modifiedTime)이면 다시 내려받지 않는다.
+  - gog 실패·시간 초과는 예외를 밖으로 내보내지 않는다. 직전 캐시 → 시드 순으로
+    응답하고 /api/load 는 항상 200 이다.
+  - /api/load 에는 Drive 내용에서 나온 값만 넣는다. 동기화 시각·오류 같은
+    매번 바뀌는 값은 캐시 파일과 /api/health 에만 남긴다.
 
 시세 소스 (이조이 검증, 2026-12-07)
   - 국내 주식(6자리 숫자 코드): 네이버 polling API
@@ -37,6 +51,13 @@
   STOCK_TRACKER_QUOTE_TIMEOUT    시세 요청 타임아웃 초 (기본 4)
   STOCK_TRACKER_YAHOO_HOST       Yahoo 호스트 override (기본 query1 → query2)
   STOCK_TRACKER_QUOTE_API_KEY    다른 소스로 교체할 때 키를 담을 이름(예시)
+  STOCK_TRACKER_KIS_BRIDGE       kis-bridge 동기화 on/off (기본 1, "0" 이면 끔)
+  STOCK_TRACKER_KIS_SYNC_TTL     kis-bridge 캐시 TTL 초 (기본 300)
+  STOCK_TRACKER_KIS_SYNC_RETRY   동기화 실패 뒤 재시도 최소 간격 초 (기본 60)
+  STOCK_TRACKER_KIS_SYNC_BUDGET  한 요청에서 동기화에 쓸 최대 시간 초 (기본 7.5)
+  STOCK_TRACKER_KIS_LS_TIMEOUT   gog drive ls 타임아웃 초 (기본 4)
+  STOCK_TRACKER_KIS_DL_TIMEOUT   gog drive download 타임아웃 초 (기본 6)
+  STOCK_TRACKER_GOG_BIN          gog 실행 파일 경로 (기본 PATH 의 gog)
 
 실행
   pip install -r requirements.txt
@@ -53,6 +74,7 @@ import logging
 import math
 import os
 import re
+import subprocess
 import threading
 import time
 import urllib.error
@@ -75,7 +97,7 @@ DATA_DIR = Path(os.environ.get("STOCK_TRACKER_DATA_DIR") or (Path.cwd() / "data"
 PORTFOLIO_FILE = DATA_DIR / "portfolio.json"
 
 APP_NAME = "stock-tracker"
-APP_VERSION = "0.3.0"
+APP_VERSION = "0.4.0"
 KST = timezone(timedelta(hours=9))
 
 QUOTE_TTL_SECONDS = int(os.environ.get("STOCK_TRACKER_QUOTE_TTL", "20"))
@@ -106,7 +128,24 @@ KR_V3_TAKE_PROFIT_PCT = 20.0
 KR_V3_EXIT_DAYS = 60
 PROTINA_EXIT_DAYS = 20
 
-UA = "Mozilla/5.0 (compatible; stock-tracker-miniapp/0.3; +https://github.com/ymj1019-crypto/ai-workshop)"
+UA = "Mozilla/5.0 (compatible; stock-tracker-miniapp/0.4; +https://github.com/ymj1019-crypto/ai-workshop)"
+
+# --- Google Drive kis-bridge (집 PC ↔ 오이 브리지) --------------------------
+# 실제 계좌·주문과는 무관한 읽기 전용 파일 경로만 갖는다.
+KIS_BRIDGE_ROOT_FOLDER = "1-TqJULDG5zB-5IswwdG4TDZl2Y4IzZvv"
+KIS_BRIDGE_FOLDERS = {
+    "kr_shadow": "1CTQ_QuUCk-MrGdd_khy7EGQlNJzVfcgB",
+    "us_paper": "1-FtJQm4_pnid5ZvO4qS5l-FAtuldbjnb",
+}
+BRIDGE_SYNC_TTL_SECONDS = int(os.environ.get("STOCK_TRACKER_KIS_SYNC_TTL", "300"))
+BRIDGE_RETRY_SECONDS = int(os.environ.get("STOCK_TRACKER_KIS_SYNC_RETRY", "60"))
+BRIDGE_TIME_BUDGET_SECONDS = float(os.environ.get("STOCK_TRACKER_KIS_SYNC_BUDGET", "7.5"))
+BRIDGE_LS_TIMEOUT_SECONDS = float(os.environ.get("STOCK_TRACKER_KIS_LS_TIMEOUT", "4"))
+BRIDGE_DOWNLOAD_TIMEOUT_SECONDS = float(os.environ.get("STOCK_TRACKER_KIS_DL_TIMEOUT", "6"))
+BRIDGE_MAX_FILE_BYTES = 4 * 1024 * 1024
+BRIDGE_MAX_ROWS = 20000
+GOG_BIN = os.environ.get("STOCK_TRACKER_GOG_BIN", "gog")
+WORKSPACE_ROOT = Path(os.environ.get("STOCK_TRACKER_WORKSPACE_ROOT") or "/workspace")
 
 log = logging.getLogger(APP_NAME)
 
@@ -922,6 +961,579 @@ def save_portfolio(path: Path, payload: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Google Drive kis-bridge 동기화
+#   집 PC의 한국장 섀도·미국 모의 기록을 Drive 에서 읽어 트랙 상태에 반영한다.
+#   한 요청에 gog 호출은 최대 4회(폴더별 ls 1 + download 1), 결과는 캐시에 남긴다.
+# ---------------------------------------------------------------------------
+
+
+class BridgeSyncError(RuntimeError):
+    pass
+
+
+_BRIDGE_LOCK = threading.Lock()
+_KR_TRACK_KEYS = ("entries", "exits", "wins", "open", "signals",
+                  "cost_pct", "net_pct", "mdd_pct", "blocked_total")
+_KR_TRACK_COUNTS = {"entries", "exits", "wins", "open", "signals", "blocked_total"}
+_US_A_TEXT_FIELDS = ("status", "selected_asset", "safe_asset", "signal_month",
+                     "next_decision_date")
+
+
+def bridge_cache_path() -> Path:
+    return DATA_DIR / "kis_bridge_cache.json"
+
+
+def bridge_raw_dir() -> Path:
+    return DATA_DIR / "kis-bridge"
+
+
+def _clean_int(value: Any) -> int | None:
+    number = to_number(value)
+    return None if number is None else int(number)
+
+
+def _gog_json(args: list[str], timeout: float) -> dict:
+    """gog 를 읽기 전용으로 실행하고 결과 envelope 의 data 를 돌려준다."""
+    budget = max(1.0, float(timeout))
+    command = [GOG_BIN, "--readonly", *args]
+    try:
+        proc = subprocess.run(command, capture_output=True, text=True, timeout=budget)
+    except FileNotFoundError as exc:
+        raise BridgeSyncError("gog 실행 파일을 찾지 못했습니다") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise BridgeSyncError(f"gog 응답이 {budget:.1f}초를 넘겼습니다") from exc
+    except OSError as exc:
+        raise BridgeSyncError(f"gog 실행 실패: {type(exc).__name__}") from exc
+    if proc.returncode != 0:
+        detail = ""
+        for line in reversed(((proc.stderr or "") + "\n" + (proc.stdout or "")).strip().splitlines()):
+            if line.strip():
+                detail = line.strip()[:160]
+                break
+        raise BridgeSyncError(f"gog 종료 코드 {proc.returncode}" + (f": {detail}" if detail else ""))
+    raw = (proc.stdout or "").strip()
+    if not raw:
+        raise BridgeSyncError("gog 응답이 비었습니다")
+    try:
+        payload = json.loads(raw)
+    except ValueError as exc:
+        raise BridgeSyncError("gog 응답이 JSON 이 아닙니다") from exc
+    if not isinstance(payload, dict):
+        raise BridgeSyncError("gog 응답 형식이 올바르지 않습니다")
+    if payload.get("ok") is False:
+        raise BridgeSyncError(str(payload.get("message") or payload.get("code") or "gog 오류"))
+    data = payload.get("data")
+    return data if isinstance(data, dict) else {}
+
+
+def _bridge_list(folder_id: str, timeout: float) -> list[dict]:
+    data = _gog_json(["drive", "ls", "--parent", folder_id], timeout)
+    files = data.get("files")
+    if not isinstance(files, list):
+        return []
+    return [f for f in files if isinstance(f, dict) and f.get("id") and f.get("name")]
+
+
+def _pick_latest_file(files: list[dict], suffixes: tuple[str, ...]) -> dict | None:
+    for suffix in suffixes:
+        candidates = [
+            f for f in files
+            if str(f.get("name") or "").lower().endswith(suffix)
+            and not str(f.get("mimeType") or "").startswith("application/vnd.google-apps")
+        ]
+        if candidates:
+            candidates.sort(key=lambda f: (str(f.get("modifiedTime") or ""), str(f.get("name"))))
+            return candidates[-1]
+    return None
+
+
+def _day_from_name(name: str) -> str | None:
+    match = re.search(r"(\d{4}-\d{2}-\d{2})", str(name or ""))
+    return match.group(1) if match else None
+
+
+def _bridge_download_dir() -> Path:
+    """내려받을 폴더. gog 는 작업 공간 상대 경로만 받으므로 밖이면 작업 공간 아래로."""
+    preferred = bridge_raw_dir()
+    try:
+        preferred.resolve().relative_to(WORKSPACE_ROOT)
+        return preferred
+    except (OSError, ValueError):
+        return WORKSPACE_ROOT / "tmp" / "kis-bridge"
+
+
+def _bridge_download(file_meta: dict, timeout: float) -> tuple[str, str]:
+    """Drive 파일 하나를 DATA_DIR/kis-bridge 에 내려받아 (파일명, 본문) 을 준다."""
+    name = re.sub(r"[^0-9A-Za-z._-]+", "_", str(file_meta.get("name") or ""))[:120]
+    name = name or "bridge-file"
+    raw_dir = _bridge_download_dir()
+    try:
+        raw_dir.mkdir(parents=True, exist_ok=True)
+        target = raw_dir / name
+        staging = raw_dir / f".{name}.part"
+        staging_rel = staging.resolve().relative_to(WORKSPACE_ROOT)
+        target_rel = target.resolve().relative_to(WORKSPACE_ROOT)
+    except (OSError, ValueError) as exc:
+        raise BridgeSyncError("내려받을 경로가 작업 공간 밖입니다") from exc
+    _gog_json(["drive", "download", str(file_meta.get("id")), "--out", str(staging_rel)], timeout)
+    if not staging.exists():
+        raise BridgeSyncError("내려받은 파일이 없습니다")
+    size = staging.stat().st_size
+    if size > BRIDGE_MAX_FILE_BYTES:
+        try:
+            staging.unlink()
+        except OSError:
+            pass
+        raise BridgeSyncError("파일이 너무 큽니다")
+    try:
+        text = staging.read_text(encoding="utf-8", errors="replace")
+        os.replace(staging, target)
+    except OSError as exc:
+        raise BridgeSyncError("내려받은 파일을 읽지 못했습니다") from exc
+    return name, text
+
+
+def _json_rows(text: str) -> list[dict]:
+    """jsonl 한 줄 한 줄, 또는 JSON 배열/객체 하나를 dict 목록으로."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return []
+    rows: list[dict] = []
+    try:
+        whole = json.loads(stripped)
+    except ValueError:
+        whole = None
+    if isinstance(whole, dict):
+        for key in ("records", "rows", "events"):
+            if isinstance(whole.get(key), list):
+                return [r for r in whole[key] if isinstance(r, dict)][:BRIDGE_MAX_ROWS]
+        return [whole]
+    if isinstance(whole, list):
+        return [r for r in whole if isinstance(r, dict)][:BRIDGE_MAX_ROWS]
+    for line in stripped.splitlines()[:BRIDGE_MAX_ROWS]:
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
+def _parse_kr_shadow(text: str, fallback_day: str | None = None) -> dict:
+    """한국장 섀도 jsonl 에서 마지막 스캔·가상매매 집계와 이벤트 흐름을 뽑는다."""
+    rows = _json_rows(text)
+    if not rows:
+        raise BridgeSyncError("로그에서 JSON 행을 찾지 못했습니다")
+
+    event_counts: dict[str, int] = {}
+    for row in rows:
+        key = str(row.get("event") or "unknown")[:40]
+        event_counts[key] = event_counts.get(key, 0) + 1
+
+    last_scan = next((r for r in reversed(rows) if r.get("event") == "scan"), {})
+    last_compare = next((r for r in reversed(rows) if r.get("event") == "paper_compare"), {})
+    first_at = next((str(r["timestamp"]) for r in rows if r.get("timestamp")), None)
+    last_at = next((str(r["timestamp"]) for r in reversed(rows) if r.get("timestamp")), None)
+
+    raw_tracks = last_compare.get("tracks") if isinstance(last_compare.get("tracks"), dict) else {}
+    tracks: dict[str, dict] = {}
+    for label in ("A", "B", "B_arrival", "C"):
+        item = raw_tracks.get(label)
+        if not isinstance(item, dict):
+            continue
+        block: dict[str, Any] = {}
+        for key in _KR_TRACK_KEYS:
+            number = to_number(item.get(key))
+            if number is None:
+                continue
+            block[key] = _clean_int(number) if key in _KR_TRACK_COUNTS else round(number, 2)
+        tracks[label] = block
+
+    # 로그가 종목·수량을 직접 남기는 경우(향후 entry/exit 이벤트)만 보유 후보로 모은다.
+    positions: dict[str, dict] = {}
+    for row in rows:
+        code = str(row.get("code") or row.get("symbol") or "").strip()
+        if not code or not CODE_RE.match(code):
+            continue
+        qty = to_number(row.get("qty") if row.get("qty") is not None else row.get("quantity"))
+        if qty is None:
+            continue
+        entry: dict[str, Any] = {"code": code.upper(), "qty": num(qty)}
+        name = row.get("name")
+        if name:
+            entry["name"] = str(name)[:40]
+        for key, value in (("avg_price", row.get("avg_price") or row.get("entry_price")),
+                           ("last_price", row.get("last_price") or row.get("price"))):
+            number = to_number(value)
+            if number is not None:
+                entry[key] = num(number)
+        track = row.get("track")
+        if track in ("A", "B", "C"):
+            entry["track"] = track
+        if as_of := row.get("timestamp"):
+            entry["as_of"] = str(as_of)[:40]
+        positions[entry["code"]] = entry
+
+    day = last_at[:10] if last_at and len(last_at) >= 10 else fallback_day
+    dry_run = last_compare.get("dry_run")
+    return {
+        "day": day,
+        "events": len(rows),
+        "event_counts": event_counts,
+        "scans": event_counts.get("scan", 0),
+        "rank_rows": _clean_int(last_scan.get("rank_rows")),
+        "mapped_stocks": _clean_int(last_scan.get("mapped_stocks")),
+        "eligible_history": _clean_int(last_scan.get("eligible_history")),
+        "mode": last_compare.get("mode") or last_scan.get("mode"),
+        "dry_run": dry_run if isinstance(dry_run, bool) else None,
+        "first_at": first_at,
+        "last_at": last_at,
+        "last_event": str(rows[-1].get("event") or "")[:40] or None,
+        "tracks": tracks,
+        "positions": list(positions.values())[:20],
+    }
+
+
+def _short_day(day: str | None) -> str:
+    match = re.match(r"^(\d{4})-(\d{2})-(\d{2})$", str(day or ""))
+    if not match:
+        return "최근"
+    return f"{int(match.group(2))}/{int(match.group(3))}"
+
+
+def _kr_bridge_signals(parsed: dict) -> dict[str, dict]:
+    """로그 집계를 A/B/C 신호 기록 형식으로 옮긴다(기록에 없는 값은 만들지 않는다)."""
+    tracks = parsed.get("tracks") if isinstance(parsed.get("tracks"), dict) else {}
+    scans = int(parsed.get("scans") or 0)
+    dry_run = parsed.get("dry_run")
+    prefix = f"{_short_day(parsed.get('day'))} {scans}회 스캔"
+    out: dict[str, dict] = {}
+    for letter in ("A", "B", "C"):
+        block = tracks.get(letter) if isinstance(tracks.get(letter), dict) else {}
+        entries = int(block.get("entries") or 0)
+        exits = int(block.get("exits") or 0)
+        signals = int(block.get("signals") or 0)
+        blocked = int(block.get("blocked_total") or 0)
+        open_count = int(block.get("open") or 0)
+        if entries > 0:
+            signal = "enter"
+        elif signals > 0:
+            signal = "signal"
+        else:
+            signal = "none"
+        parts = [prefix, f"진입 {entries}"]
+        if exits or open_count:
+            parts.append(f"청산 {exits} · 보유 {open_count}")
+        if dry_run is True:
+            parts.append("실주문 0건")
+        reason = " · ".join(parts)
+        if letter == "C" and entries == 0 and blocked > 0:
+            # C 는 종목 조건 전에 지수 체제에서 막히며, blocked_total 이 그 수다.
+            reason = "C_reference_regime_blocked"
+        out[letter] = {"signal": signal, "no_entry_reason": reason}
+    return out
+
+
+def _first_value(rows: list[dict], aliases: tuple[str, ...]) -> Any:
+    for row in reversed(rows):
+        for alias in aliases:
+            value = row.get(alias)
+            if value not in (None, "", []):
+                return value
+    return None
+
+
+def _weight_fraction(value: Any) -> float | None:
+    number = to_number(value)
+    if number is None or number < 0:
+        return None
+    if number > 1:
+        number = number / 100.0
+    return round(number, 4) if number <= 1 else None
+
+
+def _parse_us_paper(text: str) -> dict:
+    """us-paper 요약 파일에서 계좌·신호 요약만 고른다(형식을 모르므로 별칭으로 찾는다)."""
+    rows = _json_rows(text)
+    if not rows:
+        raise BridgeSyncError("us-paper 파일에서 JSON 행을 찾지 못했습니다")
+
+    summary: dict[str, Any] = {}
+    cash = to_number(_first_value(rows, ("cash", "cash_usd", "cash_balance", "available_cash")))
+    if cash is not None and cash >= 0:
+        summary["cash"] = num(cash)
+    currency = _first_value(rows, ("currency", "cash_currency"))
+    if isinstance(currency, str) and currency.strip().upper() in CURRENCIES:
+        summary["currency"] = currency.strip().upper()
+    status = _first_value(rows, ("status", "mode", "phase"))
+    if isinstance(status, str) and status.strip():
+        summary["status"] = status.strip()[:40]
+    for key, aliases in (
+        ("selected_asset", ("selected_asset", "selected", "signal_asset", "risky_asset")),
+        ("safe_asset", ("safe_asset", "defensive_asset")),
+    ):
+        value = _first_value(rows, aliases)
+        if isinstance(value, str) and value.strip():
+            summary[key] = value.strip().upper()[:12]
+    month = _first_value(rows, ("signal_month", "signal_period", "month"))
+    if isinstance(month, str) and re.match(r"^\d{4}-\d{2}$", month.strip()):
+        summary["signal_month"] = month.strip()
+    next_date = _first_value(rows, ("next_decision_date", "next_review", "next_rebalance"))
+    if isinstance(next_date, str) and parse_date(next_date):
+        summary["next_decision_date"] = next_date.strip()
+    risky = _weight_fraction(_first_value(rows, ("target_risky_weight", "risky_weight", "target_risk")))
+    safe = _weight_fraction(_first_value(rows, ("target_safe_weight", "safe_weight", "target_safe")))
+    if risky is not None:
+        summary["target_risky_weight"] = risky
+    if safe is not None:
+        summary["target_safe_weight"] = safe
+
+    positions = 0
+    for row in reversed(rows):
+        for key in ("positions", "holdings", "portfolio"):
+            value = row.get(key)
+            if isinstance(value, list):
+                positions = len([p for p in value if isinstance(p, dict)])
+                break
+        if positions:
+            break
+
+    return {"summary": summary, "positions": positions}
+
+
+def _read_bridge_cache() -> dict | None:
+    try:
+        with bridge_cache_path().open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write_bridge_cache(payload: dict) -> None:
+    try:
+        _atomic_write_json(bridge_cache_path(), payload)
+    except OSError as exc:
+        log.warning("kis-bridge 캐시를 쓰지 못했습니다: %s", exc)
+
+
+def _bridge_cache_age(cache: dict | None) -> float | None:
+    if not cache:
+        return None
+    try:
+        return time.time() - float(cache.get("synced_epoch"))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _bridge_cached_entry(previous: dict | None, key: str) -> dict | None:
+    if not isinstance(previous, dict):
+        return None
+    value = previous.get(key)
+    return value if isinstance(value, dict) else None
+
+
+def _perform_bridge_sync(previous: dict | None) -> dict:
+    """실제 gog 호출. 실패해도 예외를 올리지 않고 errors 에 남긴다."""
+    started = time.monotonic()
+    result: dict[str, Any] = {"version": 1, "errors": [], "kr_shadow": None, "us_paper": None}
+
+    def remaining() -> float:
+        return BRIDGE_TIME_BUDGET_SECONDS - (time.monotonic() - started)
+
+    # 1) 한국장 섀도 로그(최신 1개)
+    prev_kr = _bridge_cached_entry(previous, "kr_shadow")
+    try:
+        if remaining() < 1.5:
+            raise BridgeSyncError("요청 시간이 부족해 건너뛰었습니다")
+        files = _bridge_list(KIS_BRIDGE_FOLDERS["kr_shadow"], min(BRIDGE_LS_TIMEOUT_SECONDS, remaining()))
+        latest = _pick_latest_file(files, (".jsonl", ".json"))
+        if latest is None:
+            result["kr_shadow"] = prev_kr
+            result["errors"].append("kr-shadow: 로그 파일이 없습니다")
+        elif (prev_kr and prev_kr.get("file_id") == latest.get("id")
+              and prev_kr.get("modified") == latest.get("modifiedTime")
+              and isinstance(prev_kr.get("parsed"), dict)):
+            result["kr_shadow"] = prev_kr
+        else:
+            if remaining() < 2.0:
+                raise BridgeSyncError("요청 시간이 부족해 내려받지 못했습니다")
+            name, text = _bridge_download(latest, min(BRIDGE_DOWNLOAD_TIMEOUT_SECONDS, remaining()))
+            parsed = _parse_kr_shadow(text, fallback_day=_day_from_name(name))
+            result["kr_shadow"] = {
+                "file_id": latest.get("id"),
+                "file": name,
+                "modified": latest.get("modifiedTime"),
+                "parsed": parsed,
+            }
+    except BridgeSyncError as exc:
+        result["errors"].append(f"kr-shadow: {exc}")
+        result["kr_shadow"] = prev_kr
+
+    # 2) 미국 모의(파일이 있을 때만)
+    prev_us = _bridge_cached_entry(previous, "us_paper")
+    try:
+        if remaining() < 1.5:
+            raise BridgeSyncError("요청 시간이 부족해 건너뛰었습니다")
+        files = _bridge_list(KIS_BRIDGE_FOLDERS["us_paper"], min(BRIDGE_LS_TIMEOUT_SECONDS, remaining()))
+        latest = _pick_latest_file(files, (".jsonl", ".json"))
+        if latest is None:
+            result["us_paper"] = {
+                "files": len(files), "file_id": None, "file": None,
+                "modified": None, "parsed": None,
+            }
+        elif (prev_us and prev_us.get("file_id") == latest.get("id")
+              and prev_us.get("modified") == latest.get("modifiedTime")):
+            result["us_paper"] = dict(prev_us, files=len(files))
+        else:
+            if remaining() < 2.0:
+                raise BridgeSyncError("요청 시간이 부족해 내려받지 못했습니다")
+            name, text = _bridge_download(latest, min(BRIDGE_DOWNLOAD_TIMEOUT_SECONDS, remaining()))
+            parsed = _parse_us_paper(text)
+            result["us_paper"] = {
+                "files": len(files), "file_id": latest.get("id"), "file": name,
+                "modified": latest.get("modifiedTime"), "parsed": parsed,
+            }
+    except BridgeSyncError as exc:
+        result["errors"].append(f"us-paper: {exc}")
+        result["us_paper"] = prev_us
+
+    result["ok"] = not result["errors"]
+    return result
+
+
+def sync_kis_bridge(force: bool = False) -> dict:
+    """캐시(TTL) 안이면 캐시를, 아니면 Drive 를 읽어 갱신한 결과를 돌려준다."""
+    cache = _read_bridge_cache()
+    if not force:
+        age = _bridge_cache_age(cache)
+        if age is not None:
+            if age < BRIDGE_SYNC_TTL_SECONDS:
+                return cache  # type: ignore[return-value]
+            if cache.get("errors") and age < BRIDGE_RETRY_SECONDS:
+                return cache  # type: ignore[return-value]
+    with _BRIDGE_LOCK:
+        cache = _read_bridge_cache()
+        if not force:
+            age = _bridge_cache_age(cache)
+            if age is not None and (age < BRIDGE_SYNC_TTL_SECONDS
+                                    or (cache.get("errors") and age < BRIDGE_RETRY_SECONDS)):
+                return cache  # type: ignore[return-value]
+        result = _perform_bridge_sync(cache)
+        result["synced_epoch"] = time.time()
+        result["synced_at"] = iso_now()
+        result["ttl_seconds"] = BRIDGE_SYNC_TTL_SECONDS
+        _write_bridge_cache(result)
+        return result
+
+
+def _kr_bridge_meta(kr_entry: dict) -> dict:
+    parsed = kr_entry.get("parsed") if isinstance(kr_entry.get("parsed"), dict) else {}
+    return {
+        "source": "google-drive:kis-bridge/kr-shadow",
+        "file": kr_entry.get("file"),
+        "modified": kr_entry.get("modified"),
+        "day": parsed.get("day"),
+        "events": parsed.get("events"),
+        "scans": parsed.get("scans"),
+        "rank_rows": parsed.get("rank_rows"),
+        "mapped_stocks": parsed.get("mapped_stocks"),
+        "eligible_history": parsed.get("eligible_history"),
+        "mode": parsed.get("mode"),
+        "dry_run": parsed.get("dry_run"),
+        "last_event": parsed.get("last_event"),
+        "last_at": parsed.get("last_at"),
+        "tracks": parsed.get("tracks") or {},
+        "positions": parsed.get("positions") or [],
+    }
+
+
+def _bridge_view(cache: dict | None) -> dict:
+    """동기화 결과 요약. Drive 내용에서 나온 값만 넣는다(동기화 시각 없음)."""
+    cache = cache or {}
+    kr = _bridge_cached_entry(cache, "kr_shadow") or {}
+    us = _bridge_cached_entry(cache, "us_paper") or {}
+    kr_parsed = kr.get("parsed") if isinstance(kr.get("parsed"), dict) else {}
+    us_parsed = us.get("parsed") if isinstance(us.get("parsed"), dict) else {}
+    return {
+        "provider": "google-drive",
+        "folder": "kis-bridge",
+        "kr_shadow": {
+            "file": kr.get("file"),
+            "modified": kr.get("modified"),
+            "day": kr_parsed.get("day"),
+            "events": kr_parsed.get("events"),
+            "scans": kr_parsed.get("scans"),
+            "last_event": kr_parsed.get("last_event"),
+            "last_at": kr_parsed.get("last_at"),
+            "dry_run": kr_parsed.get("dry_run"),
+        },
+        "us_paper": {
+            "files": us.get("files"),
+            "file": us.get("file"),
+            "modified": us.get("modified"),
+            "applied": bool(us_parsed.get("summary")),
+            "positions": us_parsed.get("positions"),
+        },
+    }
+
+
+def apply_bridge_to_portfolio(portfolio: dict, cache: dict | None) -> dict:
+    """동기화 결과를 포트폴리오 사본의 트랙 블록에 반영하고 load 용 요약을 돌려준다.
+
+    파일에 이미 기록된 값 중 로그가 다루지 않는 항목(킬스위치·현금 등)은 그대로 둔다.
+    """
+    if not isinstance(portfolio, dict):
+        return _bridge_view(cache)
+    tracks = portfolio.get("tracks")
+    if not isinstance(tracks, dict):
+        tracks = {}
+        portfolio["tracks"] = tracks
+
+    kr = _bridge_cached_entry(cache, "kr_shadow") or {}
+    parsed = kr.get("parsed") if isinstance(kr.get("parsed"), dict) else {}
+    if parsed:
+        block = dict(tracks.get("kr_v3_shadow") or {})
+        if parsed.get("dry_run") is not None:
+            block["dry_run"] = bool(parsed["dry_run"])
+        if parsed.get("last_at"):
+            block["as_of"] = str(parsed["last_at"])[:40]
+        signals: dict[str, Any] = {}
+        existing = block.get("signals")
+        if isinstance(existing, dict):
+            signals.update({k: v for k, v in existing.items() if k in ("A", "B", "C")})
+        signals.update(_kr_bridge_signals(parsed))
+        block["signals"] = signals
+        block["bridge"] = _kr_bridge_meta(kr)
+        tracks["kr_v3_shadow"] = block
+
+    us = _bridge_cached_entry(cache, "us_paper") or {}
+    us_parsed = us.get("parsed") if isinstance(us.get("parsed"), dict) else {}
+    summary = us_parsed.get("summary") if isinstance(us_parsed.get("summary"), dict) else {}
+    if summary:
+        block = dict(tracks.get("us_a_65_35") or {})
+        for key in _US_A_TEXT_FIELDS:
+            if key in summary:
+                block[key] = summary[key]
+        for key in ("cash", "currency", "target_risky_weight", "target_safe_weight"):
+            if key in summary:
+                block[key] = summary[key]
+        block["bridge"] = {
+            "source": "google-drive:kis-bridge/us-paper",
+            "file": us.get("file"),
+            "modified": us.get("modified"),
+            "positions": us_parsed.get("positions"),
+        }
+        tracks["us_a_65_35"] = block
+
+    return _bridge_view(cache)
+
+
+# ---------------------------------------------------------------------------
 # 트랙 상태 계산 (기록된 값 + 순수 계산만; 지어내지 않음)
 # ---------------------------------------------------------------------------
 
@@ -1125,6 +1737,7 @@ def _us_a_track(portfolio: dict, raw: dict, today: date) -> dict:
         "band_exceeded": band_exceeded,
         "next_decision_date": next_date,
         "next_decision_date_source": next_source,
+        "bridge": raw.get("bridge") if isinstance(raw.get("bridge"), dict) else None,
         "reason": reason,
         "sources": sources,
         "unset": unset,
@@ -1243,6 +1856,7 @@ def _kr_v3_track(portfolio: dict, raw: dict, today: date) -> dict:
         "holdings": holdings,
         "signals": signals,
         "as_of": as_of,
+        "bridge": raw.get("bridge") if isinstance(raw.get("bridge"), dict) else None,
         "reason": scope["issue"],
         "sources": sources,
         "unset": unset,
@@ -1510,6 +2124,12 @@ def create_app(config: dict | None = None) -> Flask:
     provider = app.config.get("QUOTE_PROVIDER") or build_quote_provider()
     cache = QuoteCache(ttl)
 
+    bridge_enabled = app.config.get("KIS_BRIDGE_ENABLED")
+    if bridge_enabled is None:
+        bridge_enabled = os.environ.get("STOCK_TRACKER_KIS_BRIDGE", "1").strip().lower() \
+            not in ("0", "off", "false", "no", "")
+    bridge_override = app.config.get("KIS_BRIDGE_SYNC")  # 테스트·대체용 콜러블
+
     app.extensions["stock_tracker"] = {
         "portfolio_file": portfolio_file,
         "quote_provider": provider,
@@ -1570,14 +2190,35 @@ def create_app(config: dict | None = None) -> Flask:
 
     # ----- 초기 데이터 (피클 미니앱이 window.initialData 로 화면에 바로 건네준다) -----
 
+    def bridge_sync_result() -> dict | None:
+        """kis-bridge 동기화. 어떤 실패도 응답을 막지 않고 직전 캐시로 돌린다."""
+        if not bridge_enabled:
+            return None
+        try:
+            result = bridge_override() if callable(bridge_override) else sync_kis_bridge()
+            return result if isinstance(result, dict) else None
+        except Exception as exc:  # noqa: BLE001
+            log.warning("kis-bridge 동기화를 건너뛰었습니다: %s", exc)
+            return _read_bridge_cache()
+
     def portfolio_payload() -> dict:
         portfolio, exists, seeded = load_portfolio(portfolio_file, seed)
+        bridge_cache = bridge_sync_result()
+        if bridge_enabled:
+            try:
+                bridge = apply_bridge_to_portfolio(portfolio, bridge_cache)
+            except Exception as exc:  # noqa: BLE001 - 반영 실패도 200 응답 유지
+                log.warning("kis-bridge 반영에 실패했습니다: %s", exc)
+                bridge = _bridge_view(bridge_cache)
+        else:
+            bridge = {"provider": "google-drive", "folder": "kis-bridge", "enabled": False}
         return {
             "ok": True,
             "exists": exists,
             "seeded": seeded,
             "portfolio": portfolio,
             "tracks": build_track_states(portfolio),
+            "bridge": bridge,
         }
 
     @app.get("/api/load")
@@ -1681,6 +2322,9 @@ def create_app(config: dict | None = None) -> Flask:
 
     @app.get("/api/health")
     def health():
+        cached_bridge = _read_bridge_cache() if bridge_enabled else None
+        kr_entry = _bridge_cached_entry(cached_bridge, "kr_shadow") or {}
+        us_entry = _bridge_cached_entry(cached_bridge, "us_paper") or {}
         return jsonify({
             "ok": True,
             "app": APP_NAME,
@@ -1692,6 +2336,17 @@ def create_app(config: dict | None = None) -> Flask:
             "portfolio_file": str(portfolio_file),
             "portfolio_exists": portfolio_file.exists(),
             "index_html": (BASE_DIR / "index.html").exists(),
+            "bridge": {
+                "enabled": bool(bridge_enabled),
+                "cache_file": str(bridge_cache_path()),
+                "ttl_seconds": BRIDGE_SYNC_TTL_SECONDS,
+                "synced_at": (cached_bridge or {}).get("synced_at"),
+                "ok": (cached_bridge or {}).get("ok"),
+                "errors": (cached_bridge or {}).get("errors") or [],
+                "kr_shadow_file": kr_entry.get("file"),
+                "kr_shadow_modified": kr_entry.get("modified"),
+                "us_paper_files": us_entry.get("files"),
+            },
         })
 
     return app

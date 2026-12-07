@@ -3,11 +3,13 @@
 실행: python -m unittest discover -s tests -v
 """
 
+import json
 import sys
 import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -87,6 +89,7 @@ class BaseCase(unittest.TestCase):
             "QUOTE_PROVIDER": self.provider,
             "QUOTE_TTL_SECONDS": 20,
             "SEED_PORTFOLIO": None,
+            "KIS_BRIDGE_ENABLED": False,   # 단위 테스트는 네트워크·gog 를 부르지 않는다
         })
         self.client = self.app.test_client()
 
@@ -320,6 +323,7 @@ class QuoteTests(BaseCase):
     def test_quote_unconfigured(self):
         app = st.create_app({"TESTING": True,
                              "PORTFOLIO_FILE": str(self.path),
+                             "KIS_BRIDGE_ENABLED": False,
                              "QUOTE_PROVIDER": st.UnconfiguredProvider()})
         client = app.test_client()
         res = client.get("/api/quote?codes=005930")
@@ -426,6 +430,7 @@ class SeedAndLoadTests(BaseCase):
             "PORTFOLIO_FILE": str(self.path),
             "QUOTE_PROVIDER": self.provider,
             "QUOTE_TTL_SECONDS": 20,
+            "KIS_BRIDGE_ENABLED": False,
         })
         self.client = self.app.test_client()
 
@@ -508,6 +513,255 @@ class SeedAndLoadTests(BaseCase):
         self.assertEqual(len(pt["watchlist"]), 1)
         self.assertEqual(pt["watchlist"][0]["name"], "프로티나")
         self.assertAlmostEqual(pt["watchlist"][0]["atr14_pct"], 10.43)
+
+
+def kr_shadow_fixture(scans=3, entries=0, c_blocked=16, dry_run=True, stop=True):
+    """집 PC shadow_v3.py 가 쓰는 형식과 같은 한국장 섀도 jsonl."""
+    def track(entries_n=0, blocked=0):
+        return {"entries": entries_n, "exits": 0, "wins": 0, "open": entries_n,
+                "signals": entries_n, "cost_pct": 0.0, "net_pct": 0.0,
+                "mdd_pct": 0.0, "blocked_total": blocked, "fresh_mark": True}
+
+    rows = [
+        {"timestamp": "2026-12-07T09:06:01+09:00", "event": "start", "mode": "shadow_only",
+         "sector_count": 4},
+        {"timestamp": "2026-12-07T09:06:39+09:00", "event": "reference_loaded",
+         "mode": "shadow_only"},
+    ]
+    for i in range(scans):
+        ts = "2026-12-07T09:%02d:44+09:00" % (6 + i)
+        rows.append({"timestamp": ts, "event": "scan", "mode": "shadow_only",
+                     "rank_rows": 60, "mapped_stocks": 16, "eligible_history": 8})
+        rows.append({"timestamp": ts, "event": "paper_compare", "mode": "shadow_only",
+                     "quote_count": 0, "quote_requests": 0, "dry_run": dry_run,
+                     "tracks": {"A": track(entries), "B": track(),
+                                "B_arrival": track(), "C": track(0, c_blocked)}})
+    if stop:
+        rows.append({"timestamp": "2026-12-07T15:20:00+09:00", "event": "stop",
+                     "mode": "shadow_only"})
+    return "\n".join(json.dumps(row, ensure_ascii=False) for row in rows)
+
+
+class BridgeParseTests(unittest.TestCase):
+    def test_parse_kr_shadow_summary(self):
+        parsed = st._parse_kr_shadow(kr_shadow_fixture(scans=3))
+        self.assertEqual(parsed["scans"], 3)
+        self.assertEqual(parsed["events"], 9)
+        self.assertTrue(parsed["dry_run"])
+        self.assertEqual(parsed["rank_rows"], 60)
+        self.assertEqual(parsed["mapped_stocks"], 16)
+        self.assertEqual(parsed["eligible_history"], 8)
+        self.assertEqual(parsed["last_event"], "stop")
+        self.assertEqual(parsed["day"], "2026-12-07")
+        self.assertEqual(parsed["last_at"], "2026-12-07T15:20:00+09:00")
+        self.assertEqual(parsed["tracks"]["C"]["blocked_total"], 16)
+        self.assertEqual(parsed["tracks"]["A"]["entries"], 0)
+        self.assertIsInstance(parsed["tracks"]["A"]["entries"], int)
+
+    def test_signals_keep_seed_wording(self):
+        signals = st._kr_bridge_signals(st._parse_kr_shadow(kr_shadow_fixture(scans=2)))
+        self.assertEqual(signals["A"]["signal"], "none")
+        self.assertEqual(signals["A"]["no_entry_reason"], "12/7 2회 스캔 · 진입 0 · 실주문 0건")
+        self.assertEqual(signals["C"]["no_entry_reason"], "C_reference_regime_blocked")
+
+    def test_signals_enter_when_entries(self):
+        parsed = st._parse_kr_shadow(kr_shadow_fixture(scans=1, entries=2, c_blocked=16))
+        signals = st._kr_bridge_signals(parsed)
+        self.assertEqual(signals["A"]["signal"], "enter")
+        self.assertIn("진입 2", signals["A"]["no_entry_reason"])
+        self.assertIn("보유 2", signals["A"]["no_entry_reason"])
+        self.assertEqual(signals["C"]["no_entry_reason"], "C_reference_regime_blocked")
+
+    def test_signals_without_dry_run_do_not_claim_zero_orders(self):
+        parsed = st._parse_kr_shadow(kr_shadow_fixture(scans=1, dry_run=False))
+        signals = st._kr_bridge_signals(parsed)
+        self.assertNotIn("실주문 0건", signals["A"]["no_entry_reason"])
+
+    def test_parse_rejects_empty_log(self):
+        with self.assertRaises(st.BridgeSyncError):
+            st._parse_kr_shadow("\n\n")
+
+    def test_parse_tolerates_broken_lines(self):
+        text = "not json\n" + kr_shadow_fixture(scans=1)
+        parsed = st._parse_kr_shadow(text)
+        self.assertEqual(parsed["scans"], 1)
+
+    def test_us_paper_summary_parse(self):
+        text = json.dumps({
+            "cash": 8123.4, "currency": "usd", "status": "paper",
+            "selected_asset": "qqm", "signal_month": "2026-12",
+            "target_risky_weight": 65, "target_safe_weight": 35,
+            "positions": [{"symbol": "QQQM", "qty": 10}],
+        })
+        parsed = st._parse_us_paper(text)
+        summary = parsed["summary"]
+        self.assertEqual(summary["cash"], 8123.4)
+        self.assertEqual(summary["currency"], "USD")
+        self.assertEqual(summary["status"], "paper")
+        self.assertEqual(summary["selected_asset"], "QQM")
+        self.assertEqual(summary["target_risky_weight"], 0.65)
+        self.assertEqual(parsed["positions"], 1)
+
+    def test_us_paper_rejects_non_json(self):
+        with self.assertRaises(st.BridgeSyncError):
+            st._parse_us_paper("# report\n- nothing\n")
+
+
+class BridgeSyncTests(BaseCase):
+    """gog 를 가짜로 바꾸고 캐시·실패 방어·/api/load 반영을 확인한다."""
+
+    def setUp(self):
+        super().setUp()
+        self.bridge_dir = Path(self.tmp.name) / "mini-app-data"
+        self.bridge_dir.mkdir(parents=True, exist_ok=True)
+        original = st.DATA_DIR
+        st.DATA_DIR = self.bridge_dir
+        self.addCleanup(setattr, st, "DATA_DIR", original)
+        self.calls = []
+
+    def _patch_bridge_io(self, kr_body=None, us_body=None, kr_error=None):
+        def fake_list(folder_id, timeout):
+            self.calls.append(("ls", folder_id))
+            if kr_error is not None:
+                raise st.BridgeSyncError(kr_error)
+            if folder_id == st.KIS_BRIDGE_FOLDERS["kr_shadow"]:
+                return [{"id": "kr1", "name": "kr-shadow-2026-12-07.jsonl",
+                         "modifiedTime": "2026-12-07T06:35:01.032Z",
+                         "mimeType": "application/octet-stream"}]
+            if folder_id == st.KIS_BRIDGE_FOLDERS["us_paper"]:
+                if us_body is None:
+                    return []
+                return [{"id": "us1", "name": "us-paper-2026-12-07.json",
+                         "modifiedTime": "2026-12-07T07:00:00.000Z",
+                         "mimeType": "application/json"}]
+            return []
+
+        def fake_download(meta, timeout):
+            self.calls.append(("dl", meta["name"]))
+            if meta["id"] == "kr1":
+                return "kr-shadow-2026-12-07.jsonl", kr_body or kr_shadow_fixture(scans=2)
+            return "us-paper-2026-12-07.json", us_body or "{}"
+
+        for target, fake in (("_bridge_list", fake_list), ("_bridge_download", fake_download)):
+            patcher = mock.patch.object(st, target, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def _app_with_bridge(self):
+        app = st.create_app({
+            "TESTING": True,
+            "PORTFOLIO_FILE": str(self.path),
+            "QUOTE_PROVIDER": self.provider,
+            "KIS_BRIDGE_ENABLED": True,
+            "KIS_BRIDGE_SYNC": lambda: st.sync_kis_bridge(),
+        })
+        return app.test_client()
+
+    def test_sync_writes_cache_and_reuses_it(self):
+        self._patch_bridge_io()
+        first = st.sync_kis_bridge()
+        self.assertTrue(first["ok"])
+        self.assertEqual(first["kr_shadow"]["parsed"]["scans"], 2)
+        self.assertTrue(st.bridge_cache_path().exists())
+        cached = json.loads(st.bridge_cache_path().read_text(encoding="utf-8"))
+        self.assertEqual(cached["kr_shadow"]["file"], "kr-shadow-2026-12-07.jsonl")
+        before = len(self.calls)
+        second = st.sync_kis_bridge()
+        self.assertEqual(len(self.calls), before)  # TTL 안에서는 gog 를 부르지 않는다
+        self.assertEqual(second["kr_shadow"]["parsed"]["scans"], 2)
+
+    def test_unchanged_file_is_not_downloaded_again(self):
+        self._patch_bridge_io()
+        st.sync_kis_bridge()
+        self.assertIn(("dl", "kr-shadow-2026-12-07.jsonl"), self.calls)
+        # TTL 을 지나 다시 동기화해도 같은 file_id·modifiedTime 이면 캐시를 쓴다
+        cache = json.loads(st.bridge_cache_path().read_text(encoding="utf-8"))
+        cache["synced_epoch"] = 0
+        st.bridge_cache_path().write_text(json.dumps(cache), encoding="utf-8")
+        downloads = [c for c in self.calls if c[0] == "dl"]
+        st.sync_kis_bridge()
+        self.assertEqual(len([c for c in self.calls if c[0] == "dl"]), len(downloads))
+
+    def test_sync_failure_keeps_previous_cache(self):
+        self._patch_bridge_io()
+        st.sync_kis_bridge()
+        cache = json.loads(st.bridge_cache_path().read_text(encoding="utf-8"))
+        cache["synced_epoch"] = 0
+        st.bridge_cache_path().write_text(json.dumps(cache), encoding="utf-8")
+        with mock.patch.object(st, "_bridge_list",
+                               mock.Mock(side_effect=st.BridgeSyncError("boom"))):
+            result = st.sync_kis_bridge()
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("boom" in e for e in result["errors"]))
+        self.assertEqual(result["kr_shadow"]["parsed"]["scans"], 2)
+
+    def test_load_reflects_drive_log(self):
+        self._patch_bridge_io()
+        client = self._app_with_bridge()
+        body = client.get("/api/load").get_json()
+        self.assertEqual(body["bridge"]["kr_shadow"]["file"], "kr-shadow-2026-12-07.jsonl")
+        self.assertEqual(body["bridge"]["kr_shadow"]["scans"], 2)
+        self.assertNotIn("synced_at", body["bridge"])
+
+        kr = body["tracks"]["kr_v3_shadow"]
+        self.assertEqual(kr["as_of"], "2026-12-07T15:20:00+09:00")
+        self.assertEqual(kr["signals"]["A"]["no_entry_reason"], "12/7 2회 스캔 · 진입 0 · 실주문 0건")
+        self.assertEqual(kr["signals"]["C"]["no_entry_reason"], "C_reference_regime_blocked")
+        self.assertTrue(kr["dry_run"])
+        self.assertTrue(kr["kill_switch_passed"])          # 로그에 없는 값은 시드 유지
+        self.assertEqual(kr["bridge"]["mapped_stocks"], 16)
+
+    def test_load_is_stable_with_bridge(self):
+        self._patch_bridge_io()
+        client = self._app_with_bridge()
+        self.assertEqual(client.get("/api/load").get_json(), client.get("/api/load").get_json())
+
+    def test_load_falls_back_to_seed_when_gog_fails(self):
+        self._patch_bridge_io(kr_error="gog 없음")
+        client = self._app_with_bridge()
+        res = client.get("/api/load")
+        body = res.get_json()
+        self.assertEqual(res.status_code, 200)
+        self.assertIsNone(body["bridge"]["kr_shadow"]["file"])
+        kr = body["tracks"]["kr_v3_shadow"]
+        self.assertIn("75회 스캔", kr["signals"]["A"]["no_entry_reason"])
+        self.assertEqual(kr["as_of"], "2026-12-07T15:35:00+09:00")
+
+    def test_load_keeps_seed_when_us_paper_empty(self):
+        self._patch_bridge_io()
+        body = self._app_with_bridge().get("/api/load").get_json()
+        us = body["tracks"]["us_a_65_35"]
+        self.assertEqual(us["status"], "ready")
+        self.assertEqual(us["cash"], 7500)
+        self.assertEqual(us["selected_asset"], "SPYM")
+        self.assertEqual(body["bridge"]["us_paper"]["files"], 0)
+
+    def test_load_merges_us_paper_summary(self):
+        us_body = json.dumps({
+            "cash": 8123.4, "currency": "USD", "status": "paper",
+            "selected_asset": "QQQM", "signal_month": "2026-12",
+            "target_risky_weight": 65, "target_safe_weight": 35,
+        })
+        self._patch_bridge_io(us_body=us_body)
+        body = self._app_with_bridge().get("/api/load").get_json()
+        us = body["tracks"]["us_a_65_35"]
+        self.assertEqual(us["selected_asset"], "QQQM")
+        self.assertEqual(us["cash"], 8123.4)
+        self.assertEqual(us["status_label"], "모의 기록 중")
+        self.assertTrue(body["bridge"]["us_paper"]["applied"])
+        self.assertEqual(us["bridge"]["file"], "us-paper-2026-12-07.json")
+
+    def test_bridge_failure_inside_app_is_200(self):
+        app = st.create_app({
+            "TESTING": True,
+            "PORTFOLIO_FILE": str(self.path),
+            "QUOTE_PROVIDER": self.provider,
+            "KIS_BRIDGE_ENABLED": True,
+            "KIS_BRIDGE_SYNC": mock.Mock(side_effect=RuntimeError("kaput")),
+        })
+        res = app.test_client().get("/api/load")
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.get_json()["ok"])
 
 
 if __name__ == "__main__":
