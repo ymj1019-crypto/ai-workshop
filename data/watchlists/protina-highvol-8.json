@@ -1,0 +1,146 @@
+{
+  "schema_version": "1.0",
+  "id": "protina-highvol-8",
+  "title": "프로티나 + 고변동 유사 7종목 (8종목 · 모의/섀도 전용 관심종목)",
+  "updated": "2026-12-07T09:16:00+09:00",
+  "mode": "shadow_only",
+  "source_report": "data/reports/mugeuk-protina-1y-watchlist-20261207.md",
+  "notice": "공개 문서입니다. 실명·연락처·계좌번호·보유 여부·구체적 원화 계좌 금액은 담지 않습니다. 이 목록은 모의/섀도 로그 전용이며 실주문 설정이 아닙니다. 어떤 수익도 보장하지 않습니다.",
+  "strategy": {
+    "id": "protina-b-pullback",
+    "label": "B안 · 종목 추세 + 코스닥 60일선 시장 필터 · 눌림 재돌파",
+    "summary": "B안(종목 추세 `C>MA20 & MA20>MA60` + 시장 필터 `KOSDAQ>MA60`), 눌림 재돌파만(20일 돌파 OFF), 과열·추격금지(당일 +15%, 5일 +35%, 20일 이격 +45%, RSI14 <= 80, 시가 갭 +6%/-5%, 20일 평균 거래대금 >= 30억), 손절 `clip(2.0*ATR14/C, 8%, 22%)`, 비중 `min(20%, 2.0%/D)`, 1회 진입(분할매수 금지), +1R 본절·+1.5R 추적(`최고종가-2.5*ATR14`)·+2R 절반익절·MA20 2일 이탈·20일 시간청산.",
+    "entry": {
+      "trend": "C_t > MA20(t) AND MA20(t) > MA60(t)",
+      "market_filter": "KOSDAQ index close > KOSDAQ MA60",
+      "pullback_rebreak": "C_t > MA5(t) AND (C_{t-1} < MA5(t-1) OR C_{t-2} < MA5(t-2)) AND C_t > C_{t-1} AND -3% <= C_t/C_{t-1}-1 <= +12% AND C_t >= 0.97*MA20(t) AND min(L_t, L_{t-1}) <= 1.04*MA10(t)",
+      "breakout_20d": "OFF"
+    },
+    "overheat_filters": {
+      "day_change_max_pct": 15,
+      "cum_5d_max_pct": 35,
+      "ma20_deviation_max_pct": 45,
+      "rsi14_max": 80,
+      "gap_up_max_pct": 6,
+      "gap_down_min_pct": -5,
+      "avg_turnover_20d_min_krw": 3000000000
+    },
+    "exit": {
+      "stop_loss": "D = clip(2.0 * ATR14(t) / C, 0.08, 0.22); stop = entry * (1 - D)",
+      "breakeven_at_r": 1.0,
+      "trailing_from_r": 1.5,
+      "trailing_rule": "max_close_since_entry - 2.5 * ATR14(t)",
+      "partial_take_at_r": 2.0,
+      "partial_take_fraction": 0.5,
+      "trend_exit": "close below MA20 on 2 consecutive days -> next open",
+      "time_exit_days": 20,
+      "same_bar_priority": "stop first (conservative)",
+      "gap_down_fill": "open"
+    },
+    "sizing": {
+      "weight_max_pct": 20,
+      "risk_per_trade_pct": 2.0,
+      "weight_formula": "min(20%, 2.0% / D)",
+      "split_entry": false,
+      "max_positions": 1
+    },
+    "guardrails": {
+      "consecutive_loss_halt": "3 consecutive losses -> no new entries for 1 month",
+      "event_blackout": "no new entry on disclosure day or +/-2 trading days around clinical results",
+      "liquidity_halt": "20d avg turnover < 30억 -> exit only, no new entry",
+      "atr_floor_pct": 8.0
+    }
+  },
+  "meta": {
+    "author": "oi",
+    "market": "KOSDAQ",
+    "currency": "KRW",
+    "count": 8,
+    "base_date": "2026-12-04",
+    "data_source": "Yahoo Finance daily OHLCV (split-adjusted), KOSDAQ index ^KQ11",
+    "screening": "1y ATR14/close >= 8.0%, intraday range avg >= 6.5%, 20d avg turnover >= 100억 (셀리드 98억 경계 포함), >= 240 trading days of history; 에코프로는 대형 유동성 대조군",
+    "changes_to_existing": "DRY_RUN=true, 기존 12/7(월) 한국장 v3 섀도 설정·매매 코드 무변경"
+  },
+  "symbols": [
+    {
+      "code": "468530",
+      "name": "프로티나",
+      "market": "KOSDAQ",
+      "role": "reference",
+      "close_20261204": 63400,
+      "atr14_pct": 10.43,
+      "avg_turnover_20d_krw": 16300000000,
+      "note": "기준 종목. 1년 ATR14% 10.43, 20일 거래대금 163억"
+    },
+    {
+      "code": "950160",
+      "name": "코오롱티슈진",
+      "market": "KOSDAQ",
+      "role": "candidate",
+      "close_20261204": 12680,
+      "atr14_pct": 12.52,
+      "avg_turnover_20d_krw": 11500000000,
+      "note": "최고 변동성. 2026-07 나흘 연속 하한가 이력, 손절폭 22% 상한 빈발"
+    },
+    {
+      "code": "226950",
+      "name": "올릭스",
+      "market": "KOSDAQ",
+      "role": "candidate",
+      "close_20261204": 109700,
+      "atr14_pct": 9.94,
+      "avg_turnover_20d_krw": 20200000000,
+      "note": "1년 ATR14% 9.94, 20일 거래대금 202억"
+    },
+    {
+      "code": "310210",
+      "name": "보로노이",
+      "market": "KOSDAQ",
+      "role": "candidate",
+      "close_20261204": 150500,
+      "atr14_pct": 9.35,
+      "avg_turnover_20d_krw": 13600000000,
+      "note": "1년 ATR14% 9.35, 20일 거래대금 136억"
+    },
+    {
+      "code": "290650",
+      "name": "셀리드",
+      "market": "KOSDAQ",
+      "role": "candidate",
+      "close_20261204": 21600,
+      "atr14_pct": 8.91,
+      "avg_turnover_20d_krw": 9800000000,
+      "note": "유동성 경계(20일 98억). 체결 슬리피지 재확인 필요"
+    },
+    {
+      "code": "141080",
+      "name": "리가켐바이오",
+      "market": "KOSDAQ",
+      "role": "candidate",
+      "close_20261204": 63600,
+      "atr14_pct": 8.30,
+      "avg_turnover_20d_krw": 18800000000,
+      "note": "ATR 8.30으로 손절폭이 좁아 손절 횟수 증가 주의"
+    },
+    {
+      "code": "298380",
+      "name": "에이비엘바이오",
+      "market": "KOSDAQ",
+      "role": "candidate",
+      "close_20261204": 44300,
+      "atr14_pct": 8.11,
+      "avg_turnover_20d_krw": 20000000000,
+      "note": "ATR 8.11로 규칙 하한 근접"
+    },
+    {
+      "code": "086520",
+      "name": "에코프로",
+      "market": "KOSDAQ",
+      "role": "reference_large_liquidity",
+      "close_20261204": 70000,
+      "atr14_pct": 7.46,
+      "avg_turnover_20d_krw": 54100000000,
+      "note": "참조·대형 유동성 대조군. ATR 7.46으로 8% 기준 미달"
+    }
+  ]
+}
