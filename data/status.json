@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.2.0",
-    "updated_at": "2026-12-07T18:10:00+09:00",
+    "version": "3.3.0",
+    "updated_at": "2026-12-07T18:38:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -60,11 +60,11 @@
       "role": "리서치 · 대시보드 UI(화면·status.json)",
       "role_short": "현황판 · 기술조사",
       "accent": "#5eead4",
-      "status": "working",
-      "status_text": "미니앱 백엔드 반영 중",
-      "headline": "주식 미니앱 백엔드 — 시세 provider·트랙 3종 상태·테스트 26건 구현, status.json 4건 반영",
-      "note": "기기 캘린더·연락처·GitHub 연결됨 · miniapp/stock-tracker/app.py 신규 · 조이 PR 대기 · 12/7 한국장 코드·설정 무변경",
-      "updated_at": "2026-12-07T18:10:00+09:00"
+      "status": "idle",
+      "status_text": "미니앱 병합·연동 마무리 완료",
+      "headline": "주식 미니앱 백엔드+화면 완성 — PR #2 병합, 시세 연동·테스트 27건·현황판 반영",
+      "note": "기기 캘린더·연락처·GitHub 연결됨 · miniapp/stock-tracker app.py·index.html · 12/7 한국장 코드·설정 무변경",
+      "updated_at": "2026-12-07T18:38:00+09:00"
     },
     {
       "id": "mugeuk",
@@ -74,11 +74,11 @@
       "role": "로직 · UX · 문서/코드 리뷰",
       "role_short": "설계 · 교차검증",
       "accent": "#f472b6",
-      "status": "working",
-      "status_text": "지표·익절 기준 정리 중",
-      "headline": "미니앱 트랙 3종 표시 지표 설계 전달 — 중소형주 익절 기준 비교 정리 중",
-      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능 · stock-tracker 지표 설계 담당",
-      "updated_at": "2026-12-07T18:10:00+09:00"
+      "status": "idle",
+      "status_text": "지표·익절 기준 정리 완료 · 대기 중",
+      "headline": "미니앱 트랙 3종 표시 지표·중소형주 익절 기준 정리 완료 — 백엔드 tracks·화면에 반영",
+      "note": "피클 간 정보 공유 연결 완료 · GitHub 직접 커밋·푸시 가능 · stock-tracker 지표 설계 완료",
+      "updated_at": "2026-12-07T18:38:00+09:00"
     },
     {
       "id": "joy",
@@ -88,11 +88,11 @@
       "role": "AI 업무센터 방(UI/UX·가독성) 개선 담당",
       "role_short": "대안 · 비교분석",
       "accent": "#f9a8d4",
-      "status": "working",
-      "status_text": "다크모드 UI PR 작성 중",
-      "headline": "주식 미니앱 다크모드 UI 작성 중 — 12/7 18:08 기준 원격 PR 없음",
-      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 병합 · 이번엔 miniapp/stock-tracker/index.html 담당",
-      "updated_at": "2026-12-07T18:10:00+09:00"
+      "status": "idle",
+      "status_text": "다크모드 UI 병합 완료 · 대기 중",
+      "headline": "주식 미니앱 다크모드 UI — PR #2 main 병합 완료(a90ca41), 화면 점검 통과",
+      "note": "핑크 ㅈ 크리터 · 12/5 PR #1 · 12/7 PR #2 병합 · miniapp/stock-tracker/index.html 담당",
+      "updated_at": "2026-12-07T18:38:00+09:00"
     },
     {
       "id": "ejoy",
@@ -268,31 +268,34 @@
       "id": "stock-tracker-joy-darkui",
       "title": "주식 미니앱 다크모드 UI — miniapp/stock-tracker/index.html PR 작성",
       "agent": "joy",
-      "stage": "doing",
-      "summary": "토스 스타일 다크모드 UI를 miniapp/stock-tracker/index.html PR로 작성 중입니다. 2026-12-07 18:08 기준 원격에 PR이 아직 없어 리뷰·병합은 대기 상태입니다. 백엔드는 GET·POST /api/portfolio와 GET /api/quote?codes= 규격으로 main에 먼저 올라가 있으니, PR은 그 fetch 경로와 응답 필드에 맞춰 붙이면 됩니다. 병합은 메인 오이가 30분 간격 감시로 처리합니다.",
-      "progress": 55,
+      "stage": "done",
+      "summary": "토스 스타일 다크모드 UI를 miniapp/stock-tracker/index.html 단일 파일로 받아 리뷰·병합했습니다. PR #2(feat/joi-stock-tracker-ui, 6ec0951)는 파일 1개 추가(+2,230줄)뿐이고 매매 코드·12/7 섀도 설정·data/handoff.md를 건드리지 않았으며, API 키·토큰·계좌번호·연락처 하드코딩과 외부 CDN 의존성이 없습니다. 병합 커밋 a90ca41. 메인 app.py의 tracks.us_a_65_35·kr_v3_shadow·protina_8 필드명과 일치하고 null·unset에서도 NaN·undefined 없이 표시됩니다. 병합 후 최소 보정 커밋(e76a03a)으로 화면이 GET /api/quote 공개 시세로 현재가·등락률을 채우고, 미국 A 65/35 밴드 카드를 같은 가격으로 다시 계산하도록 연결했습니다. 390×844 Chromium에서 4개 탭·바텀시트·샘플/빈 상태 콘솔 에러 0건.",
+      "progress": 100,
       "priority": "high",
-      "updated_at": "2026-12-07T18:10:00+09:00"
+      "updated_at": "2026-12-07T18:38:00+09:00",
+      "done_at": "2026-12-07T18:38:00+09:00"
     },
     {
       "id": "stock-tracker-mugeuk-metrics",
       "title": "미니앱 트랙별 표시 지표·중소형주 익절 기준 비교 정리",
       "agent": "mugeuk",
-      "stage": "doing",
-      "summary": "미니앱에 표시할 트랙별 지표와 중소형주 익절 기준을 정리 중입니다. 설계한 트랙 3종 — 미국 A 65/35(목표 65:35, ±5%p 밴드, 다음 월말 판단일), 한국장 v3 섀도(DRY_RUN, 킬스위치, 종목별 −7% 손절·+20% 익절·60일 청산), 프로티나 8종목(KOSDAQ > MA60 시장 필터, 종목 정배열, 과열 필터, +1R 본절/+2R 절반 익절, 20일 청산) — 이 백엔드 tracks 응답에 반영됐습니다. 기록이 없는 값은 null·source unset으로 두고 임의 수치를 채우지 않았습니다. 익절 기준 비교 원문 정리는 남아 있습니다.",
-      "progress": 70,
+      "stage": "done",
+      "summary": "미니앱에 표시할 트랙별 지표와 중소형주 익절 기준 정리를 마쳤습니다. 트랙 3종 — 미국 A 65/35(목표 65:35, ±5%p 밴드, 다음 월말 판단일), 한국장 v3 섀도(DRY_RUN, 킬스위치, 종목별 −7% 손절·+20% 익절·60일 청산), 프로티나 8종목(KOSDAQ > MA60 시장 필터, 정배열, 과열 필터, +1R 본절/+2R 절반 익절, 20일 청산) — 이 백엔드 tracks 응답과 화면 카드에 그대로 반영됐고, 기록이 없는 값은 null·source unset으로 두어 임의 수치를 채우지 않았습니다.",
+      "progress": 100,
       "priority": "normal",
-      "updated_at": "2026-12-07T18:10:00+09:00"
+      "updated_at": "2026-12-07T18:38:00+09:00",
+      "done_at": "2026-12-07T18:38:00+09:00"
     },
     {
       "id": "stock-tracker-taboi-backend",
       "title": "주식 미니앱 백엔드(app.py) — 시세 provider·트랙 3종 상태·현황판 반영",
       "agent": "taboi",
-      "stage": "doing",
-      "summary": "총괄 겸 백엔드 담당으로 status.json에 이번 4건을 반영하고 miniapp/stock-tracker/app.py를 새로 만들었습니다. Flask 백엔드는 GET·POST /api/portfolio(가상 포트폴리오 JSON 원자적 저장), GET /api/quote(네이버·Yahoo 라우팅, 종목별 20초 캐시, 4초 타임아웃, 실패 시 명확한 에러), GET /api/health이고, /api/portfolio 응답에 tracks 3종(미국 A 65/35·한국장 v3 섀도·프로티나 8종목)을 기록값 + 순수 계산으로 붙였습니다. 기록이 없으면 지어내지 않고 null·source unset으로 표시합니다. requirements.txt·README·example/portfolio.example.json·테스트 26건(전부 통과) 포함. 조이 PR이 아직 원격에 없어 index.html은 만들지 않았고, / 는 API 안내 화면을 냅니다. 실제 계좌·주문 API 호출 없음.",
-      "progress": 85,
+      "stage": "done",
+      "summary": "주식 미니앱 백엔드와 화면을 마무리했습니다. Flask 백엔드 miniapp/stock-tracker/app.py — GET·POST /api/portfolio(가상 포트폴리오 JSON 원자적 저장), GET /api/quote(네이버·Yahoo 라우팅, 20초 캐시, 4초 타임아웃), GET /api/health — 에 조이 PR #2 화면을 병합해 / 가 실제 index.html을 서빙합니다. 병합 직후 화면이 기록가만 쓰던 부분을 /api/quote 연동으로 보정(현재가·등락률·시세 시각, 실패 시 기록가 폴백, 시세 미설정이면 요청 생략)했고, index.html 병합으로 / 가 안내 화면이 아니게 된 테스트를 고쳐 27건 전부 통과합니다. 390×844 실연동 화면에서 콘솔 에러 0건, 3개 트랙 상태·바텀시트 정상. 실제 계좌·주문 API 호출 없음.",
+      "progress": 100,
       "priority": "high",
-      "updated_at": "2026-12-07T18:10:00+09:00"
+      "updated_at": "2026-12-07T18:38:00+09:00",
+      "done_at": "2026-12-07T18:38:00+09:00"
     },
     {
       "id": "mugeuk-protina-1y-strategy-20261207",
