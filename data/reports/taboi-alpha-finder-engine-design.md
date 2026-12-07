@@ -293,7 +293,7 @@ PitStore.as_of(t, table=None, strict=True) -> tuple[PitRecord, ...]
 | ③ | 재무제표 정량 분석 | `FundamentalRecord` 2개년 | `StatementView`, `growth` | `norm/fundamentals/…` | 재무 결측 → `DATA_MISSING`·중립(중단 아님) |
 | ④ | 주요 상승 촉매 분석 | 공시·재무·산업·수급·밸류 | `Catalyst[]`(근거 필수) | 스냅샷과 함께 저장 | 근거 없는 촉매 생성 시 `ValueError` |
 | ⑤ | 기업가치 대비 주가 평가 | 시총·재무 | `Valuation`(배수·결측 사유) | 스냅샷 | 결측 다수여도 중립+플래그로 진행 |
-| ⑥ | 종합 점수·순위 | ③~⑤ | `RankingSnapshot` + SHA-256 | `data/snapshots/{as_of}_{mode}.jsonl` | 규칙 버전 불일치 → 비교 금지 경고 |
+| ⑥ | 종합 점수·순위 | ③~⑤ | `RankingSnapshot` + SHA-256 | `data/snapshots/{as_of}_{mode}.jsonl` | 규칙 버전이나 유니버스 config 지문이 다르면 해시가 달라져 **비교 불가**(같은 것으로 인용 금지) |
 | ⑦ | 상위 종목 AI 심층 분석 **(AI·사람 개입)** | 상위 N + 근거 공시 | `AiAssessment` | `ai_assessment` | 근거 `as_of` 위반 시 `EvidenceError` |
 | ⑧ | 조이 반증 검토 **(사람 개입)** | ⑦ 결과 + 가치함정 기준 | `redteam_review`(§F.3) | `redteam/{as_of}.json` | 반증 실패 시 `DROPPED` 사유 필수 |
 | ⑨ | 최종 관심종목 목록 | ⑥~⑧ | `Recommendation` 원장 | `recommendations/{YYYY}.jsonl` | 기준 미달이면 0종목 |
