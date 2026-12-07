@@ -207,10 +207,26 @@ mkdir -p data && cp example/portfolio.example.json data/portfolio.json
 | `kis-bridge/us-paper` | `1-FtJQm4_pnid5ZvO4qS5l-FAtuldbjnb` | 최신 `*.jsonl` / `*.json` 1개(있을 때만) |
 
 - 읽기는 `gog --readonly drive ls|download` 로 한다. 한 번 동기화에 gog 호출은 최대 4회(폴더별 `ls` 1 + `download` 1)이고, 한 요청에 8회까지 허용된 백엔드 한도 안이다.
+
+### 백엔드는 파일을 내려받을 수 없다 → 사본(staging)
+
+피클 미니앱 백엔드는 런타임 규칙상 `gog ... --out`(파일 쓰기)이 거부된다(`backend_origin_readonly`). 그래서 역할을 나눈다.
+
+- **백엔드(`app.py`)**: `gog drive ls` 로 최신 파일을 확인하고, 데이터 폴더의 사본(`data/kis-bridge/<파일명>`, `manifest.json` 에 파일 id·수정시각)을 읽어 파싱한다. 사본이 Drive 파일과 같으면 내려받기를 시도하지 않는다. 내려받기가 거부되어도 사본이 있으면 `stale` 로 표시하고 계속 응답한다.
+- **`sync_bridge.py`(백엔드 밖에서 실행)**: `gog drive ls` + `gog drive download` + 파싱·캐시 쓰기를 한 번에 한다. 미니앱 데이터 폴더는 기본 `--data-dir /workspace/.mini-apps/aec2823a-56f1-4277-b59a-98904f054425/data` 이고, `--print-json` 으로 결과를 JSON 한 줄로 낸다. 성공 0, 실패 1.
+
+```bash
+cd miniapp/stock-tracker
+python3 sync_bridge.py --print-json        # 기본 미니앱 데이터 폴더로 동기화
+python3 sync_bridge.py --data-dir ../data  # 다른 폴더(개발용)
+```
+
+사본을 새로 받아 주는 주기 실행은 예약 작업 `🔄 미니앱 kis-bridge 동기화`(평일 09:40·12:30·15:50, 집 PC가 Drive 로 내보내는 09:15·12:10·15:35 직후)가 맞는다. 그 실행이 없으면 새 날짜 로그가 와도 앱은 마지막 사본을 `stale` 로 보여 준다.
 - 결과는 `data/kis_bridge_cache.json` 에 남겨 **TTL 300초**(`STOCK_TRACKER_KIS_SYNC_TTL`) 동안 재사용한다. 같은 파일(`file_id` + `modifiedTime`)이면 다시 내려받지 않는다. 내려받은 원본은 `data/kis-bridge/` 에 둔다.
 - `kr-shadow` 로그에서 마지막 `scan`(순위 행·매핑 종목·이력 통과 수)과 `paper_compare`(A·B·C 가상 진입/청산/보유/차단 수, `dry_run`)를 뽑아 `kr_v3_shadow` 의 `signals`·`as_of`·`dry_run` 에 반영하고, 자세한 집계는 트랙의 `bridge` 필드에 남긴다. 로그에 없는 값(킬스위치·현금)은 파일·시드 기록을 그대로 둔다.
 - `us-paper` 에 파일이 있으면 `us_a_65_35` 의 현금·통화·상태·선택 자산·목표 비중 등 요약 필드만 반영하고, 없거나 읽지 못하면 시드를 유지한다.
 - gog 실패·시간 초과에도 **`/api/load` 는 항상 200** 이다. 직전 캐시 → 시드 순으로 응답하며, 실패 직후 60초(`STOCK_TRACKER_KIS_SYNC_RETRY`)는 재시도하지 않는다.
+- 사본이 Drive 최신 파일보다 낡으면(`stale: true`) 마지막 사본으로 응답하고 `/api/health` 의 `bridge.errors` 에 사유를 남긴다.
 - `load` 응답의 `bridge` 에는 Drive 내용에서 나온 값만 넣는다(동기화 시각·오류 같은 매번 바뀌는 값 없음). 그래야 `window.initialData` 비교가 불필요한 새로고침을 요청하지 않는다. 동기화 상태·오류는 `/api/health` 의 `bridge` 에서 본다.
 
 ## 환경변수
