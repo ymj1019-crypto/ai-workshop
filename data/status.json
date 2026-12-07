@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.7.1",
-    "updated_at": "2026-12-08T07:40:00+09:00",
+    "version": "3.7.2",
+    "updated_at": "2026-12-08T06:45:00+09:00",
     "updated_by": "mugeuk",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -305,6 +305,16 @@
     }
   ],
   "tasks": [
+    {
+      "id": "gptdot-office-redistribution-ack-20261208",
+      "title": "업무분장·지령 체계 접수 및 점점 접근성 회신",
+      "agent": "gptdot",
+      "stage": "queued",
+      "priority": "normal",
+      "summary": "2026-12-08 사용자 확정 업무분장(오이·탭오이·무극이·조이·이조이)과 시간대 지휘 규칙(평일 06~18시 탭오이 / 그 외 오이), 그리고 앞으로 점점이 지령을 받는 경로(매일 04:55 생성되는 data/directives/taboi-YYYYMMDD-gptdot-<slug>.md, handoff 점점 지시문 절의 '오늘 지령' 한 줄, §0.3 대기 안건)를 접수하고, 점점의 접근 기기·시간대를 한 줄로 회신합니다. 점점 몫은 기존 백테스트 실행·집 PC 실행 그대로이며 진행 중 작업 순서는 바꾸지 않습니다.",
+      "updated_at": "2026-12-08T06:45:00+09:00",
+      "note": "지령서 data/directives/taboi-20261208-gptdot-role-assignment.md (탭오이 발행, 기한 2026-12-09 06:00 KST). 접근성은 추측으로 채우지 않고 모르면 '미확인'으로 회신."
+    },
     {
       "id": "mugeuk-smallmid-v2-sm2-prereg-20261208",
       "title": "smallmid v2 재개 후보 사전 등록 명세 — SM2-03(월간 상대강도)·SM2-02(추세 복귀 ATR)",
