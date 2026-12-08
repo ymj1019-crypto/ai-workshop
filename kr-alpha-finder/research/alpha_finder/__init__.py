@@ -20,6 +20,11 @@ Module map (number = the module number in the design report):
  12  tracking.py          미래 수익률 추적
  13  backtest.py          백테스트 연결
  14  report.py            리포트 생성
+ 15  sector.py            PIT 업종 태그·업종중립 백분위(neu)
+ 16  delisting.py         상장폐지 유니버스·censored 라벨
+
+원장은 둘이다: ``af-v2``(b2 원천 부재)와 ``af-v3``(b2 켠 실행). 순위를 섞어 비교하지
+않는다(``scoring.assert_same_ledger``). 수급용 ``af-quant-v2``는 예약 이름이다.
 
 Shared contract: schema.py (8 fields), pit.py (as_of store), corporate_actions.py.
 """

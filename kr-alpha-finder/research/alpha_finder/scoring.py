@@ -31,6 +31,29 @@ from .schema import AiAssessment, canonical_json, sha256_hex
 RULE_VERSION = "af-v2"              # 무극이 §6.1 6블록 단일식 (결정 ①)
 LEGACY_RULE_VERSION = "af-rank-v1"  # 4성분 골격 — 신 원장과 순위를 비교하지 않는다
 
+#: ``b2``를 켜는 실행의 원장. **새 원장**이며 ``af-v2``와 순위를 비교하지 않는다.
+RULE_VERSION_AF_V3 = "af-v3"
+
+#: 예약 이름 — 수급 도입(`b4`) 전용. ``af-v3``와 섞으면 원장이 뒤섞인다.
+RESERVED_RULE_VERSIONS: Mapping[str, str] = {
+    "af-quant-v2": "수급(b4) 도입 전용 — b2·af-v3와 섞지 않는다",
+}
+
+#: 원장 경로. append-only이며 이전 원장을 삭제하지 않는다.
+LEDGER_PATHS: Mapping[str, str] = {
+    "af-v2": "ledger/af-v2",
+    "af-v3": "ledger/af-v3",
+}
+
+#: ``b2``가 붙은 실행의 등록 배점. 합 100이며 ``WEIGHT_RENORM``이 없다.
+AF_V3_BLOCK_WEIGHTS: Mapping[str, float] = {
+    "b1": 35.0,
+    "b2": 29.0,
+    "b3": 18.0,
+    "b5": 12.0,
+    "b6": 6.0,
+}
+
 AI_BLEND = 0.0                      # G3 통과 전 AI 가중 0% (결정 ②)
 
 MODES = ("quant_only", "total", "ai_only")
@@ -137,6 +160,7 @@ def percentile_scores(
 def _block_score(
     block: str,
     values: Mapping[str, Optional[float]],
+    applicable_weight: Optional[float] = None,
 ) -> Tuple[Optional[float], List[str]]:
     """One block → (score 0..1 | None, flags).
 
@@ -144,13 +168,20 @@ def _block_score(
     that is absent is not applicable — e.g. PER for a loss-making issuer, which
     is what D1's ``b3_alt`` covers). A key present with ``None`` is applicable
     but unmeasured and counts against the 70% rule.
+
+    ``applicable_weight``은 **적용 가능 배점의 상한**을 호출자가 지정하는 값이다
+    (``b2`` 전용). 키를 빼면 "그 종목에 적용 불가"가 되므로, "파서가 아직 없다"와
+    구별되지 않는다. 그래서 ``b2``는 등록 배점 25를 기본 상한으로 넘긴다 —
+    일부 서브팩터만 준비된 상태를 48%로 보이게 하는 장치다.
     """
     sf_weights = AF_V2_SUBFACTOR_WEIGHTS[block]
     flags: List[str] = []
     applicable = [sf for sf in sf_weights if sf in values]
-    if not applicable:
+    if not applicable and not applicable_weight:
         return None, [f"BLOCK_ABSENT:{block}"]
     w_applicable = sum(sf_weights[sf] for sf in applicable)
+    if applicable_weight is not None:
+        w_applicable = max(w_applicable, float(applicable_weight))
     present = [sf for sf in applicable if values[sf] is not None]
     w_present = sum(sf_weights[sf] for sf in present)
     share = (w_present / w_applicable) if w_applicable > 0 else 0.0
@@ -178,10 +209,12 @@ class QuantScore:
     components: Mapping[str, Optional[float]] = field(default_factory=dict)  # 서브팩터 백분위 0..1
     missing: Tuple[str, ...] = ()
     flags: Tuple[str, ...] = ()
+    rule_version: str = RULE_VERSION
 
     def payload(self) -> dict:
         return {
             "ticker": self.ticker,
+            "rule_version": self.rule_version,
             "score_quant": self.score_quant,
             "score_af_v2": self.score_af_v2,
             "blocks": {k: (None if v is None else round(v, 6)) for k, v in sorted(self.blocks.items())},
@@ -235,8 +268,159 @@ def score_af_v2(
             components=components,
             missing=tuple(missing),
             flags=tuple(run_flags) + tuple(ticker_flags) + tuple(flag_map.get(ticker, ())),
+            rule_version=RULE_VERSION,
         )
     return out
+
+
+# ---------------------------------------------------------------------------
+# af-v3 — b2를 켜는 새 원장 (무극이 §2.5·§3.4.2·§6.4)
+# ---------------------------------------------------------------------------
+
+def ledger_path(rule_version: str) -> str:
+    """원장 경로. 모르는 버전이나 예약 이름은 거절한다."""
+
+    if rule_version in RESERVED_RULE_VERSIONS:
+        raise ValueError(f"{rule_version}은(는) 예약 이름이다: {RESERVED_RULE_VERSIONS[rule_version]}")
+    try:
+        return LEDGER_PATHS[rule_version]
+    except KeyError as exc:
+        raise ValueError(f"원장 경로가 등록되지 않은 규칙 버전: {rule_version!r}") from exc
+
+
+def assert_same_ledger(a: str, b: str) -> None:
+    """다른 원장의 순위를 비교하지 않도록 막는다(비교 자체가 오류)."""
+
+    if a != b:
+        raise ValueError(
+            f"원장이 다르다: {a} vs {b} — 서로 다른 원장의 순위는 비교하지 않는다 "
+            f"({LEDGER_PATHS.get(a, '?')} / {LEDGER_PATHS.get(b, '?')})"
+        )
+
+
+def active_block_weights_v3(
+    absent_blocks: Sequence[str] = (),
+) -> Tuple[Dict[str, float], Tuple[str, ...]]:
+    """``af-v3``의 가중 map — **재정규화 없음**.
+
+    ``af-v3``는 ``b2``를 켠 실행이다. ``b2``를 다시 원천 부재로 돌리는 것은
+    ``af-v2``의 일이다. 그래서 ``absent_blocks``는 빈 튜플이어야 한다.
+    (``b4``는 영구 제외라 넘길 필요도 없다.)
+    """
+
+    if "b2" in absent_blocks:
+        raise ValueError(
+            "af-v3는 b2를 켠 실행이다 — b2를 absent로 두려면 af-v2를 쓴다 "
+            "(켜는 순간이 원장이 갈리는 지점이다)"
+        )
+    others = sorted(set(absent_blocks) - {"b4"})
+    if others:
+        raise ValueError(f"af-v3에는 WEIGHT_RENORM이 없다: {others}")
+    total = sum(AF_V3_BLOCK_WEIGHTS.values())
+    if abs(total - 100.0) > 1e-9:
+        raise ValueError(f"af-v3 배점 합이 100이 아니다: {total}")
+    weights = {b: w / total for b, w in sorted(AF_V3_BLOCK_WEIGHTS.items())}
+    return weights, ("B4_EXCLUDED", "B2_ON")
+
+
+def score_af_v3(
+    tickers: Sequence[str],
+    inputs: Mapping[str, Mapping[str, Mapping[str, Optional[float]]]],
+    *,
+    flags: Optional[Mapping[str, Sequence[str]]] = None,
+    b2_applicable_weight: Optional[Mapping[str, float]] = None,
+) -> Dict[str, QuantScore]:
+    """``b2``를 포함한 5블록 점수 (배점 35/29/18/12/6, ``WEIGHT_RENORM`` 없음).
+
+    ``inputs[ticker]["b2"]``의 키는 **그 종목에 적용 가능한** 서브팩터만 넣는다.
+    ``NA:NO_NOBODY``(값 0)는 키＋0.0, ``NA:PENDING``은 키＋``None``이다 — 후자만
+    70% 문턱을 깎는다.
+
+    ``b2_applicable_weight``는 종목별 **적용 가능 배점 상한**이다(기본 25).
+    넘기지 않으면 등록 배점 25를 상한으로 본다 — 일부 서브팩터만 준비된 상태
+    (예: 계약만 = 12/25)에서 블록이 열리지 않게 하는 사전 고정값이다.
+    """
+
+    weights, run_flags = active_block_weights_v3()
+    flag_map = flags or {}
+    default_b2_weight = sum(AF_V2_SUBFACTOR_WEIGHTS["b2"].values())
+    out: Dict[str, QuantScore] = {}
+    for ticker in tickers:
+        per_block = inputs.get(ticker, {})
+        blocks: Dict[str, Optional[float]] = {}
+        components: Dict[str, Optional[float]] = {}
+        missing: List[str] = []
+        ticker_flags: List[str] = list(run_flags)
+        for block in weights:
+            applicable_weight = None
+            if block == "b2":
+                applicable_weight = (b2_applicable_weight or {}).get(ticker, default_b2_weight)
+            score, block_flags = _block_score(block, per_block.get(block, {}), applicable_weight)
+            blocks[block] = score
+            ticker_flags.extend(block_flags)
+            for subfactor, value in sorted(per_block.get(block, {}).items()):
+                components[f"{block}.{subfactor}"] = value
+        if any(value is None for value in blocks.values()):
+            missing.append("SCORE_INCOMPLETE")
+        total = None
+        if not missing:
+            total = 100.0 * sum(weights[b] * float(blocks[b]) for b in weights)
+        out[ticker] = QuantScore(
+            ticker=ticker,
+            score_quant=None if total is None else round(total, 6),
+            score_af_v2=None if total is None else round(total, 6),
+            blocks={b: (None if v is None else round(v, 6)) for b, v in sorted(blocks.items())},
+            components=components,
+            missing=tuple(missing),
+            flags=tuple(dict.fromkeys(ticker_flags + list(flag_map.get(ticker, ())))),
+            rule_version=RULE_VERSION_AF_V3,
+        )
+    return out
+
+
+def b2_percentile_inputs(
+    raw_by_ticker: Mapping[str, "object"],
+    percentiles: Mapping[str, Mapping[str, Optional[float]]],
+) -> Tuple[
+    Dict[str, Dict[str, Optional[float]]], Dict[str, List[str]], Dict[str, float]
+]:
+    """``data.b2``의 원값 → ``inputs[*]["b2"]``·종목별 플래그·적용 가능 배점.
+
+    적용 불가 사유(``NA:NO_REV``·``NA:FIN_HOLDING`` 등)면 그 서브팩터 키를 **빼고**
+    적용 가능 배점에서도 뺀다. ``NA:PENDING``이면 키를 넣고 ``None``을 주며
+    배점은 남긴다(70% 문턱을 깎는다). ``NA:NO_NOBODY``는 0.0이다
+    (``dart_facts.NA_REASONS``의 구분을 연구 계층에서도 유지한다).
+    """
+
+    not_applicable = {
+        "NA:NO_REV", "NA:FIN_HOLDING", "NA:NO_EQUITY_MARCAP", "NA:NO_SHARES", "NA:NO_CORP_CODE",
+    }
+    b2_weights = AF_V2_SUBFACTOR_WEIGHTS["b2"]
+    inputs: Dict[str, Dict[str, Optional[float]]] = {}
+    flags: Dict[str, List[str]] = {}
+    applicable: Dict[str, float] = {}
+    for ticker, raw in raw_by_ticker.items():
+        na = dict(getattr(raw, "na", {}) or {})
+        values: Dict[str, Optional[float]] = {}
+        weight = 0.0
+        for name in ("c_ratio", "c_size", "shareholder_return", "new_business"):
+            reason = na.get(name, "")
+            if reason in not_applicable:
+                flags.setdefault(ticker, []).append(f"{name}:{reason}")
+                continue
+            weight += b2_weights[name]
+            if reason == "NA:PENDING":
+                values[name] = None
+                flags.setdefault(ticker, []).append(f"{name}:NA:PENDING")
+                continue
+            values[name] = percentiles.get(ticker, {}).get(name)
+        inputs[ticker] = {"b2": values}
+        # 준비되지 않은 서브팩터(파서 없음)는 적용 가능 배점에 그대로 남는다.
+        applicable[ticker] = max(weight, 0.0)
+        for extra in getattr(raw, "flags", ()) or ():
+            if extra not in flags.setdefault(ticker, []):
+                flags[ticker].append(extra)
+    return inputs, flags, applicable
 
 
 # ---------------------------------------------------------------------------
