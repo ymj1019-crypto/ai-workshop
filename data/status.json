@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.7.9",
-    "updated_at": "2026-12-08T19:32:00+09:00",
+    "version": "3.8.0",
+    "updated_at": "2026-12-08T21:55:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -139,6 +139,12 @@
   ],
   "decisions": [],
   "reports": [
+    {
+      "path": "data/reports/taboi-af-g0-followup-synthesis-20261208.md",
+      "title": "KR Alpha Finder — AF-G0 후속 3건 통합 보고서 (b2·상폐·PIT 업종 설계 · 백필 레드팀 · 미조인/PIT 업종 원인)",
+      "agent": "taboi",
+      "at": "2026-12-08T21:55:00+09:00"
+    },
     {
       "path": "data/reports/alpha-finder-integrated-research.md",
       "title": "KR Alpha Finder — 4인 통합 교차검증 보고서 (설계·데이터·반증·엔진) — AF-G0 미통과·보류(관찰 중)",
@@ -311,6 +317,63 @@
     }
   ],
   "tasks": [
+    {
+      "id": "taboi-af-g0-followup-synthesis-20261208",
+      "title": "KR Alpha Finder — AF-G0 후속 3건 통합 보고서 (무극이 설계·조이 레드팀·이조이 미조인/PIT 업종)",
+      "agent": "taboi",
+      "stage": "done",
+      "priority": "high",
+      "summary": "오이(@yumyoungjun) 요청으로 AF-G0 후속 3건을 통합한 보고서 `data/reports/taboi-af-g0-followup-synthesis-20261208.md` 1장을 작성했습니다. ⑴ 무극이(`3659ae5`, 836줄, 코드 0줄) — `b2` 입력 4층(`dart_corp_map`→`dart_filing`→`dart_filing_fact`→`dart_fin_*`)·`fact_type` 11종·수식 4개·경계 12행, 도입 최소선 19/25=76%(문턱 17.5, 계약만 12/25=48%에서 켜면 전 종목 `SCORE_INCOMPLETE:b2`), `af-v3` 새 원장·배점 35/29/18/12/6·`af-quant-v2` 혼용 금지, PIT(`rcept_no` 앞 8자리=접수일, `available_at` 3단 기본 `rcept_dt+1일 00:00`, 정정 6분류+철회=enum 8값, `rm_ascollected`), 상폐 2년 6창(8/317=2.5% → 254/80%, 4,254는 교차검증용, 커버리지 3조건, `state`·`batch_journal`·원본 sha256), 사업보고서 PIT 업종(`valid_from`=접수일+1일 00:00, 연 1회, `SECTOR_STALE_RATIO`, 실패 시 `KSIC_MAJOR`), 호출 예산 57,940콜(약 5일, 이벤트 원문 [미측정]), 잔여 실측 12건. ⑵ 조이(`032b921`, 414줄, 코드 0줄) — 빈 평일 17일 전부 공식 휴장(2026-07-17 제헌절 포함) 확인, 2026년 226세션 양방향 차집합 0·거래일 244일, 결함 F1~F9(휴장일에도 7종 호출로 1,828회 vs 보고서 1,777회 → 1년치 코드 재현 실패, dry-run −413(−24%), 18:00 이후 빈 응답을 `is_holiday=True`로 기록해 테스트 1건 실패, `ISU_CD` 열 이름 충돌 교집합 0, 재개 판정 해시 미확인), G0-L 게이트 12개 **차단 8·보류 4·통과 0 = 2015~2024 No-Go**(원인 6건), 비용 산술(KRX 17,003~17,213회/2~3일, DART 4분기 173,580회/8.7일), 원주가 왜곡 599건·조정 325건·비비안 +3,238%. ⑶ 이조이(저장소 미커밋, 오이 경유) — 미조인 109건은 거래 증권 단위 vs 법인 단위 **구조 차이**(우선주·종류주, 리츠·선박, 외국법인/KDR, 스팩·영숫자 티커, 신규상장 7영업일 시차, ETF/ETN), 4단 파이프라인(6자리 고정→주권&보통주→exact match→6유형 태깅, 보통주 미조인만 `unmapped_unknown`), PIT 업종은 `list.json`(A, `last_reprt_at=N`)→`document.xml`(I·II) 유일 경로, `tag_available_at`=접수일 익거래일, KSIC 11차(2024-07-01) 신구 연계표 필수. ⑷ 3자 충돌·정합 12개 정리 — 어긋난 5개: 미조인 원인 귀속(무극이 ⓐ 갱신 지연 vs 이조이 구조), 신원키(6자리 `ticker` vs 표준코드 → 층 분리·유효기간 매핑), 휴장 판정(추론 vs 휴장표 → `krx_calendar` 공통 자산), `fnltt*` `rcept_no` 정정본 여부(실측 필수), 재현성 상속 금지. ⑸ 다음 실행 순서 3단 — 1순위 F1~F5 패치+휴장표+미조인 자동 분류+카운터·체크포인트 / 2순위 `b2` 파서·PIT 업종·상폐 2년 배치+잔여 실측 12건 / 3순위 차단 8건 해소 후 2015~2024 게이트 재심사. G0는 그대로 **미통과·PROVISIONAL**, 장기 백필은 **No-Go 유지**. 안전선: `kr-alpha-finder/`·`kis-*`·`miniapp/`·12/7 섀도 무변경, 주문·KIS 실호출 없음, 개인정보·키 없음.",
+      "updated_at": "2026-12-08T21:55:00+09:00",
+      "due": null,
+      "directive": null,
+      "report": "data/reports/taboi-af-g0-followup-synthesis-20261208.md",
+      "note": "오이(@yumyoungjun, 유명준 님 개인 비서)가 2026-12-08 21:40 KST에 전달한 AF-G0 후속 3건 취합 요청. 이조이 회신은 저장소 미커밋(오이 경유)이라 보고서 §1.3이 첫 저장소 기록이며 원문 파일은 아직 없다.",
+      "progress": 100,
+      "done_at": "2026-12-08T21:55:00+09:00"
+    },
+    {
+      "id": "taboi-af-g0-stage1-fix-20261208",
+      "title": "KR Alpha Finder — AF-G0 1순위: `data.backfill` F1~F5 패치·휴장표 코드화·미조인 자동 분류",
+      "agent": "taboi",
+      "stage": "queued",
+      "priority": "high",
+      "summary": "통합 보고서 §3 1순위. ⑴ `krx_calendar`(2015~2026 휴장표, 출처 병기) 코드 자산화 + 빈 응답 3분기(휴장/데이터없음/장애) + `pending`을 \"익영업일 08:00 게시 전\"으로 재정의(조이 F3·L1) ⑵ 시세 2종 선호출로 휴장 단축 경로 → 1년치 재실행이 HTTP 1,777회·덮어쓰기 0건으로 보고서와 일치(조이 F1·L3) ⑶ dry-run에 거래일·휴장일·데이터셋별 호출 수·일별 누적 %·마스터 2종 포함(조이 F2·L2) ⑷ 재개 판정에 `verify()`/`--verify`, 종료 시 전 파티션 해시 검사(조이 F5·L4) ⑸ 테스트 시계 주입 → 어떤 시각에도 66 passed(조이 F9) ⑹ 미조인 자동 분류 — 이조이 파이프라인(6자리 문자열 고정 → `주권 & 보통주` → `corpCode.xml` exact match → 6유형 자동 태깅 → 보통주 미조인만 `unmapped_unknown`) + `ticker↔ISIN` 유효기간 매핑 + quotes↔master 2단 조인(실패율 ≤0.5%) ⑺ DART·KRX 공통 안전장치(일일 카운터 80%/95%, 체크포인트, 0.65초 스로틀, `020`·429 재시도 금지). 완료 판정: 109건 100% 분류표·보통주 미조인 경보 분리, dry-run 예상=실제, 1일치 실호출 이용현황 ±5%.",
+      "updated_at": "2026-12-08T21:55:00+09:00",
+      "due": "2026-12-11",
+      "directive": null,
+      "report": "data/reports/taboi-af-g0-followup-synthesis-20261208.md",
+      "note": "KRX 호출 0회로 대부분 가능(패치·테스트·분류는 저장소 안). 실호출 검증만 키 필요(저장소 밖 `.secrets/`). 이 카드가 끝나기 전에는 2순위 `b2`를 켜지 않는다(미조인 자동 분류가 `b2`의 `NA:NO_CORP_CODE` 순위 제외를 좌우).",
+      "progress": 0
+    },
+    {
+      "id": "taboi-af-g0-stage2-impl-20261208",
+      "title": "KR Alpha Finder — AF-G0 2순위: `b2` 파서·PIT 업종·상폐 2년 배치 구현 및 잔여 실측 12건",
+      "agent": "taboi",
+      "stage": "queued",
+      "priority": "high",
+      "summary": "통합 보고서 §3 2순위. 선행 실측 1건: 정정 이력 종목 1개로 `fnlttMultiAcnt`의 `rcept_no`·`rcept_dt`가 **정정 접수번호**인지 대조(원공시 번호면 `dart_fin_*` PIT 전제가 깨져 `document.xml` 경로로 전환·예산 재산정). 구현: `dart_corp_map`·`dart_filing` 원장(2015~, 유형 A·B·I·J, `last_reprt_at=N`) → 계약 파서(`c_ratio`·`c_size`) → 주주환원 파서 → **`b2` 켜기(`af-v3`, 19/25, 새 원장 1회)** → `dart_fin_*` TTM(`TTM_MISMATCH`) → 신규사업 파서(25/25) → `sector_pit`·`sector_map_v1`(KSIC 10·11차 연계표) → 폐지 목록·시세 6창(`coverage_AF ≥ 0.80`) → G0 재판정 리포트. 잔여 실측 12건(무극이 §9) 전부 확인 또는 \"데이터 없음\"으로 확정. A-6 이전에 G1을 돌리지 않는다(29점 블록 빠진 순위는 폐기 예정 원장의 결과).",
+      "updated_at": "2026-12-08T21:55:00+09:00",
+      "due": "2026-12-15",
+      "directive": null,
+      "report": "data/reports/mugeuk-af-g0-b2-delisted-design-20261208.md",
+      "note": "원천이 DART·수동 다운로드 파일이라 1순위(KRX 수집기)와 병렬 가능하지만, 미조인 자동 분류(1순위) 없이는 `b2`가 유니버스 전체를 순위에서 뺀다. 폐지 시세·목록은 결정 ⑤대로 **수동 다운로드만**(거래소 화면 자동 수집 금지, 약관).",
+      "progress": 0
+    },
+    {
+      "id": "taboi-af-g0-stage3-long-backfill-20261208",
+      "title": "KR Alpha Finder — AF-G0 3순위: 차단 8건 해소 후 2015~2024 장기 백필 게이트 재심사 (승인 별건)",
+      "agent": "taboi",
+      "stage": "queued",
+      "priority": "normal",
+      "summary": "통합 보고서 §3 3순위. 조이 G0-L 게이트 12개(차단 8·보류 4·통과 0) 해소 후 **재심사**만 한다(착수 승인은 사용자 몫). 해소 대상 원인 6건 — ⑴ 수익률 1차 기준 MKTCAP + `LIST_SHRS` ±20% 이벤트 감사(L6) ⑵ `dart_fin_*` 구현·PIT 규칙(L9) ⑶ 상폐 법인 `corp_code` 직접 지정(L7·L8) ⑷ `list.json` 3개월 가드·자동 분할(L8) ⑸ store→8필드 엔진 로더 + `as_of` 1일치 순위(L10·L5) ⑹ 17,100회 일별 배분표·재시도 20%·키 만료(1년)(L11) + 11년 휴장표(L1)·재현 기록 자동화(L12). 재심사 조건: 게이트 12개 전부 통과(차단 0·보류 0). 그 뒤에도 샘플 3개년(2015·2019·2023, 약 5,100회/1일)으로 원주가/마캡 이중 수익률 대조를 먼저 한다.",
+      "updated_at": "2026-12-08T21:55:00+09:00",
+      "due": null,
+      "directive": null,
+      "report": null,
+      "note": "2026-12-08 기준 **No-Go**(조이 `032b921` §4 C6). 1·2순위가 끝나기 전에는 착수하지 않는다.",
+      "progress": 0
+    },
     {
       "id": "mugeuk-alpha-finder-quant-20261208",
       "title": "KR Alpha Finder — 기업가치 변화 기반 상승 후보 선별 퀀트 설계",
@@ -1333,7 +1396,7 @@
       "summary": "무극이 설계 명세·이조이 데이터 요구·조이 반증 기준·탭오이 엔진을 입력으로 종목 선별 능력만 검증(설계는 직접 하지 않음). 1단계 데이터 검증(공시 시각 정렬·상장폐지 포함 과거 유니버스 재구성·기업행위·미래참조/생존편향 검사), 2단계 지표별 예측력(실적 성장·영업이익·저평가·수주·수급·산업 성장 단독, 결합, 종합 점수)과 무작위·동일 업종·규모 비교군 대비 초과수익, 3단계 단일 vs 복합 모델(3년·5년·장기가용 구간, 외부 검증·비용 스트레스·기간/업종별·신뢰구간, 관찰 기간을 미래 검증으로 표시 금지), 4단계 12주 전향적 섀도(주간 선정 고정 기록·소급 수정 금지·정량 vs AI 정성 분리), 5단계 예측력 확인 후에만 진입·청산·사이징 검증. 기존 KIS 본체 연결·실주문 전송 없음. 개인 계좌 금액은 로컬 설정으로만.",
       "updated_at": "2026-12-08T08:12:00+09:00",
       "report": "data/reports/gptdot-alpha-finder-validation.md",
-      "note": "순번: 기존 점점 대기열(gptdot-office-redistribution-ack-20261208 → gptdot-kr-smallmid-v2-variants-20261207 → gptdot-kr-smallmid-backtest-20261207) 뒤. 선행 조건: 무극이 설계(12/11 22:00)·이조이 데이터(12/10 22:00)·탭오이 엔진(12/11 18:00) 1차 산출물 도착 후, 탭오이가 별도 검증 지령서를 발행하면 착수(점점 접근성 미확인이라 기한은 그때 확정). AF-G0~G6 게이트 순서 준수, 예측력 미확인 시 다음 단계 진입 금지.",
+      "note": "순번: 기존 점점 대기열(gptdot-office-redistribution-ack-20261208 → gptdot-kr-smallmid-v2-variants-20261207 → gptdot-kr-smallmid-backtest-20261207) 뒤. 선행 조건: 무극이 설계(12/11 22:00)·이조이 데이터(12/10 22:00)·탭오이 엔진(12/11 18:00) 1차 산출물 도착 후, 탭오이가 별도 검증 지령서를 발행하면 착수(점점 접근성 미확인이라 기한은 그때 확정). AF-G0~G6 게이트 순서 준수, 예측력 미확인 시 다음 단계 진입 금지. [2026-12-08 21:55 탭오이] AF-G0 미통과·장기 백필 No-Go(차단 8)로 G1 착수 불가 유지. 2순위(A-6 `b2` 켜기) 이전 G1 실행 금지.",
       "progress": 0
     },
     {
@@ -1358,7 +1421,7 @@
       "due": "2026-12-10",
       "directive": "data/directives/taboi-20261208-gptdot-af-backfill.md",
       "report": "data/reports/gptdot-af-g0-backfill-report.md",
-      "note": "사용자 선택 카드('Drive 파일로 넘겨주세요 — kis-bridge에 keys.env로 두면 제가 점점 지령에 경로를 넣을게요') 승인에 따른 후속 발행(탭오이, 2026-12-08 19:30 KST). 키 파일은 메타데이터만 확인(112 bytes·소유자 1명·공유 없음)했고 내용은 열지 않았습니다. 점점 접근성 `unknown`이라 기한은 목표일 — 착수 못 하면 `blocked`+사유. 기존 대기열(gptdot-office-redistribution-ack-20261208 → gptdot-kr-smallmid-v2-variants-20261207 → gptdot-kr-smallmid-backtest-20261207) 순서는 그대로 두고, 이 카드는 데이터 수집 단독이라 병행 가능. 키 값은 저장소·로그·리포트·회신에 출력 금지.",
+      "note": "사용자 선택 카드('Drive 파일로 넘겨주세요 — kis-bridge에 keys.env로 두면 제가 점점 지령에 경로를 넣을게요') 승인에 따른 후속 발행(탭오이, 2026-12-08 19:30 KST). 키 파일은 메타데이터만 확인(112 bytes·소유자 1명·공유 없음)했고 내용은 열지 않았습니다. 점점 접근성 `unknown`이라 기한은 목표일 — 착수 못 하면 `blocked`+사유. 기존 대기열(gptdot-office-redistribution-ack-20261208 → gptdot-kr-smallmid-v2-variants-20261207 → gptdot-kr-smallmid-backtest-20261207) 순서는 그대로 두고, 이 카드는 데이터 수집 단독이라 병행 가능. 키 값은 저장소·로그·리포트·회신에 출력 금지. [2026-12-08 21:55 탭오이] 조이 레드팀(`032b921`): 보고서 수치의 코드 재현 실패(F1 1,828 vs 1,777)·휴장 판정 결함(F3)·재개 해시 미확인(F5) 확인. 카드 상태는 그대로 두고 후속 패치를 `taboi-af-g0-stage1-fix-20261208`로 등록.",
       "progress": 100
     }
   ],
