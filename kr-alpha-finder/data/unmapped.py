@@ -126,9 +126,8 @@ _CAUSE_HANDLING: Mapping[str, str] = {
 #: 이름으로 원인을 알아보는 표시(사전순으로 검사하지 않는다 — 아래 순서 고정).
 _SPAC_MARKERS = ("스팩", "SPAC", "기업인수목적")
 _FUND_MARKERS = (
-    "ETF", "ETN", "레버리지", "인버스", "신주인수권", "ELW", "ETN",
+    "ETF", "ETN", "레버리지", "인버스", "신주인수권", "ELW",
 )
-_NON_EQUITY_GROUPS = ("리츠", "선박", "인프라", "부동산투자회사")
 
 #: 우선주 이름에서 떼어낼 꼬리표(이름 비교용).
 _NAME_SUFFIXES = ("보통주", "우선주", "종류주", "2우B", "3우B", "1우B", "우B", "2우C", "3우C", "1우", "2우", "3우", "우")
@@ -464,16 +463,6 @@ def classify_master_row(
             handling=EXCLUDE,
             isin=master.isu_cd,
             detail=f"SECUGRP_NM={master.secugrp_nm} — 주권이 아니다",
-        )
-    if any(marker in (master.secugrp_nm or "") for marker in _NON_EQUITY_GROUPS):
-        return Classification(
-            ticker=ticker,
-            name=master.isu_nm,
-            market=master.mkt_tp_nm,
-            cause=NON_EQUITY_GROUP,
-            handling=EXCLUDE,
-            isin=master.isu_cd,
-            detail=f"SECUGRP_NM={master.secugrp_nm}",
         )
 
     # 4) 나머지 6유형 태깅 — 순서 고정: 외국법인·KDR → 우선주 → 스팩 → ETF → 신규상장
