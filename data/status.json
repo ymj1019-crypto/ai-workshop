@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.7.7",
-    "updated_at": "2026-12-08T10:10:00+09:00",
+    "version": "3.7.8",
+    "updated_at": "2026-12-08T12:55:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -1335,6 +1335,17 @@
       "report": "data/reports/gptdot-alpha-finder-validation.md",
       "note": "순번: 기존 점점 대기열(gptdot-office-redistribution-ack-20261208 → gptdot-kr-smallmid-v2-variants-20261207 → gptdot-kr-smallmid-backtest-20261207) 뒤. 선행 조건: 무극이 설계(12/11 22:00)·이조이 데이터(12/10 22:00)·탭오이 엔진(12/11 18:00) 1차 산출물 도착 후, 탭오이가 별도 검증 지령서를 발행하면 착수(점점 접근성 미확인이라 기한은 그때 확정). AF-G0~G6 게이트 순서 준수, 예측력 미확인 시 다음 단계 진입 금지.",
       "progress": 0
+    },
+    {
+      "id": "taboi-af-data-collectors-20261208",
+      "title": "KR Alpha Finder — 무료 공식 데이터 수집기(KRX 7종·OpenDART) 구축",
+      "agent": "taboi",
+      "stage": "done",
+      "priority": "high",
+      "summary": "KRX Open API 7종(지수 3·일별매매 2·종목기본정보 2)과 OpenDART 클라이언트를 kr-alpha-finder/data/ 에 구현(PR #6 병합 e60c7e9, 26파일 +3,243). 재개 가능한 백필 CLI·Parquet 파티션 저장소·매니페스트 sha256 검증 포함, 픽스처 테스트 66 passed(네트워크 0회). 실호출 검증: 2026-12-03~12-07 21파티션 17,034행 오류 0, 재실행 시 HTTP 0회로 전부 건너뜀, 1/1 휴장 처리 확인. 실측으로 종목 마스터가 날짜별 PIT 상장 유니버스임을 확인해 거래일마다 수집하도록 설계 변경. 키는 저장소 밖 .secrets/ 에 보관(커밋 없음).",
+      "updated_at": "2026-12-08T12:55:00+09:00",
+      "due": "2026-12-08",
+      "pr": "https://github.com/ymj1019-crypto/ai-workshop/pull/6"
     }
   ],
   "workflows": [
