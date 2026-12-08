@@ -1,0 +1,20 @@
+{
+  "status": "000",
+  "message": "정상",
+  "corp_code": "00999999",
+  "corp_name": "가상전자",
+  "corp_name_eng": "GASANG ELECTRONICS CO.,LTD.",
+  "stock_name": "가상전자",
+  "stock_code": "900001",
+  "corp_cls": "Y",
+  "jurir_no": "1101110000000",
+  "bizr_no": "0000000000",
+  "adres": "서울특별시 어딘가구 테스트로 1",
+  "hm_url": "www.example.invalid",
+  "ir_url": "",
+  "phn_no": "02-0000-0000",
+  "fax_no": "",
+  "induty_code": "264",
+  "est_dt": "20000101",
+  "acc_mt": "12"
+}

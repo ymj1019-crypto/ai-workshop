@@ -1,0 +1,32 @@
+{
+  "status": "000",
+  "message": "정상",
+  "page_no": 1,
+  "page_count": 2,
+  "total_count": 3,
+  "total_page": 2,
+  "list": [
+    {
+      "corp_cls": "Y",
+      "corp_name": "가상전자",
+      "corp_code": "00999999",
+      "stock_code": "900001",
+      "report_nm": "주요사항보고서",
+      "rcept_no": "202612070001",
+      "flr_nm": "가상전자",
+      "rcept_dt": "20261207",
+      "rm": ""
+    },
+    {
+      "corp_cls": "Y",
+      "corp_name": "가상소재",
+      "corp_code": "00999998",
+      "stock_code": "900002",
+      "report_nm": "분기보고서",
+      "rcept_no": "202612070002",
+      "flr_nm": "가상소재",
+      "rcept_dt": "20261207",
+      "rm": ""
+    }
+  ]
+}
