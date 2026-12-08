@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.7.5",
-    "updated_at": "2026-12-08T09:15:00+09:00",
+    "version": "3.7.6",
+    "updated_at": "2026-12-08T11:05:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -1293,6 +1293,35 @@
       "stage": "done",
       "updated_at": "2026-12-05T01:01:57.468Z",
       "done_at": "2026-12-05T01:01:57.468Z"
+    },
+    {
+      "id": "mugeuk-af-design-patch-20261208",
+      "title": "KR Alpha Finder — 설계 문서 패치 (D1·D2·D5·D3/D12·D9/D10/D11·D6/D7·3단 게이트·VT enum·컨센서스 미도입)",
+      "agent": "mugeuk",
+      "stage": "queued",
+      "priority": "high",
+      "summary": "지령서 taboi-20261208-mugeuk-af-patch — 사용자 확정 결정 7건(2026-12-08 09:20 KST)과 조이 결함 D1·D2·D5·D3/D12·D9/D10/D11·D6/D7을 기존 설계 문서 1건에 반영. 탭오이 엔진 확정값(af-v2 35/29/18/12/6·서브팩터 배점·70% 규칙·AI 0%)과 정합 확인 포함.",
+      "updated_at": "2026-12-08T11:05:00+09:00",
+      "due": "2026-12-10",
+      "directive": "data/directives/taboi-20261208-mugeuk-af-patch.md",
+      "report": "data/reports/mugeuk-alpha-finder-quant-design.md",
+      "note": "기한 2026-12-10 22:00 KST(Step 2 데이터 구축 12/11 착수에 맞춰 조정). 새 파일 생성 금지 — 기존 설계 문서만 패치하고 §12 패치 이력 표를 남깁니다. kis-*·miniapp·status.json·엔진 코드 무수정.",
+      "progress": 0
+    },
+    {
+      "id": "taboi-af-engine-patch-20261208",
+      "title": "KR Alpha Finder — 엔진 결함 패치·PR #4 병합 (D13·D15·VT enum·SECTOR_LOOKAHEAD)",
+      "agent": "taboi",
+      "stage": "doing",
+      "priority": "high",
+      "summary": "사용자 확정 7건 중 엔진에 걸리는 4건(① 점수식 단일화 D13 · ② AI 가중 0% · ③ VT01~VT11 enum · ⑥ PIT 업종 태그 조건부 통과)과 D15를 PR #4에 반영하고 병합합니다. 무극이 §6.1 6블록식을 유일한 정량식(`RULE_VERSION=af-v2`, b4 영구 제외 35/29/18/12/6, `score_af_v2` 병렬 칸)으로 구현, 결측 50 채움 제거(`SCORE_INCOMPLETE` → 순위 제외), `AI_BLEND=0.0`, `VtPattern` enum 검증, `SECTOR_LOOKAHEAD` 라벨.",
+      "updated_at": "2026-12-08T11:05:00+09:00",
+      "due": "2026-12-09",
+      "directive": "data/directives/taboi-20261208-taboi-alpha-finder.md",
+      "report": "data/reports/taboi-alpha-finder-engine-design.md",
+      "note": "PR #4 https://github.com/ymj1019-crypto/ai-workshop/pull/4 · 브랜치 feat/taboi-alpha-finder-engine-design · 커밋 c6d7ba1 (112 tests). 병합 후 stage=done으로 갱신. PR #3(research/smallmid-v2-engine)은 계속 미병합.",
+      "progress": 90,
+      "started_at": "2026-12-08T10:55:00+09:00"
     },
     {
       "id": "gptdot-alpha-finder-validation-20261208",
