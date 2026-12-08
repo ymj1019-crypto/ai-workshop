@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
-from pathlib import Path
 
 import pytest
 
 from data.backfill_delisted import (
-    WindowPlan,
     main,
     plan_lines,
     plan_windows,

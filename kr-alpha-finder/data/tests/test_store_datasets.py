@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from datetime import date
-
 import pytest
 
 from data.b2 import B2_SUBFACTOR_WEIGHTS
