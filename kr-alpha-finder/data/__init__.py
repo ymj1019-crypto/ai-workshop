@@ -10,6 +10,14 @@
 - :mod:`data.store` — 날짜·시장별 파티션 저장소(Parquet, 매니페스트·멱등·해시)
 - :mod:`data.backfill` — 재개 가능한 날짜 범위 백필 CLI(+ dry-run 비용 계획)
 - :mod:`data.unmapped` — KRX↔OpenDART 미조인 자동 분류·ticker↔ISIN·2단 조인
+- :mod:`data.dart_ledger` — 공시 원장(정정 8값·available_at 3단·PIT 판)
+- :mod:`data.dart_facts` — document.xml → 정량 fact(fact_type 12값)
+- :mod:`data.dart_fin` — 분기 재무·TTM·TTM_MISMATCH
+- :mod:`data.b2` — b2 원값과 도입 최소선(19/25) 게이트
+- :mod:`data.sector_pit` — 사업보고서 PIT 업종·sector_map_v1·KSIC_MAJOR 대체
+- :mod:`data.delisted` — 상폐 2년 6창 목록·시세·커버리지·batch_journal
+- :mod:`data.backfill_dart` · :mod:`data.backfill_delisted` — 단계별/수동 배치 CLI
+- :mod:`data.g0_report` — G0 2단계 판정 리포트(미실행 표기)
 
 사용법은 같은 폴더의 ``README.md``에 있다. 키는 환경변수
 (``KRX_AUTH_KEY``, ``OPENDART_API_KEY``)로만 받는다.
@@ -19,5 +27,9 @@ pyarrow를 선택 의존성으로 다루므로, 필요한 모듈만 명시적으
 환경 차이를 조용히 만들지 않는다.
 """
 
-__all__ = ["krx_client", "opendart_client", "krx_calendar", "safety", "store", "backfill", "unmapped"]
-__version__ = "0.2.0"
+__all__ = [
+    "krx_client", "opendart_client", "krx_calendar", "safety", "store", "backfill", "unmapped",
+    "dart_ledger", "dart_facts", "dart_fin", "b2", "sector_pit", "delisted",
+    "backfill_dart", "backfill_delisted", "g0_report",
+]
+__version__ = "0.3.0"
