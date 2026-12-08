@@ -75,3 +75,15 @@ class MyPattern(_PatternBase):
 
 `prepare`는 후방 참조만, `generate`는 `ctx.session` 행만 봅니다. 실행·원장은 만지지 않습니다.
 `tests/test_future_reference.py`가 새 전략에도 같은 불변을 요구합니다.
+
+### E-16 and daily NAV (research only)
+
+`python -m v2.run --mode real --data-dir DATA --size-mode fixed_pct --nav-csv OUT.csv`
+writes the shared 2023-12-05 to 2026-05-29 window by default. The prior
+risk/stop-width sizing remains the default. E-16 uses fixed 12% target
+weight with liquidity, cash and position-notional caps per preregistration.
+NAV is indexed to opening simulated capital = 100; cash/exposure are
+ratios to that day's NAV, and realized (net of cash costs) and unrealized
+P&L are fractions of opening simulated capital. Missing known sessions
+have an explanatory flag and blank numeric fields. This baseline exporter
+does not imply the SM2 candidates passed S1 or were portfolio-tested.

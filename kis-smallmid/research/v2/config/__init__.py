@@ -79,6 +79,8 @@ SPEC: Dict[str, Tuple[Any, ...]] = {
     "B_PARTIAL_STRESS": (B, False, None, None, "-", "0.5xADV 부분체결 스트레스"),
     # ---- risk (R_*) ----------------------------------------------------
     "R_RISK_PER_TRADE": (N, 0.01, 0.005, 0.015, "ratio", "건당 리스크"),
+    "R_SIZE_MODE": (S, "risk", None, None, "-", "risk or E-16 fixed_pct"),
+    "R_FIX_WEIGHT": (N, 0.12, 0.01, 0.20, "ratio", "E-16 target weight"),
     "R_POS_CAP": (N, 0.15, 0.10, 0.20, "ratio", "1회 주문 상한"),
     "R_MAX_POSITIONS": (I, 5, 4, 6, "codes", "동시 보유"),
     "R_SECTOR_MAX": (I, 2, 1, 2, "codes", "섹터당"),
@@ -113,6 +115,7 @@ SPEC: Dict[str, Tuple[Any, ...]] = {
 CHOICES = {
     "B_FILL_MODE": ("next_open", "next_close", "min_1", "min_5", "book_shadow"),
     "B_TAX_MODE": ("yearly", "spec"),
+    "R_SIZE_MODE": ("risk", "fixed_pct"),
     "X_TRAIL_START": ("after_tp1", "always", "off"),
 }
 

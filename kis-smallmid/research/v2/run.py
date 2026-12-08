@@ -156,10 +156,15 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--stages", default="all")
     ap.add_argument("--full-grid", action="store_true")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--size-mode", choices=["risk", "fixed_pct"], default="risk")
+    ap.add_argument("--nav-csv", type=Path, help="replay and export normalized daily NAV for the requested window")
     ap.add_argument("--tag-lookahead", action="store_true", default=True)
     args = ap.parse_args(argv)
 
-    cfg = Config.overlay(DEFAULT, B_SEED=args.seed, B_FILL_MODE=args.fill_mode)
+    if args.nav_csv and args.mode == "real" and not (args.start or args.end):
+        args.start, args.end = "2023-12-05", "2026-05-29"
+    cfg = Config.overlay(DEFAULT, B_SEED=args.seed, B_FILL_MODE=args.fill_mode,
+                         R_SIZE_MODE=args.size_mode)
     if args.start:
         cfg = Config.overlay(cfg, B_START=args.start)
     if args.end:
@@ -180,7 +185,15 @@ def main(argv: Optional[List[str]] = None) -> int:
                               strategy=args.strategy, allow_tag_lookahead=args.tag_lookahead,
                               intraday=intraday, books=books,
                               v3_exclusion=(args.mode == "real"))
-    wanted = list(runner.__class__.__dict__.keys())
+    if args.nav_csv:
+        result = runner.backtest(start=args.start, end=args.end)
+        target = args.nav_csv
+        from v2.report import write_daily_nav
+        write_daily_nav(target, result.daily_nav, index,
+                        start=date.fromisoformat(cfg["B_START"]),
+                        end=date.fromisoformat(cfg["B_END"]))
+        print(f"[nav] {len(result.daily_nav)} observed sessions ({provenance}) -> {target}")
+        return 0
     stages = args.stages.split(",") if args.stages != "all" else None
     t0 = time.perf_counter()
     for out in run_pipeline(runner, stages, full_grid=args.full_grid):

@@ -129,3 +129,24 @@ def trade_markdown(trades: Sequence[Mapping], limit: int = 40) -> str:
                      f"{t['price']:.2f} | {t['reason']} | {t.get('pattern','')} | "
                      f"{_fmt(t.get('realized'))} |")
     return "\n".join(lines)
+
+
+NAV_FIELDS = ("date", "nav_index", "cash_pct", "exposure_pct", "realized_pnl",
+              "unrealized_pnl", "n_positions", "notes")
+
+
+def write_daily_nav(path, rows, expected_sessions=(), *, start, end):
+    """Never carry forward missing marks or publish raw cash/PnL."""
+    by_day = {r["date"]: r for r in rows}
+    if len(by_day) != len(rows):
+        raise ValueError("duplicate daily NAV dates")
+    days = sorted(d for d in set(by_day) | set(expected_sessions) if start <= d <= end)
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with p.open("w", encoding="utf-8", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=NAV_FIELDS)
+        writer.writeheader()
+        for day in days:
+            row = by_day.get(day, {"date": day, "notes": "missing_market_data"})
+            writer.writerow({key: row.get(key) for key in NAV_FIELDS})
+    return p

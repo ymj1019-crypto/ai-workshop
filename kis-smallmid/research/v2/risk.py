@@ -84,6 +84,12 @@ class RiskManager:
             "cash": cash_room,
             "heat": heat_room,
         }
+        if self.cfg["R_SIZE_MODE"] == "fixed_pct":
+            # E-16 prereg §2.2: stop width does not set the order budget.
+            caps = {
+                "fixed_pct": self.cfg["R_FIX_WEIGHT"] * nav,
+                "cap": w_cap * nav, "liq": w_liq * nav, "cash": cash_room,
+            }
         binding = min(caps, key=lambda k: caps[k])
         budget = caps[binding]
         qty = int(budget // price) if price > 0 else 0

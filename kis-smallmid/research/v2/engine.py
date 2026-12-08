@@ -105,6 +105,7 @@ class BacktestResult:
     fill_mode: str
     provenance: Dict[str, int]
     notes: List[str] = field(default_factory=list)
+    daily_nav: List[dict] = field(default_factory=list)
 
     def marks(self) -> Dict[str, float]:
         return {c: p.avg_price for c, p in self.ledger.positions.items()}
@@ -214,6 +215,7 @@ class BacktestEngine:
         self._signal_index: Dict[str, SignalRecord] = {}
         self._kill_events: List[dict] = []
         rejects: Dict[str, int] = {}
+        daily_nav: List[dict] = []
         provenance = {"MEASURED": 0, "SYNTHETIC": 0}
         prev_day_nav = self.base_cash
         week_key: Optional[tuple] = None
@@ -402,6 +404,20 @@ class BacktestEngine:
             nav_close = self.portfolio.nav()
             self.portfolio.ledger.record_nav(session, nav_close,
                                              exposure=self.portfolio.exposure())
+            exposure = self.portfolio.exposure()
+            unrealized = ledger.unrealized(self.portfolio.marks)
+            daily_nav.append({
+                "date": session,
+                "nav_index": 100 * nav_close / self.base_cash,
+                "cash_pct": ledger.cash / nav_close if nav_close > 0 else None,
+                "exposure_pct": exposure if nav_close > 0 else None,
+                # Fees not capitalized by the ledger, and other cash effects,
+                # belong in the net realized component for reconciliation.
+                "realized_pnl": (nav_close - self.base_cash - unrealized) / self.base_cash,
+                "unrealized_pnl": unrealized / self.base_cash,
+                "n_positions": len(ledger.positions),
+                "notes": "nonpositive_nav" if nav_close <= 0 else "",
+            })
             key = tuple(session.isocalendar()[:2])
             if key != week_key:
                 week_key, week_start_nav = key, prev_day_nav
@@ -444,7 +460,7 @@ class BacktestEngine:
                               trades=self._trade_log, rejects=rejects, metrics=metrics,
                               kill_events=self.kill.events, unrealized_at_end=unreal,
                               fill_mode=self.execution.mode.value, provenance=provenance,
-                              notes=list(self.notes))
+                              notes=list(self.notes), daily_nav=daily_nav)
 
 
 PROTINA = frozenset("468530 950160 226950 310210 290650 141080 298380 086520".split())
