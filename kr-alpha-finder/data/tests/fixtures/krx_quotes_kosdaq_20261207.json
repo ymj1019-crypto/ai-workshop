@@ -1,0 +1,55 @@
+{
+  "OutBlock_1": [
+    {
+      "BAS_DD": "20261207",
+      "ISU_CD": "060310",
+      "ISU_NM": "3S",
+      "MKT_NM": "KOSDAQ",
+      "SECT_TP_NM": "벤처기업부",
+      "TDD_CLSPRC": "1241",
+      "CMPPREVDD_PRC": "-37",
+      "FLUC_RT": "-2.90",
+      "TDD_OPNPRC": "1253",
+      "TDD_HGPRC": "1294",
+      "TDD_LWPRC": "1238",
+      "ACC_TRDVOL": "75431",
+      "ACC_TRDVAL": "95042790",
+      "MKTCAP": "65846268640",
+      "LIST_SHRS": "53059040"
+    },
+    {
+      "BAS_DD": "20261207",
+      "ISU_CD": "054620",
+      "ISU_NM": "APS",
+      "MKT_NM": "KOSDAQ",
+      "SECT_TP_NM": "중견기업부",
+      "TDD_CLSPRC": "3760",
+      "CMPPREVDD_PRC": "30",
+      "FLUC_RT": "0.80",
+      "TDD_OPNPRC": "3850",
+      "TDD_HGPRC": "3850",
+      "TDD_LWPRC": "3680",
+      "ACC_TRDVOL": "16791",
+      "ACC_TRDVAL": "63228815",
+      "MKTCAP": "69162270960",
+      "LIST_SHRS": "18394221"
+    },
+    {
+      "BAS_DD": "20261207",
+      "ISU_CD": "079810",
+      "ISU_NM": "APS이노베이션",
+      "MKT_NM": "KOSDAQ",
+      "SECT_TP_NM": "우량기업부",
+      "TDD_CLSPRC": "3140",
+      "CMPPREVDD_PRC": "80",
+      "FLUC_RT": "2.61",
+      "TDD_OPNPRC": "3075",
+      "TDD_HGPRC": "3180",
+      "TDD_LWPRC": "3010",
+      "ACC_TRDVOL": "35233",
+      "ACC_TRDVAL": "107828365",
+      "MKTCAP": "67598215160",
+      "LIST_SHRS": "21528094"
+    }
+  ]
+}

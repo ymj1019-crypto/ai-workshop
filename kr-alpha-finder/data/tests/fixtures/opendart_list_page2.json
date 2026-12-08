@@ -1,0 +1,21 @@
+{
+  "status": "000",
+  "message": "정상",
+  "page_no": 2,
+  "page_count": 2,
+  "total_count": 3,
+  "total_page": 2,
+  "list": [
+    {
+      "corp_cls": "Y",
+      "corp_name": "가상바이오",
+      "corp_code": "00999997",
+      "stock_code": "900003",
+      "report_nm": "임원ㆍ주요주주특정증권등소유상황보고서",
+      "rcept_no": "202612070003",
+      "flr_nm": "가상바이오",
+      "rcept_dt": "20261207",
+      "rm": ""
+    }
+  ]
+}

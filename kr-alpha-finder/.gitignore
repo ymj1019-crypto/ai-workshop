@@ -1,5 +1,12 @@
 # 런타임 산출물 — 커밋하지 않는다
-data/
+data/_store/
+research/data/
 __pycache__/
 *.pyc
 .pytest_cache/
+
+# 비밀값 — 어떤 형태로도 커밋하지 않는다
+.env
+.env.*
+*.env
+.secrets/
