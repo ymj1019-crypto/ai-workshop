@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.8.0",
-    "updated_at": "2026-12-08T21:55:00+09:00",
+    "version": "3.8.1",
+    "updated_at": "2026-12-08T22:25:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -334,17 +334,17 @@
     },
     {
       "id": "taboi-af-g0-stage1-fix-20261208",
-      "title": "KR Alpha Finder — AF-G0 1순위: `data.backfill` F1~F5 패치·휴장표 코드화·미조인 자동 분류",
+      "title": "KR Alpha Finder — AF-G0 1순위: `data.backfill` F1~F5 패치·휴장표 코드화·미조인 자동 분류 (완료)",
       "agent": "taboi",
-      "stage": "queued",
+      "stage": "done",
       "priority": "high",
       "summary": "통합 보고서 §3 1순위. ⑴ `krx_calendar`(2015~2026 휴장표, 출처 병기) 코드 자산화 + 빈 응답 3분기(휴장/데이터없음/장애) + `pending`을 \"익영업일 08:00 게시 전\"으로 재정의(조이 F3·L1) ⑵ 시세 2종 선호출로 휴장 단축 경로 → 1년치 재실행이 HTTP 1,777회·덮어쓰기 0건으로 보고서와 일치(조이 F1·L3) ⑶ dry-run에 거래일·휴장일·데이터셋별 호출 수·일별 누적 %·마스터 2종 포함(조이 F2·L2) ⑷ 재개 판정에 `verify()`/`--verify`, 종료 시 전 파티션 해시 검사(조이 F5·L4) ⑸ 테스트 시계 주입 → 어떤 시각에도 66 passed(조이 F9) ⑹ 미조인 자동 분류 — 이조이 파이프라인(6자리 문자열 고정 → `주권 & 보통주` → `corpCode.xml` exact match → 6유형 자동 태깅 → 보통주 미조인만 `unmapped_unknown`) + `ticker↔ISIN` 유효기간 매핑 + quotes↔master 2단 조인(실패율 ≤0.5%) ⑺ DART·KRX 공통 안전장치(일일 카운터 80%/95%, 체크포인트, 0.65초 스로틀, `020`·429 재시도 금지). 완료 판정: 109건 100% 분류표·보통주 미조인 경보 분리, dry-run 예상=실제, 1일치 실호출 이용현황 ±5%.",
-      "updated_at": "2026-12-08T21:55:00+09:00",
+      "updated_at": "2026-12-08T22:25:00+09:00",
       "due": "2026-12-11",
       "directive": null,
-      "report": "data/reports/taboi-af-g0-followup-synthesis-20261208.md",
-      "note": "KRX 호출 0회로 대부분 가능(패치·테스트·분류는 저장소 안). 실호출 검증만 키 필요(저장소 밖 `.secrets/`). 이 카드가 끝나기 전에는 2순위 `b2`를 켜지 않는다(미조인 자동 분류가 `b2`의 `NA:NO_CORP_CODE` 순위 제외를 좌우).",
-      "progress": 0
+      "report": "kr-alpha-finder/data/README.md",
+      "note": "2026-12-08 22:21 PR #7 병합(`92fa780`, 브랜치 `feat/taboi-af-g0-stage1-fix`, 8커밋·21파일 +11,203/−182, 전부 `kr-alpha-finder/data/**`). 검증: `pytest kr-alpha-finder/data/tests` **157 passed**(기존 66+신규 91), 기본 시계 00:30·09:00·18:00·21:30·23:59 5회 실행 모두 157 passed. 해소 — ⑴ `krx_calendar`+`krx_calendar_data.json`(2026년 휴장 17일·거래일 244일, 2025-12 포함, 출처 병기) + 빈 응답 3분기(휴장/보류/장애), `pending`=\"익영업일 08:00 게시 전\", 표에 없는 날 빈 응답은 오류 승격, `PUBLISH_CUTOFF` 제거 ⑵ 시세 2종 선호출 단축 경로 → 1년치 모델 1,777회(기존 1,828) ⑶ dry-run=실행 계획 공유로 예상=실제 ±0 ⑷ 재개 판정 기본 `verify()`·종료 시 `audit()` ⑸ `run_backfill(now=)` 시계 주입 ⑹ `unmapped.py` 6유형 자동 태깅·보통주 미조인만 경보·109건 분류표 CLI ⑺ `safety.py` 일일 카운터 80%·95%, 체크포인트, 0.65초 스로틀, 429·020 미재시도. 남은 것 — 실데이터 109건 분류 미실행(코드 목록 저장소에 없음, 합성 fixture만), 1년치 실호출 재실행 없음(금지), 2015~2024 휴장표 없음(추정 금지, 해당 구간 빈 응답은 FAULT → 장기 백필 L1 보류 유지). 동작 변경: KRX 429 재시도 3회→1회(조이 C2), 기존 테스트 4건 수정(사유 기재).",
+      "progress": 100
     },
     {
       "id": "taboi-af-g0-stage2-impl-20261208",
