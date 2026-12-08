@@ -1,0 +1,5 @@
+# 비밀값 — 절대 커밋하지 않는다 (KRX_AUTH_KEY, OPENDART_API_KEY 등)
+.env
+.env.*
+*.env
+.secrets/
