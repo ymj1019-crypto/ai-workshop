@@ -240,8 +240,20 @@ class SnapshotStore:
         return self.partition_dir(dataset, market, partition_key) / _MANIFEST_NAME
 
     # -- 조회 ------------------------------------------------------------
-    def is_collected(self, dataset: str, market: str, partition_key: str) -> Optional[Manifest]:
-        """이미 수집된 파티션이면 매니페스트를, 아니면 ``None``."""
+    def is_collected(
+        self,
+        dataset: str,
+        market: str,
+        partition_key: str,
+        *,
+        verify: bool = False,
+    ) -> Optional[Manifest]:
+        """이미 수집된 파티션이면 매니페스트를, 아니면 ``None``.
+
+        ``verify=True``면 **바이트 해시까지 대조**한다(F5). 해시가 어긋나면
+        ``StoreIntegrityError`` — 존재만 보고 "이미 수집됨"으로 건너뛰면 잘린
+        파티션이 영구히 구멍으로 남는다.
+        """
 
         manifest_file = self.manifest_path(dataset, market, partition_key)
         if not manifest_file.exists():
@@ -253,6 +265,14 @@ class SnapshotStore:
         data_file = self.partition_dir(dataset, market, partition_key) / f"{_DATA_FILE_STEM}.{manifest.format}"
         if not data_file.exists():
             return None
+        if verify:
+            payload = data_file.read_bytes()
+            if len(payload) != manifest.bytes or _sha256(payload) != manifest.sha256:
+                raise StoreIntegrityError(
+                    f"파일이 매니페스트와 다르다: {data_file} "
+                    f"(예상 {manifest.bytes}B/{manifest.sha256[:12]}, "
+                    f"실제 {len(payload)}B/{_sha256(payload)[:12]})"
+                )
         return manifest
 
     def verify(self, dataset: str, market: str, partition_key: str) -> Manifest:
@@ -396,6 +416,42 @@ class SnapshotStore:
             raise
 
     # -- 상태 ------------------------------------------------------------
+    def partitions(self, datasets: Optional[Sequence[str]] = None) -> List[Tuple[str, str, str]]:
+        """``(dataset, market, key)`` 목록. ``datasets``를 주면 그 데이터셋만."""
+
+        result: List[Tuple[str, str, str]] = []
+        if not self.root.exists():
+            return result
+        wanted = set(datasets) if datasets is not None else None
+        for dataset_dir in sorted(p for p in self.root.iterdir() if p.is_dir()):
+            dataset = dataset_dir.name
+            if not _DATASET_RE.match(dataset):
+                continue
+            if wanted is not None and dataset not in wanted:
+                continue
+            for market_dir in sorted(p for p in dataset_dir.iterdir() if p.is_dir() and p.name.startswith("market=")):
+                market = market_dir.name.split("=", 1)[1]
+                for key in self._keys_under(market_dir):
+                    result.append((dataset, market, key))
+        return result
+
+    def audit(self, datasets: Optional[Sequence[str]] = None) -> Tuple[int, List[str]]:
+        """전 파티션의 매니페스트·해시를 검사한다. ``(검사한 수, 실패 목록)``.
+
+        백필 종료 시 자동으로 부른다(F5). 복구는 하지 않는다 — 사실만 보고하고,
+        고치는 것은 다음 재실행(재개 판정이 해시를 보므로)의 몫이다.
+        """
+
+        checked = 0
+        failures: List[str] = []
+        for dataset, market, key in self.partitions(datasets):
+            checked += 1
+            try:
+                self.verify(dataset, market, key)
+            except StoreIntegrityError as exc:
+                failures.append(f"{dataset}/{market}/{key}: {exc}")
+        return checked, failures
+
     def summary(self) -> Dict[str, Dict[str, object]]:
         """데이터셋별 파티션 수·행 수 합계(백필 리포트 마무리용)."""
 

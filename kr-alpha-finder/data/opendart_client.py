@@ -35,12 +35,14 @@ import zipfile
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Callable, Dict, Iterator, Mapping, Optional, Tuple
+from typing import Callable, Dict, Iterator, Mapping, Optional, Sequence, Tuple
 
 try:  # 패키지로 쓸 때
     from ._http import Opener, Response, TransportError, fetch_with_retry
+    from .safety import retry_status_for
 except ImportError:  # pragma: no cover - 직접 실행
     from _http import Opener, Response, TransportError, fetch_with_retry
+    from safety import retry_status_for
 
 
 BASE_URL = "https://opendart.fss.or.kr/api"
@@ -215,6 +217,9 @@ class OpenDartClient:
         sleep: Callable[[float], None] = time.sleep,
         page_sleep: float = 0.0,
         cache_dir: Optional["str | Path"] = None,
+        retry_status: Sequence[int] = retry_status_for("DART"),
+        throttle: Optional[object] = None,
+        budget: Optional[object] = None,
     ) -> None:
         key = (api_key if api_key is not None else os.environ.get("OPENDART_API_KEY", "")).strip()
         if not key:
@@ -231,6 +236,10 @@ class OpenDartClient:
         self._sleep = sleep
         self.page_sleep = max(0.0, float(page_sleep))
         self.cache_dir = Path(cache_dir) if cache_dir is not None else None
+        # 429·status=020은 일일 한도 초과다 — 재시도하지 않는다(조이 C1).
+        self.retry_status = tuple(retry_status)
+        self._throttle = throttle
+        self._budget = budget
 
     def __repr__(self) -> str:  # pragma: no cover - 표시용
         return f"OpenDartClient(base_url={self.base_url!r}, api_key=***, attempts={self.attempts})"
@@ -240,6 +249,10 @@ class OpenDartClient:
         query = {k: v for k, v in params.items() if v is not None and v != ""}
         query["crtfc_key"] = self._api_key
         url = f"{self.base_url}/{path}?{urllib.parse.urlencode(query)}"
+        if self._throttle is not None:
+            self._throttle.wait()
+        if self._budget is not None:
+            self._budget.note(1)
         try:
             response = fetch_with_retry(
                 url,
@@ -248,6 +261,7 @@ class OpenDartClient:
                 backoff=self.backoff,
                 opener=self._opener,
                 sleep=self._sleep,
+                retry_status=self.retry_status,
             )
         except TransportError as exc:
             raise DartNetworkError(

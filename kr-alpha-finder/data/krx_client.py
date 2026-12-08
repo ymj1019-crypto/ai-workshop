@@ -37,12 +37,14 @@ import time
 import urllib.parse
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Callable, Dict, Mapping, Optional, Tuple
+from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
 try:  # 패키지로 쓸 때 (pytest, python -m data.backfill)
     from ._http import Opener, Response, fetch_with_retry
+    from .safety import retry_status_for
 except ImportError:  # pragma: no cover - `python3 data/backfill.py` 직접 실행
     from _http import Opener, Response, fetch_with_retry
+    from safety import retry_status_for
 
 
 BASE_URL = "https://data-dbg.krx.co.kr"
@@ -295,6 +297,9 @@ class KRXClient:
         backoff: float = 0.5,
         opener: Optional[Opener] = None,
         sleep: Callable[[float], None] = time.sleep,
+        retry_status: Sequence[int] = retry_status_for("KRX"),
+        throttle: Optional[object] = None,
+        budget: Optional[object] = None,
     ) -> None:
         key = (auth_key if auth_key is not None else os.environ.get("KRX_AUTH_KEY", "")).strip()
         if not key:
@@ -309,6 +314,10 @@ class KRXClient:
         self.backoff = float(backoff)
         self._opener = opener
         self._sleep = sleep
+        # 429는 **일일 한도 초과**다 — 재시도하면 한도만 더 태운다(조이 C2).
+        self.retry_status = tuple(retry_status)
+        self._throttle = throttle   # .wait()를 가진 객체(0.65초 스로틀)
+        self._budget = budget       # .note()를 가진 객체(일일 카운터)
 
     # -- 안전한 표현 ------------------------------------------------------
     def __repr__(self) -> str:  # pragma: no cover - 표시용
@@ -326,6 +335,10 @@ class KRXClient:
 
     def _get(self, endpoint: Endpoint, bas_dd: str) -> Response:
         url = self._url(endpoint, bas_dd)
+        if self._throttle is not None:
+            self._throttle.wait()
+        if self._budget is not None:
+            self._budget.note(1)
         response = fetch_with_retry(
             url,
             headers={"AUTH_KEY": self._auth_key},
@@ -334,6 +347,7 @@ class KRXClient:
             backoff=self.backoff,
             opener=self._opener,
             sleep=self._sleep,
+            retry_status=self.retry_status,
         )
         if response.status in (401, 403):
             raise KRXAuthError(

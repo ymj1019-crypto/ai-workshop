@@ -73,7 +73,13 @@ def store(tmp_path) -> SnapshotStore:
 
 @pytest.fixture
 def full_client() -> FakeClient:
-    return FakeClient({path: rows_for(path) for path in ALL_PATHS}, holidays=("2026-12-04",))
+    return FakeClient({path: rows_for(path) for path in ALL_PATHS})
+
+
+@pytest.fixture
+def holiday_client() -> FakeClient:
+    # 2026-10-09 한글날 — 휴장표에 있는 실제 휴장일(금요일)
+    return FakeClient({path: rows_for(path) for path in ALL_PATHS}, holidays=("2026-10-09",))
 
 
 def test_weekend_makes_no_calls(store, full_client):
@@ -86,16 +92,19 @@ def test_weekend_makes_no_calls(store, full_client):
     assert report.stored_partitions == 0
 
 
-def test_holiday_is_not_stored_and_master_not_fetched(store, full_client):
-    report = run_backfill(full_client, store, "2026-12-04", "2026-12-04", out=lambda _line: None)
+def test_holiday_is_not_stored_and_master_not_fetched(store, holiday_client):
+    report = run_backfill(holiday_client, store, "2026-10-09", "2026-10-09", out=lambda _line: None)
 
     day = report.days[0]
     assert day.is_holiday is True
     assert day.market_open is False
     assert day.stored == {}
-    assert len(day.empty) == 5                       # 시세 2 + 지수 3
-    assert MASTER not in full_client.paths_called()   # 휴장일엔 마스터를 받지 않는다
+    # F1 수정 후: 시세 2종만 부르고 둘 다 비면 그날을 끝낸다(지수 3회 호출 없음).
+    assert len(day.empty) == 2
+    assert day.calls == 2
+    assert MASTER not in holiday_client.paths_called()   # 휴장일엔 마스터를 받지 않는다
     assert any("종목 마스터" in note for note in day.notes)
+    assert any("휴장표 확인" in note for note in day.notes)
     assert store.list_partitions("krx_daily_quotes") == []
 
 
@@ -127,11 +136,11 @@ def test_rerun_is_resumable(store, full_client):
     second = run_backfill(full_client, store, "2026-12-04", "2026-12-07", out=lambda _line: None)
     new_calls = full_client.calls[before:]
 
-    # 12-07은 매니페스트가 있어 다시 부르지 않는다. 새 호출은 12-04 휴장 확인 5건뿐.
-    assert len(new_calls) == 5
-    assert all(day == "2026-12-04" for day in (day for _, day in new_calls))
+    # 12-07은 매니페스트(해시 확인)가 있어 다시 부르지 않는다. 새 호출은 12-04 7건뿐.
+    assert len(new_calls) == 7
+    assert all(day == "2026-12-04" for _, day in new_calls)
     assert second.days[-1].skipped and second.days[-1].stored == {}
-    assert second.stored_partitions == 0
+    assert second.stored_partitions == 7
 
 
 def test_partial_day_is_completed_on_rerun(store, full_client):
@@ -184,18 +193,25 @@ def test_master_empty_on_trading_day_is_error_not_holiday(store):
 
 
 def test_same_day_before_publish_is_pending_not_holiday(store):
-    """장 마감 전에 오늘 날짜를 돌리면 빈 응답이 온다 — 휴장으로 오인하지 않는다."""
+    """게시 전(익영업일 08:00 이전) 빈 응답은 휴장이 아니라 보류다.
 
-    from datetime import date, time
+    시각은 주입한다 — 벽시계를 읽지 않으므로 밤낮 어느 때 돌려도 같은 결과다(F9).
+    조이 레드팀이 21:31에 재현한 바로 그 시각을 쓴다.
+    """
+
+    from datetime import datetime
+
+    from data.krx_calendar import KST
 
     client = FakeClient({})
     report = run_backfill(
         client, store, "2026-12-08", "2026-12-08",
-        out=lambda _line: None, today=date(2026, 12, 8), publish_cutoff=time(18, 0),
+        out=lambda _line: None, now=datetime(2026, 12, 8, 21, 31, tzinfo=KST),
     )
     day = report.days[0]
     assert day.pending is True
     assert day.is_holiday is False
+    assert day.status == "PENDING"
     assert report.holidays == 0
     assert report.stored_partitions == 0
     assert store.list_partitions("krx_daily_quotes") == []
@@ -210,9 +226,9 @@ def test_dry_run_makes_no_calls_and_stores_nothing(store, full_client):
     assert any("[dry-run]" in line for line in lines)
     assert store.list_partitions("krx_daily_quotes") == []
 
-
 def test_cli_dry_run_wires_up(tmp_path, monkeypatch):
-    monkeypatch.setenv("KRX_AUTH_KEY", "TEST_KEY")
+    # dry-run은 호출하지 않으므로 키가 없어도 계획을 낼 수 있다(F2).
+    monkeypatch.delenv("KRX_AUTH_KEY", raising=False)
     code = main(["--from", "2026-12-07", "--to", "2026-12-07", "--dry-run", "--root", str(tmp_path)])
     assert code == 0
 

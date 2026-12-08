@@ -190,13 +190,15 @@ def test_retries_5xx_then_succeeds(fixture_bytes):
     assert sleeps == [0.01]
 
 
-def test_429_exhausted_raises_http_error():
+def test_429_is_not_retried():
+    """429는 KRX **일일 한도 초과**다 — 재시도하면 한도만 더 탄다(조이 C2)."""
+
     client, opener, sleeps = make_client([Response(429, b"slow down")] * 3, attempts=3)
     with pytest.raises(KRXHTTPError) as excinfo:
         client.fetch_daily("sto_ksq_bydd_trd", "20261207")
     assert excinfo.value.status == 429
-    assert len(opener.calls) == 3
-    assert sleeps == [0.01, 0.02]  # 지수 백오프
+    assert len(opener.calls) == 1
+    assert sleeps == []
 
 
 def test_auth_failure_is_not_retried():

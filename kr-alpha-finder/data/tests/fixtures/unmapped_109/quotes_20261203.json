@@ -1,0 +1,3607 @@
+{
+  "synthetic": true,
+  "as_of": "2026-12-03",
+  "note": "2단 조인 실패율 계산용 — 400건 중 1건 실패(0.25%)",
+  "rows": [
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100001",
+      "ISU_NM": "합성화학1우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100002",
+      "ISU_NM": "합성화학22우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100003",
+      "ISU_NM": "합성화학31우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100004",
+      "ISU_NM": "합성화학4우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100005",
+      "ISU_NM": "합성화학52우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100006",
+      "ISU_NM": "합성화학61우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100007",
+      "ISU_NM": "합성화학7우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100008",
+      "ISU_NM": "합성화학82우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100009",
+      "ISU_NM": "합성화학91우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100010",
+      "ISU_NM": "합성화학10우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100011",
+      "ISU_NM": "합성화학112우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100012",
+      "ISU_NM": "합성화학121우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100013",
+      "ISU_NM": "합성화학13우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100014",
+      "ISU_NM": "합성화학142우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100015",
+      "ISU_NM": "합성화학151우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100016",
+      "ISU_NM": "합성화학16우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100017",
+      "ISU_NM": "합성화학172우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100018",
+      "ISU_NM": "합성화학181우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100019",
+      "ISU_NM": "합성화학19우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100020",
+      "ISU_NM": "합성화학202우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100021",
+      "ISU_NM": "합성화학211우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100022",
+      "ISU_NM": "합성화학22우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100023",
+      "ISU_NM": "합성화학232우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100024",
+      "ISU_NM": "합성화학241우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100025",
+      "ISU_NM": "합성화학25우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100026",
+      "ISU_NM": "합성화학262우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100027",
+      "ISU_NM": "합성화학271우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100028",
+      "ISU_NM": "합성화학28우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100029",
+      "ISU_NM": "합성화학292우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100030",
+      "ISU_NM": "합성화학301우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100031",
+      "ISU_NM": "합성화학31우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100032",
+      "ISU_NM": "합성화학322우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100033",
+      "ISU_NM": "합성화학331우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100034",
+      "ISU_NM": "합성화학34우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100035",
+      "ISU_NM": "합성화학352우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100036",
+      "ISU_NM": "합성화학361우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100037",
+      "ISU_NM": "합성화학37우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100038",
+      "ISU_NM": "합성화학382우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100039",
+      "ISU_NM": "합성화학391우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100040",
+      "ISU_NM": "합성화학40우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100041",
+      "ISU_NM": "합성화학412우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100042",
+      "ISU_NM": "합성화학421우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100043",
+      "ISU_NM": "합성화학43우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100044",
+      "ISU_NM": "합성화학442우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100045",
+      "ISU_NM": "합성화학451우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100046",
+      "ISU_NM": "합성화학46우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100047",
+      "ISU_NM": "합성화학472우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100048",
+      "ISU_NM": "합성화학481우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100049",
+      "ISU_NM": "합성화학49우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100050",
+      "ISU_NM": "합성화학502우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100051",
+      "ISU_NM": "합성화학511우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100052",
+      "ISU_NM": "합성화학52우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100053",
+      "ISU_NM": "합성화학532우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100054",
+      "ISU_NM": "합성화학541우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100055",
+      "ISU_NM": "합성화학55우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100056",
+      "ISU_NM": "합성화학562우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100057",
+      "ISU_NM": "합성화학571우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100058",
+      "ISU_NM": "합성화학58우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100059",
+      "ISU_NM": "합성화학592우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100060",
+      "ISU_NM": "합성화학601우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100061",
+      "ISU_NM": "합성화학61우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100062",
+      "ISU_NM": "합성화학622우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100063",
+      "ISU_NM": "합성화학631우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100064",
+      "ISU_NM": "합성화학64우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100065",
+      "ISU_NM": "합성화학652우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100066",
+      "ISU_NM": "합성화학661우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100067",
+      "ISU_NM": "합성화학67우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100068",
+      "ISU_NM": "합성화학682우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100069",
+      "ISU_NM": "합성화학691우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100070",
+      "ISU_NM": "합성화학70우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100071",
+      "ISU_NM": "합성화학712우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100072",
+      "ISU_NM": "합성화학721우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100073",
+      "ISU_NM": "합성화학73우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100074",
+      "ISU_NM": "합성화학742우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100075",
+      "ISU_NM": "합성화학751우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100076",
+      "ISU_NM": "합성화학76우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100077",
+      "ISU_NM": "합성화학772우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100078",
+      "ISU_NM": "합성화학781우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100079",
+      "ISU_NM": "합성화학79우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100080",
+      "ISU_NM": "합성화학802우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100081",
+      "ISU_NM": "합성화학811우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100082",
+      "ISU_NM": "합성화학82우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100083",
+      "ISU_NM": "합성화학832우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100084",
+      "ISU_NM": "합성화학841우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100085",
+      "ISU_NM": "합성화학85우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100086",
+      "ISU_NM": "합성화학862우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100087",
+      "ISU_NM": "합성화학871우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100088",
+      "ISU_NM": "합성화학88우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100089",
+      "ISU_NM": "합성화학892우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100090",
+      "ISU_NM": "합성화학901우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100091",
+      "ISU_NM": "합성화학91우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100092",
+      "ISU_NM": "합성화학922우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100093",
+      "ISU_NM": "합성화학931우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100094",
+      "ISU_NM": "합성화학94우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100095",
+      "ISU_NM": "합성화학952우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100096",
+      "ISU_NM": "합성화학961우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100097",
+      "ISU_NM": "합성화학97우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100098",
+      "ISU_NM": "합성화학982우B",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100099",
+      "ISU_NM": "합성화학991우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "100100",
+      "ISU_NM": "합성화학100우",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "103001",
+      "ISU_NM": "합성리츠1호",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "103002",
+      "ISU_NM": "합성선박1호",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "900001",
+      "ISU_NM": "합성차이나KDR",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "0010A0",
+      "ISU_NM": "합성스팩1호",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "208001",
+      "ISU_NM": "합성레버리지ETF",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "105001",
+      "ISU_NM": "합성신소재",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "106001",
+      "ISU_NM": "합성물산보통주",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "107001",
+      "ISU_NM": "합성정밀",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "207001",
+      "ISU_NM": "합성바이오",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110011",
+      "ISU_NM": "합성상사11",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110012",
+      "ISU_NM": "합성상사12",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110013",
+      "ISU_NM": "합성상사13",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110014",
+      "ISU_NM": "합성상사14",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110015",
+      "ISU_NM": "합성상사15",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110016",
+      "ISU_NM": "합성상사16",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110017",
+      "ISU_NM": "합성상사17",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110018",
+      "ISU_NM": "합성상사18",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110019",
+      "ISU_NM": "합성상사19",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110020",
+      "ISU_NM": "합성상사20",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110021",
+      "ISU_NM": "합성상사21",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110022",
+      "ISU_NM": "합성상사22",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110023",
+      "ISU_NM": "합성상사23",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110024",
+      "ISU_NM": "합성상사24",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110025",
+      "ISU_NM": "합성상사25",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110026",
+      "ISU_NM": "합성상사26",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110027",
+      "ISU_NM": "합성상사27",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110028",
+      "ISU_NM": "합성상사28",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110029",
+      "ISU_NM": "합성상사29",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110030",
+      "ISU_NM": "합성상사30",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310001",
+      "ISU_NM": "합성소재1",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310002",
+      "ISU_NM": "합성소재2",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310003",
+      "ISU_NM": "합성소재3",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310004",
+      "ISU_NM": "합성소재4",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310005",
+      "ISU_NM": "합성소재5",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310006",
+      "ISU_NM": "합성소재6",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310007",
+      "ISU_NM": "합성소재7",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310008",
+      "ISU_NM": "합성소재8",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310009",
+      "ISU_NM": "합성소재9",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "310010",
+      "ISU_NM": "합성소재10",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110001",
+      "ISU_NM": "합성상사1",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110002",
+      "ISU_NM": "합성상사2",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110003",
+      "ISU_NM": "합성상사3",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110004",
+      "ISU_NM": "합성상사4",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110005",
+      "ISU_NM": "합성상사5",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110006",
+      "ISU_NM": "합성상사6",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110007",
+      "ISU_NM": "합성상사7",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110008",
+      "ISU_NM": "합성상사8",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110009",
+      "ISU_NM": "합성상사9",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "110010",
+      "ISU_NM": "합성상사10",
+      "MKT_NM": "KOSPI",
+      "TDD_CLSPRC": "10000",
+      "MKTCAP": "10000000000",
+      "LIST_SHRS": "1000000"
+    },
+    {
+      "BAS_DD": "20261203",
+      "ISU_CD": "299999",
+      "ISU_NM": "합성미등록",
+      "MKT_NM": "KOSDAQ",
+      "TDD_CLSPRC": "100",
+      "MKTCAP": "1000",
+      "LIST_SHRS": "10"
+    }
+  ]
+}
