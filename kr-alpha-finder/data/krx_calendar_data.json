@@ -1,0 +1,71 @@
+{
+  "schema": "krx-calendar-v1",
+  "updated_at": "2026-12-08",
+  "updated_by": "taboi",
+  "publication": {
+    "rule": "전일 데이터는 다음 영업일 08:00 KST에 게시된다(당일·장중 데이터는 제공하지 않는다).",
+    "publish_time": "08:00",
+    "basis": "next_trading_day",
+    "source": "krx_faq"
+  },
+  "coverage": [
+    {
+      "from": "2025-12-01",
+      "to": "2025-12-31",
+      "years": "2025",
+      "state": "partial",
+      "note": "2025년 중 12월만 근거가 확인됐다(거래소 연말 일정 공지 99303, 2025-12-18). 2025-01~11은 아직 검증된 표가 없다 — 그 구간의 빈 응답은 휴장으로 확정하지 않고 오류로 승격한다.",
+      "source": "krx_notice_99303"
+    },
+    {
+      "from": "2026-01-01",
+      "to": "2026-12-31",
+      "years": "2026",
+      "state": "full",
+      "note": "2026년 평일 휴장 17일 전체. 261평일 − 17 = 거래일 244일. 독립 마캡 226세션(2026-01-02~12-03)과 양방향 차집합 0으로 교차검증됐다(조이 AF-G0 레드팀 §2.3).",
+      "source": "krx_2026_list"
+    }
+  ],
+  "holidays": [
+    {"date": "2025-12-25", "reason": "성탄절", "source": "krx_notice_99303"},
+    {"date": "2025-12-31", "reason": "연말 휴장일(12/30 폐장)", "source": "krx_notice_99303"},
+    {"date": "2026-01-01", "reason": "신정", "source": "krx_2026_list"},
+    {"date": "2026-02-16", "reason": "설날 연휴", "source": "krx_2026_list"},
+    {"date": "2026-02-17", "reason": "설날", "source": "krx_2026_list"},
+    {"date": "2026-02-18", "reason": "설날 연휴", "source": "krx_2026_list"},
+    {"date": "2026-03-02", "reason": "삼일절 대체휴일(3/1 일요일)", "source": "krx_2026_list"},
+    {"date": "2026-05-01", "reason": "근로자의 날(2026년부터 공휴일·거래소 정기 휴장일)", "source": "krx_2026_list"},
+    {"date": "2026-05-05", "reason": "어린이날", "source": "krx_2026_list"},
+    {"date": "2026-05-25", "reason": "부처님오신날 대체휴일(5/24 일요일)", "source": "krx_2026_list"},
+    {"date": "2026-06-03", "reason": "제9회 전국동시지방선거(거래소 2026-05-20 공지)", "source": "krx_notice_20260520"},
+    {"date": "2026-07-17", "reason": "제헌절(「공휴일에 관한 법률」 개정 2026-02-10 공포·5-11 시행, 거래소 2026-05-20 공지)", "source": "krx_notice_20260520"},
+    {"date": "2026-08-17", "reason": "광복절 대체휴일(8/15 토요일)", "source": "krx_2026_list"},
+    {"date": "2026-09-24", "reason": "추석 연휴", "source": "krx_2026_list"},
+    {"date": "2026-09-25", "reason": "추석", "source": "krx_2026_list"},
+    {"date": "2026-10-05", "reason": "개천절 대체휴일(10/3 토요일)", "source": "krx_2026_list"},
+    {"date": "2026-10-09", "reason": "한글날", "source": "krx_2026_list"},
+    {"date": "2026-12-25", "reason": "성탄절", "source": "krx_2026_list"},
+    {"date": "2026-12-31", "reason": "연말 휴장일", "source": "krx_2026_list"}
+  ],
+  "special_days": [
+    {
+      "date": "2026-01-02",
+      "reason": "개장식 — 정규장 10:00 개장(1시간 지연)",
+      "impact": "일봉 무영향(장중 데이터 쓸 때만 주의)",
+      "source": "krx_notice_99303"
+    }
+  ],
+  "sources": {
+    "krx_faq": "KRX Open API FAQ — 전일 데이터 익영업일 08:00 게시, 거래일 캘린더 미제공: https://openapi.krx.co.kr/contents/OPP/COMM/faq/OPPCOMM004.cmd",
+    "krx_notice_99303": "거래소 공지 99303(2025-12-18) — 2025 연말 폐장 12/30·휴장 12/31, 2026-01-02 10시 개장: https://kind.krx.co.kr/external/2025/12/18/000057/20251217000864/99303.htm",
+    "krx_notice_20260520": "거래소 휴장 공지(2026-05-20) — 6/3 지방선거일·7/17 제헌절 전 시장 휴장: https://www.yna.co.kr/view/AKR20260520064200008",
+    "krx_2026_list": "KRX 2026년 휴장일 목록(평일 17일·거래일 244일). 교차검증: 독립 집계 https://mobum.org/calendar, 조이 AF-G0 레드팀 §2.1·§2.3(마캡 226세션 양방향 차집합 0)",
+    "holiday_law": "「공휴일에 관한 법률」 개정(2026-02-10 공포, 5-11 시행): https://www.law.go.kr",
+    "moel_20260428": "인사혁신처(2026-04-28) — 노동절·제헌절 공휴일 지정: https://www.gov.kr/portal/ntnadmNews/4732472"
+  },
+  "not_covered": {
+    "years": ["2015", "2016", "2017", "2018", "2019", "2020", "2021", "2022", "2023", "2024"],
+    "partial_years": ["2025-01..2025-11"],
+    "reason": "검증된 휴장일 표가 아직 없다. G0-L 게이트 L1(11년분 휴장표)이 보류 상태이며, 이 구간의 빈 응답은 휴장으로 확정하지 않는다(오류로 승격). 표를 확장할 때는 coverage와 holidays에 근거(source)와 함께 추가한다 — 추정으로 채우지 않는다."
+  }
+}
