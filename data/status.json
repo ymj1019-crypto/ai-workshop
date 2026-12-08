@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.7.8",
-    "updated_at": "2026-12-08T12:55:00+09:00",
+    "version": "3.7.9",
+    "updated_at": "2026-12-08T19:32:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -1346,6 +1346,20 @@
       "updated_at": "2026-12-08T12:55:00+09:00",
       "due": "2026-12-08",
       "pr": "https://github.com/ymj1019-crypto/ai-workshop/pull/6"
+    },
+    {
+      "id": "gptdot-af-data-backfill-20261208",
+      "title": "KR Alpha Finder — AF-G0 데이터 백필 (OpenDART 실호출 첫 검증 + KRX 2025-12-01~2026-12-07 1년치)",
+      "agent": "gptdot",
+      "stage": "queued",
+      "priority": "high",
+      "summary": "집 PC에서 Google Drive `kis-bridge/keys.env`(사용자 단독 권한, 12/08 19:30 업로드)를 저장소 밖 로컬로 복사해 `KRX_AUTH_KEY`·`OPENDART_API_KEY`를 환경변수로 올리고(값 비노출, True/False만 확인), ⑴ OpenDART 실호출 첫 검증 — `corp_codes()` 건수·`stock_code_index` 건수·`company(\"00126380\")` status 000 확인과 KRX 6자리 종목코드 조인 1~3건 대조(샌드박스는 opendart에 닿지 못해 픽스처 검증만 된 상태), ⑵ KRX 1년치 백필 — `python3 -m data.backfill --from 2025-12-01 --to 2026-12-07 --dry-run` 선행 후 실제 실행(기본 `--interval 0.2`, `_store/` gitignore), 추정 245거래일·1,700여 파티션·약 140만 행 규모를 데이터셋별로 기록, 같은 명령 재실행으로 HTTP 0회 멱등 확인. 결과는 `data/reports/gptdot-af-g0-backfill-report.md`에 표로 남기고 카드를 done으로 갱신합니다. 2015~2024 장기 백필·폐지종목 2년 배치(결정 ⑤)·사업보고서 업종(PIT) 수집은 1년치 정상 완료·쿼터 확인 후 다음 단계로 미룹니다.",
+      "updated_at": "2026-12-08T19:32:00+09:00",
+      "due": "2026-12-10",
+      "directive": "data/directives/taboi-20261208-gptdot-af-backfill.md",
+      "report": "data/reports/gptdot-af-g0-backfill-report.md",
+      "note": "사용자 선택 카드('Drive 파일로 넘겨주세요 — kis-bridge에 keys.env로 두면 제가 점점 지령에 경로를 넣을게요') 승인에 따른 후속 발행(탭오이, 2026-12-08 19:30 KST). 키 파일은 메타데이터만 확인(112 bytes·소유자 1명·공유 없음)했고 내용은 열지 않았습니다. 점점 접근성 `unknown`이라 기한은 목표일 — 착수 못 하면 `blocked`+사유. 기존 대기열(gptdot-office-redistribution-ack-20261208 → gptdot-kr-smallmid-v2-variants-20261207 → gptdot-kr-smallmid-backtest-20261207) 순서는 그대로 두고, 이 카드는 데이터 수집 단독이라 병행 가능. 키 값은 저장소·로그·리포트·회신에 출력 금지.",
+      "progress": 0
     }
   ],
   "workflows": [
