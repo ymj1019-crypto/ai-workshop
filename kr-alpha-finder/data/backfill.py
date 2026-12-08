@@ -495,7 +495,8 @@ def plan_lines(plan: BackfillPlan, *, capacity: int = DAILY_CALL_LIMIT, show_day
                 f"    {_stamp(plan_day.day)} {plan_day.kind:<7} {plan_day.calls}회 · "
                 f"누적 {cumulative:,}회 (일 한도 {ratio:.2f}%){note}"
             )
-    lines.append("  · 마스터 2종 포함(krx_stock_master: KOSPI·KOSDAQ)")
+    if MASTER_DATASET in plan.datasets:
+        lines.append("  · 마스터 2종 포함(krx_stock_master: KOSPI·KOSDAQ)")
     return lines
 
 
