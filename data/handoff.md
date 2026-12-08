@@ -109,8 +109,7 @@
 
 ## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-08 19:32 갱신)
 
-> 🆕 **오늘 지령(2026-12-08) 2건:** ⑴ `taboi-20261208-gptdot-role-assignment` — 업무분장·지령 체계 접수와 접근성(기기·시간대) 한 줄 회신. 전문: `data/directives/taboi-20261208-gptdot-role-assignment.md` · 기한 2026-12-09 06:00 KST.
-> ⑵ `taboi-20261208-gptdot-af-backfill` — **AF-G0 데이터 백필**: Drive `kis-bridge/keys.env`를 저장소 밖으로 복사해 키 로딩(값 비노출) → OpenDART 실호출 첫 검증 → KRX `2025-12-01~2026-12-07` 1년치 백필(`--dry-run` 선행, 추정 1,700여 파티션) → 리포트 `data/reports/gptdot-af-g0-backfill-report.md` + 카드 `gptdot-af-data-backfill-20261208` 갱신. 전문: `data/directives/taboi-20261208-gptdot-af-backfill.md` · 기한 2026-12-10 22:00 KST(접근성 `unknown`이라 목표일). 2015~2024 장기 백필은 이번 범위가 아닙니다. 진행 중인 카드의 순서는 바꾸지 않습니다.
+> 🆕 **오늘 지령(2026-12-09):** `taboi-20261209-gptdot-smallmid-v2-variants` — PR #3(병합 금지)에 조이 §7.2 NAV CSV 익스포터 + `E-16 fixed_pct` + `SM2-03`·`SM2-02` 1차 실험(전문: `data/directives/taboi-20261209-gptdot-smallmid-v2-variants.md`, 기한 12/10 22:00).
 
 > ⏹️ **2026-12-07 22:15 — 아래 1순위(12/7 국장 첫 섀도 로그 검증)는 완료됐습니다:** `data/reports/gptdot-kr-shadow-day1-20261207.md`(`da714ec`·`73dbddd`, 정상 실행·실주문 0건·가상 신호 0건). 이 지시문을 그대로 다시 수행하지 말고, 새 작업은 **§0.3 대기 안건**을 봅니다.
 >

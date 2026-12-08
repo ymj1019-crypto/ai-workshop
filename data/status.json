@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.8.2",
-    "updated_at": "2026-12-08T22:55:00+09:00",
+    "version": "3.8.3",
+    "updated_at": "2026-12-09T04:58:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -516,8 +516,9 @@
       "stage": "queued",
       "summary": "무극이의 smallmid v2 재설계서(data/reports/mugeuk-kr-smallmid-v2-redesign-20261207.md, 커밋 d5c1843)를 입력으로 대기 중인 재검증 작업입니다. 기존 gptdot-kr-smallmid-backtest-20261207(v1 백테스트, bca3aeb)과 구분되는 별도 라운드입니다. ⑴ kis-smallmid/research/v2_variants.py 신설 — replay.py는 손대지 않고 데이터 준비 블록과 run()을 복사·확장(amount_mult·amount_min·atr_max·brk·use_v3_excl·entry_mode/pullback_pct·gap_up/gap_down·tp_frac·tp_ma·ma_exit_days·max_pos/sector_max/daily_cap·market_gate('ma60_hyst2' 등)·market_exit·streak_stop/cooldown_days·mdd_lock). 기본값은 v1과 같게 두고 v1 results.json 회귀 무변경을 먼저 확인합니다. ⑵ E0~E14 재실행(5년·3년, smode='real', A/B/C는 mdd_lock=False) — E0 기준선·E1 잠금 제거, E2~E7 A(100/200/300억·2.5배·v3 제외 해제·52주), E8~E9 B, E10~E12 C(2일 게이트·전량 현금·1일 게이트), E13 A 게이트 없음, E14 C 엄격 200억. ⑶ 2015~2020 마르캡 확장 백테스트 — 현재 사본이 2021-03부터라 HH250 워밍업이 2022-03에야 끝나 안 A 완결이 27건(G1 요구 150건)에 그칩니다. 확장 후 표본·52주 신고가·구간 안정성(G4)·워크포워드(G5)를 다시 봅니다. 판정은 S0~S2 신호 게이트를 먼저 통과시킨 뒤 G1~G6, 채택 후보(E4/E5)만 비용 스트레스(slip .003·fee .0003·tax_bump .0015)와 체결률 70/50% 민감도를 병행하고 E15 27조합 민감도로 300억 게이트의 사후 선택 여부를 확인합니다. 파라미터는 사전 등록하고 결과를 본 뒤 조합을 바꾸지 않습니다. kis-smallmid/ 기존 파일·kis-trader-v3/·12/7 한국장 섀도 설정 무변경, 실주문·모의주문 전송 없음.",
       "priority": "high",
-      "updated_at": "2026-12-08T05:32:00+09:00",
-      "note": "통합 연구(oi-smallmid-v2-integrated-research) 판정 반영: 이 카드의 1순위는 로드맵 1번으로 바뀌었습니다 — ① PR #3(research/smallmid-v2-engine, 머지 금지)에 조이 §7.2 일별 NAV CSV 익스포터(date,nav_index,cash_pct,exposure_pct,realized_pnl,unrealized_pnl,n_positions,notes · 시작 100 기준 비율만) 연결, 공통 창 2023-12-05~2026-05-29 ② E-16 size_mode=fixed_pct(손절폭이 비중을 바꾸는 교락 제거) ③ SM2-03(월간 상대강도)·SM2-02(추세 복귀) 1차 실험 = S1 신호 엣지 → 50건 → E[R]. E0~E14 재실행과 2015~2020 확장 백테스트는 99e8ff0·303d317에서 완료됐고, 그 결과로 명목 300억 SM2-01은 폐기·v2 안 B는 폐기 판정입니다. 이어서 2015~2020 PIT 관리·섹터 이력 정비 후 SM2-03·SM2-01b 10년+ 검증, 4단계 행 수 분모 고정이 남습니다."
+      "updated_at": "2026-12-09T04:58:00+09:00",
+      "note": "통합 연구(oi-smallmid-v2-integrated-research) 판정 반영: 이 카드의 1순위는 로드맵 1번으로 바뀌었습니다 — ① PR #3(research/smallmid-v2-engine, 머지 금지)에 조이 §7.2 일별 NAV CSV 익스포터(date,nav_index,cash_pct,exposure_pct,realized_pnl,unrealized_pnl,n_positions,notes · 시작 100 기준 비율만) 연결, 공통 창 2023-12-05~2026-05-29 ② E-16 size_mode=fixed_pct(손절폭이 비중을 바꾸는 교락 제거) ③ SM2-03(월간 상대강도)·SM2-02(추세 복귀) 1차 실험 = S1 신호 엣지 → 50건 → E[R]. E0~E14 재실행과 2015~2020 확장 백테스트는 99e8ff0·303d317에서 완료됐고, 그 결과로 명목 300억 SM2-01은 폐기·v2 안 B는 폐기 판정입니다. 이어서 2015~2020 PIT 관리·섹터 이력 정비 후 SM2-03·SM2-01b 10년+ 검증, 4단계 행 수 분모 고정이 남습니다.",
+      "directive": "taboi-20261209-gptdot-smallmid-v2-variants"
     },
     {
       "id": "ejoy-kr-smallmid-practice-20261207",
