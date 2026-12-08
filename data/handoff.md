@@ -84,6 +84,7 @@
 - **형식:** `data/directives/<id>.md`, id = `지령자-YYYYMMDD-slug`(예: `taboi-20261208-engine-patch`). 상단 7필드(지령자·수신자·우선순위 high/normal/low·기한·상태 issued/accepted/doing/done/blocked·연결 task id·안전선), 본문 4항목(완료 조건 / 근거·자료 / 건드리면 안 되는 것 / 회신 형식 = 커밋 해시 + 1~2줄).
 - **흐름:** 발행 → `status.json`에 task 등록(task id에 지령 id 포함) → 수신자가 `accepted`/`doing` → 완료 시 `done` + 회신 → 발행자가 검증 후 마감. 지연되면 `blocked`로 내리고 사유를 남깁니다.
 - **탭오이 지령 범위:** 낮 총괄·GitHub·현황판·엔진/코드·미니앱·조사. **오이 경유(시간대 무관):** 실주문·자금 집행·외부 발송·개인정보 취급 — 탭오이는 직접 지령하지 않습니다.
+- **장문·통합 보고서 위임 (2026-12-08 09:11 사용자 지시):** 낮 시간 총괄·지령·취합·검증이 끊기지 않도록 **장문·통합 보고서 작성은 무극이(또는 다른 AI)에게 지령으로 맡기고**, 탭오이는 지령 발행·취합·검증·현황판/코드 반영에 집중해 토큰 소모를 줄입니다.
 - **충돌:** 같은 일에 겹치면 `data/status.json`과 `data/directives/`가 단일 진실원. 상위 지령이 오면 하위 지령은 `superseded`로 표시하고 사유·후속 id를 남깁니다.
 - **예시:** `data/directives/taboi-20261208-joi-night-watch.md` (형식 예시, 실제 실행 요청 아님). 규칙 전문은 `data/directives/README.md`.
 
