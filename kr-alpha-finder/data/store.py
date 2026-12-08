@@ -66,6 +66,11 @@ AF_DATA_VERSION = "af-data-v1"
 
 # 원천 응답의 열 순서를 고정한다. 응답에 없는 열은 ""로 채워 넣으므로
 # 날마다 스키마가 흔들리지 않는다(Parquet 파일끼리 이어 붙이기 쉬움).
+#
+# AF-G0 2순위에서 10개 데이터셋이 늘었다. 열 이름·순서의 단일 출처는 각 모듈의
+# 상수(dart_ledger / dart_facts / dart_fin / sector_pit / delisted)이고, 여기
+# 값과 같은지는 ``data/tests/test_store_datasets.py``가 검사한다(store가
+# 데이터 모듈을 import 하면 의존이 뒤집히므로 표만 나란히 둔다).
 DATASET_COLUMNS: Mapping[str, Tuple[str, ...]] = {
     "krx_daily_quotes": (
         "BAS_DD", "ISU_CD", "ISU_NM", "MKT_NM", "SECT_TP_NM",
@@ -83,6 +88,60 @@ DATASET_COLUMNS: Mapping[str, Tuple[str, ...]] = {
         "ISU_CD", "ISU_SRT_CD", "ISU_NM", "ISU_ABBRV", "ISU_ENG_NM",
         "LIST_DD", "MKT_TP_NM", "SECUGRP_NM", "SECT_TP_NM",
         "KIND_STKCERT_TP_NM", "PARVAL", "LIST_SHRS",
+    ),
+    # -- DART 원장·fact·재무 (AF-G0 2순위) ------------------------------
+    "dart_corp_map": (
+        "corp_code", "corp_name", "stock_code", "modify_date", "snapshot_date",
+    ),
+    "dart_filing": (
+        "ticker", "corp_code", "rcept_no", "rcept_dt", "report_nm",
+        "correction_type", "parent_rcept_no", "rm_ascollected", "corp_cls",
+        "pblntf_ty_q", "stock_code_raw", "flr_nm", "collected_at", "model_version",
+    ),
+    "dart_filing_fact": (
+        "rcept_no", "ticker", "fact_type", "amount", "amount_ratio_ref", "shares",
+        "period_start", "period_end", "counterparty_rel", "conversion_price",
+        "maturity", "purpose", "segment_name", "segment_revenue", "locator",
+        "parse_confidence", "fact_status", "model_version",
+    ),
+    "dart_fin_q1": (
+        "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
+        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
+    ),
+    "dart_fin_h1": (
+        "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
+        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
+    ),
+    "dart_fin_q3": (
+        "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
+        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
+    ),
+    "dart_fin_annual": (
+        "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
+        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
+    ),
+    # -- 상장폐지 수동 배치 -------------------------------------------
+    "krx_delisting_master": (
+        "ticker", "name", "market", "delisting_date", "delisting_reason", "reason_class",
+        "to_symbol", "cleanup_start", "cleanup_end", "source_kind", "batch_id",
+    ),
+    "krx_delisted_quotes": (
+        "BAS_DD", "ISU_CD", "ISU_NM", "MKT_NM", "SECT_TP_NM",
+        "TDD_CLSPRC", "CMPPREVDD_PRC", "FLUC_RT",
+        "TDD_OPNPRC", "TDD_HGPRC", "TDD_LWPRC",
+        "ACC_TRDVOL", "ACC_TRDVAL", "MKTCAP", "LIST_SHRS",
+        "adj_factor_source", "state", "batch_id",
+    ),
+    # -- PIT 업종 --------------------------------------------------
+    "sector_pit": (
+        "ticker", "corp_code", "bsns_year", "fiscal_end", "rcept_no",
+        "tag_available_at", "valid_from", "valid_to", "sector_code", "sector_name",
+        "sector_level", "sector_basis", "ksic_code", "ksic_name", "ksic_rev",
+        "map_version", "tag_status", "locator", "model_version",
     ),
 }
 

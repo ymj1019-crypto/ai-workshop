@@ -9,22 +9,33 @@
 | 원천 | KRX Open API(승인 7개 서비스), OpenDART |
 | 저장 형식 | Parquet(pyarrow 있을 때) · CSV 대체 가능 |
 | 파티션 | `<dataset>/market=<시장>/key=<YYYY-MM-DD>/` |
-| 테스트 | `python3 -m pytest data/tests` → **157 passed** (네트워크 없이) |
+| 테스트 | `python3 -m pytest tests` → **393 passed** (네트워크 없이) |
 | 실호출 검증 | KRX 2026-12-03~07, 2026-01-01~02 백필 성공 / OpenDART는 **미검증**(아래 참고) |
 | 미조인 분류 | **합성 fixture로만 검증** — 실제 109건 분류는 **아직 미실행** |
+| DART 원장·fact·재무 | 코드·픽스처 테스트만 — **실데이터 파싱 미실행** |
+| 상폐 6창 | 적재 코드·커버리지 계산만 — **수동 파일 미투입(실호출 0회)** |
 
 ```
 data/
 ├── krx_client.py        승인 7개 서비스 얇은 클라이언트 (키·날짜·빈 응답·재시도)
-├── opendart_client.py   corpCode.xml(ZIP) · company.json · list.json(페이지네이션)
+├── opendart_client.py   corpCode.xml · company · list(3개월 자동 분할) · document.xml · fnltt*
 ├── krx_calendar.py      휴장표 코드 자산 + 빈 응답 3분기(휴장/보류/장애) 판정
 ├── krx_calendar_data.json  검증된 휴장일 표(2026년 17일 · 2025-12) — 출처 병기
 ├── safety.py            일일 호출 카운터(80%/95%) · 체크포인트 · 스로틀 · 재시도 금지
 ├── store.py             결정적 파티션 저장소 (매니페스트·멱등·해시 무결성)
 ├── backfill.py          재개 가능한 날짜 범위 백필 CLI (+ dry-run 비용 계획)
 ├── unmapped.py          KRX↔OpenDART 미조인 자동 분류 + ticker↔ISIN + 2단 조인
+├── dart_ledger.py       dart_corp_map · dart_filing — 정정 8값·available_at 3단·PIT 판
+├── dart_facts.py        document.xml → dart_filing_fact (fact_type 12값·표 파싱)
+├── dart_fin.py          dart_fin_q1/h1/q3/annual — 결산월·TTM·TTM_MISMATCH
+├── b2.py                c_ratio·c_size·shareholder_return·new_business 원값 + 도입 게이트
+├── sector_pit.py        사업보고서 PIT 업종 태그 + sector_map_v1 + KSIC_MAJOR 대체
+├── delisted.py          상폐 2년 6창 — 목록·시세·state·커버리지·batch_journal
+├── backfill_dart.py     DART 백필 CLI (단계별 재개·dry-run)
+├── backfill_delisted.py 수동 폐지 파일 적재 CLI (거래소 호출 0회)
+├── g0_report.py         G0 2단계 판정 리포트 — 미실행은 숫자 없이 표기
 ├── _http.py             stdlib GET + 지수 백오프 재시도 (공용)
-└── tests/               픽스처 기반 157건
+└── tests/               픽스처 기반 393건
 ```
 
 ## 1. 키 설정 — 리포지토리에 절대 넣지 않는다
@@ -302,11 +313,58 @@ for filing in client.iter_filings("2026-12-01", "2026-12-07", pblntf_ty="B"):
 `total_page`까지 넘기며 `max_pages` 상한을 둡니다. 하루 호출 한도(20,000건)를 아끼려고
 `page_sleep`으로 페이지 간 대기를 넣을 수 있습니다.
 
+## 8-B. DART 원장·fact·재무 (AF-G0 2순위)
+
+```bash
+# 계획만 — 호출 0회, 키도 필요 없다 (실측 전 값은 [미측정]으로 남는다)
+python3 -m data.backfill_dart --stage all --from 2015-01-01 --to 2026-12-07 --dry-run
+
+# 매핑 1회 → 공시 원장 → 정량 fact → 분기 재무
+python3 -m data.backfill_dart --stage corp_map
+python3 -m data.backfill_dart --stage filing --from 2015-01-01 --to 2026-12-07
+python3 -m data.backfill_dart --stage facts  --from 2025-01-01 --to 2025-12-31
+python3 -m data.backfill_dart --stage fin    --years 2015-2026
+```
+
+| 모듈 | 무엇을 고정하나 |
+|---|---|
+| `dart_ledger.py` | `rcept_no` 앞 8자리 = 접수일, `available_at` **3단**(정밀 / 18:00 / **접수일+1일 00:00 기본**), 정정 **8값 enum**(원공시+6분류+철회), `rm_ascollected`, `parent_rcept_no` 연결, 같은 접수번호 1행(`I+B`) |
+| `dart_facts.py` | `fact_type` **11행(값 12개)**, 표 파싱(`locator`·`parse_confidence`), `fact_status` 4값(UNPARSED도 저장), `NA:NO_NOBODY`(0) vs `NA:PENDING`(None), `BUYBACK` 중복 집계 금지, 계약 해지 차감(음수 유지), 소액 필터 5% |
+| `dart_fin.py` | 데이터셋 4종 · key=결산일, `acc_mt` 결산월, 누적→단일분기, `TTM_MISMATCH`(0.5%), `CFS` 우선·`OFS` 대체 플래그, `rcept_no` 없으면 `RCEPT_NO_MISSING` |
+| `b2.py` | `c_ratio`·`c_size`·`shareholder_return`·`new_business` **원값**, 적용 가능 3상태, **도입 최소선 19/25=76%** 게이트 |
+| `sector_pit.py` | `valid_from`=접수일+1일, `valid_to`=다음 태그−1일(폐지는 폐지일), `SECTOR_STALE_RATIO`, `sector_map_v1`(사람이 고정), 실패 시 `SECTOR_BASIS=KSIC_MAJOR` |
+| `backfill_delisted.py` | 2년 창 6개, 수동 CSV 적재, `state`(NORMAL/CLEANUP/HALT), `coverage_AF`(분모 317·게이트 0.80), `batch_journal.jsonl` + 원본 sha256 |
+| `g0_report.py` | 측정 기록만 리포트로 — `MEASURED`는 값·출처 필수, `NOT_RUN`/`NO_DATA`는 **값을 가질 수 없다** |
+
+**정정 8값의 값 처리는 표로 고정됩니다.** 기재정정만 정정 접수일부터 새 값이고,
+첨부정정·첨부추가는 값이 바뀌지 않으며, 정정명령부과·정정제출요구는 값 대체가 아니라
+신뢰도 하향, 철회는 철회 접수일부터 원공시 무효입니다. 정정 전 판은 지우지 않습니다
+(`data.dart_ledger.effective_facts`).
+
+**`b2`를 켜는 실행은 새 원장입니다.** `research/`의 `af-v3`(배점 35/29/18/12/6,
+재정규화 없음)이고 `af-v2`와 순위를 비교하지 않습니다. 계약만(12/25)에서 켜면 전 종목이
+`SCORE_INCOMPLETE:b2`로 순위에서 빠지는 현상을 테스트가 재현합니다.
+
+## 8-C. 이 구현이 **하지 않은 것** (실데이터 미검증)
+
+| 항목 | 상태 |
+|---|---|
+| OpenDART 실호출 | **0회** — 이 환경은 `opendart.fss.or.kr`에 닿지 못한다. 전부 픽스처 테스트 |
+| 실데이터 공시 원문 파싱 성공률 | **미실행** — 표 구조 편차는 첫 배치에서 측정 |
+| `fnlttMultiAcnt`의 폐지 종목 포함 여부 | **미확인**(선행 실측은 PS일렉트로닉스 1건만) |
+| 상폐 6창 수동 파일 | **미투입** — `coverage_AF`는 저장소에 적재된 데이터로만 계산 |
+| `coverage_AF` 값 자체 | **미측정** — 317 코드 목록과 거래일 목록이 있어야 계산된다 |
+| KRX / OpenDART 실호출 | **0회** (이 작업의 안전선) |
+| `b2` 첫 배치 파싱 성공률·TTM 불일치율 | **미측정** — `g0_report`가 `미실행`으로 표기 |
+
+거래일 목록이 없는 연도(2015~2024)는 커버리지를 계산하지 않고 **"미실행"으로 출력**합니다 —
+없는 거래일 표를 추정으로 만들지 않습니다.
+
 ## 9. 테스트
 
 ```bash
 cd kr-alpha-finder
-python3 -m pytest data/tests          # 157 passed
+python3 -m pytest data/tests          # 393 passed
 ```
 
 네트워크를 쓰지 않습니다. 픽스처는 `tests/fixtures/`에 있고, KRX 픽스처는 실제 응답을
@@ -326,6 +384,22 @@ python3 -m pytest data/tests          # 157 passed
 - 저장소: 멱등성·해시 무결성·`verify=True` 조회·`audit()`·컬럼 순서·CSV 왕복·경로 이탈 거절.
 - 미조인: 6자리 고정, 109건 100% 분류(원인·3값 처리 상태), 보통주 미조인만 경보,
   7영업일 경계, 코드 변경 후보(RELINK), `ticker↔ISIN` 구간, 2단 조인 실패율 0.25%/문턱.
+- DART 원장: `rcept_no` 접수일, `available_at` 3단, 정정 8값(접두어 6종+철회), 중복 접수번호
+  병합, 원공시 연결·고아 표시, **정정 전/후 값의 시점 분리**, 철회 후 창 제외.
+- 재무: 결산월 6월의 분기 말일, 금액 단위(백억·백만원), `rcept_no` 없음/파생, TTM 4분기 합·
+  `TTM_MISMATCH` 0.5%, 결산일 중복 판 우선순위, `CFS`→`OFS` 대체.
+- fact: 제목 12종 매핑, 계약 금액·기간·관계, 금액 유보(UNDISCLOSED), 표 없음(UNPARSED 저장),
+  배당 DPS, 자기주식 결정/결과 중복 금지, 부문 매출 표, 계약 합계 음수 유지·소액 필터·시총 대체.
+- b2: 도입 최소선(48% 차단·76% 허용), 70% 성립 규칙(`PENDING` vs `NO_NOBODY`), 주주환원
+  0.6/0.4, 신규사업 L0/L1/L2 식, 금융·지주 적용 불가.
+- sector_pit: 접수일 당일은 옛 태그, 유효구간 연결·폐지 절단, 1년 초과 STALE,
+  `KSIC_MAJOR` 대체, 매핑표 최장 접두어 일치·미매핑 거절.
+- 상폐: 6창, 수동 CSV 별칭·창 밖 거절, sha256, 커버리지 3조건(파편·꼬리·존재율), 254/317,
+  CLEANUP/HALT, 폐지일 이후 행 없음, 수정주가 역산, 정리매매 손실 `데이터 없음`.
+- CLI: 계획=실행 함수, dry-run 호출 0회, 재실행 HTTP 0회(체크포인트), 12바이트 파티션 복구,
+  빈 응답은 파티션 미생성, 원장 재현.
+- g0_report: `MEASURED` 값·출처 필수, `NOT_RUN`에 숫자 금지, #5는 측정≥0.80일 때만 닫힘,
+  #1·#6이 남아 G0는 미통과.
 
 ## 10. 하지 않는 것
 
@@ -335,3 +409,7 @@ python3 -m pytest data/tests          # 157 passed
 - `data/status.json`·`data/handoff.md` 수정(메인 오이가 관리).
 - 휴장표에 **없는 연도를 추정으로 채우기**(2015~2024는 게이트 L1에서 보류).
 - 실제 미조인 109건 분류(코드 목록 미확보 — 합성 fixture로만 검증).
+- OpenDART·KRX 실호출(이 작업은 **0회**). 실데이터 공시 파싱·상폐 6창 적재는 미실행.
+- 거래소 화면 자동 수집(폐지 시세·목록은 **사람이 내려받은 파일만**) — 약관.
+- `last_reprt_at=Y`(정정 전 원공시가 사라져 과거를 재현할 수 없다).
+- 없는 값을 0으로 채우기(금액 미공개·수정주가 없음·커버리지 파편).

@@ -33,7 +33,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Dict, Iterator, Mapping, Optional, Sequence, Tuple
 
@@ -67,6 +67,12 @@ STATUS_MESSAGES: Mapping[str, str] = {
 }
 
 _CORP_CODE_RE = re.compile(r"^\d{8}$")
+_RCEPT_NO_RE_FULL = re.compile(r"^\d{14}$")
+
+#: ``list.json``은 ``corp_code`` 없이 3개월을 넘길 수 없다 — 자동 분할 단위.
+LIST_MAX_MONTHS = 3
+#: ``fnlttMultiAcnt`` 1회 상한(초과는 status=021).
+MAX_MULTI_COMPANIES = 100
 
 
 # ---------------------------------------------------------------------------
@@ -195,6 +201,82 @@ class DartPage:
     @property
     def has_next(self) -> bool:
         return self.page_no < self.total_page
+
+
+@dataclass(frozen=True)
+class DocumentBundle:
+    """``document.xml`` ZIP 하나 — 파일 바이트와 본문 텍스트."""
+
+    rcept_no: str
+    files: Mapping[str, bytes]
+    text: str
+
+    @property
+    def names(self) -> Tuple[str, ...]:
+        return tuple(sorted(self.files))
+
+
+def _as_date(value: "str | date | datetime") -> date:
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    for fmt in ("%Y%m%d", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"날짜 형식이 아니다(YYYYMMDD 또는 YYYY-MM-DD): {value!r}")
+
+
+def _add_months(day: date, months: int) -> date:
+    month_index = day.year * 12 + (day.month - 1) + months
+    year, month = month_index // 12, month_index % 12 + 1
+    # 말일 보정: 11-30 + 3개월 → 02-28/29
+    import calendar as _calendar
+
+    last = _calendar.monthrange(year, month)[1]
+    return date(year, month, min(day.day, last))
+
+
+def split_list_range(
+    bgn_de: "str | date | datetime",
+    end_de: "str | date | datetime",
+    *,
+    months: int = LIST_MAX_MONTHS,
+) -> Tuple[Tuple[date, date], ...]:
+    """검색기간을 ``months``개월 이하 조각으로 나눈다(빈틈·중복 없음).
+
+    3개월 제한은 **초과를 거절**하는 것이 아니라 **자동 분할**로 지킨다.
+    """
+
+    if months < 1:
+        raise ValueError(f"months는 1 이상이다: {months}")
+    start = _as_date(bgn_de)
+    end = _as_date(end_de)
+    if end < start:
+        raise ValueError(f"끝 날짜가 시작보다 빠르다: {start} > {end}")
+    chunks: list[Tuple[date, date]] = []
+    cursor = start
+    while cursor <= end:
+        chunk_end = _add_months(cursor, months) - timedelta(days=1)
+        if chunk_end > end:
+            chunk_end = end
+        chunks.append((cursor, chunk_end))
+        cursor = chunk_end + timedelta(days=1)
+    return tuple(chunks)
+
+
+def _decode_document(payload: bytes) -> str:
+    """사업보고서 원문은 UTF-8 아니면 EUC-KR이다. 둘 다 아니면 대체 문자로."""
+
+    for encoding in ("utf-8-sig", "euc-kr", "cp949"):
+        try:
+            return payload.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return payload.decode("utf-8", errors="replace")
 
 
 # ---------------------------------------------------------------------------
@@ -383,6 +465,136 @@ class OpenDartClient:
             page = self.list_filings(bgn_de, end_de, page_no=page.page_no + 1, **kwargs)  # type: ignore[arg-type]
             if not page.rows:
                 return
+
+    # -- list.json 3개월 가드 -------------------------------------------
+    def list_filings_guarded(
+        self,
+        bgn_de: "str | date | datetime",
+        end_de: "str | date | datetime",
+        *,
+        corp_code: Optional[str] = None,
+        max_pages: int = 200,
+        **kwargs: object,
+    ) -> Tuple[Dict[str, str], ...]:
+        """``corp_code`` 없이 3개월을 넘는 범위를 **자동 분할**해 받는다.
+
+        OpenDART ``list.json``은 ``corp_code``가 없으면 검색기간을 3개월로
+        제한한다. ``corp_code``가 있으면 그 제한이 없으므로 한 번에 부른다.
+        """
+
+        start = _as_date(bgn_de)
+        end = _as_date(end_de)
+        if end < start:
+            raise ValueError(f"끝 날짜가 시작보다 빠르다: {start} > {end}")
+        rows: List[Dict[str, str]] = []
+        if corp_code is None:
+            chunks = split_list_range(start, end)
+            if len(chunks) > 1:
+                for chunk_start, chunk_end in chunks:
+                    rows.extend(self.iter_filings(
+                        chunk_start, chunk_end, max_pages=max_pages, **kwargs  # type: ignore[arg-type]
+                    ))
+                return tuple(rows)
+        rows.extend(self.iter_filings(start, end, corp_code=corp_code, max_pages=max_pages, **kwargs))  # type: ignore[arg-type]
+        return tuple(rows)
+
+    # -- document.xml ----------------------------------------------------
+    def document(self, rcept_no: str, *, max_bytes: int = 80_000_000) -> "DocumentBundle":
+        """``document.xml`` ZIP → 문서 파일과 본문 텍스트.
+
+        사업보고서는 압축을 풀면 하나 이상의 HTML/XML이다. 여기서는 **원본
+        바이트와 텍스트만** 꺼내고, 표 해석은 :mod:`data.dart_facts`가 한다.
+        """
+
+        code = str(rcept_no).strip()
+        if not _RCEPT_NO_RE_FULL.match(code):
+            raise ValueError(f"rcept_no는 14자리 숫자다: {rcept_no!r}")
+        response = self._get("document.xml", {"rcept_no": code})
+        body = response.body
+        if len(body) > max_bytes:
+            raise DartResponseError(f"document.xml 응답이 너무 크다({len(body)} bytes)")
+        if body[:2] == b"PK":
+            try:
+                archive = zipfile.ZipFile(io.BytesIO(body))
+            except zipfile.BadZipFile as exc:  # pragma: no cover - PK 확인 뒤
+                raise DartResponseError(f"document.xml: ZIP이 아니다: {exc}") from exc
+            files: Dict[str, bytes] = {}
+            with archive:
+                for name in archive.namelist():
+                    if name.endswith("/"):
+                        continue
+                    files[name] = archive.read(name)
+            texts = []
+            for name, payload in sorted(files.items()):
+                if name.lower().endswith((".html", ".htm", ".xml", ".txt")):
+                    texts.append(_decode_document(payload))
+            return DocumentBundle(rcept_no=code, files=files, text="\n".join(texts))
+        # 오류는 XML(status/message)로 온다.
+        try:
+            root = ET.fromstring(body.decode("utf-8-sig"))
+        except (UnicodeDecodeError, ET.ParseError) as exc:
+            snippet = body[:200].decode("utf-8", errors="replace")
+            raise DartResponseError(f"document.xml: ZIP도 XML도 아니다: {snippet!r}") from exc
+        _raise_for_xml_status(
+            (root.findtext("status") or "").strip(),
+            (root.findtext("message") or "").strip(),
+        )
+        raise DartResponseError("document.xml: ZIP도 아니고 상태 코드도 없다")
+
+    # -- fnlttMultiAcnt / fnlttSinglAcntAll --------------------------------
+    def multi_account(
+        self,
+        bsns_year: int,
+        reprt_code: str,
+        corp_codes: Sequence[str],
+        *,
+        fs_div: Optional[str] = None,
+    ) -> Dict[str, object]:
+        """``fnlttMultiAcnt`` — 100개사 묶음(초과는 ``021``). 원본 payload를 준다."""
+
+        codes = [validate_corp_code(code) for code in corp_codes]
+        if not codes:
+            raise ValueError("corp_code가 비었다")
+        if len(codes) > MAX_MULTI_COMPANIES:
+            raise ValueError(
+                f"fnlttMultiAcnt는 1회 {MAX_MULTI_COMPANIES}개사까지다(요청 {len(codes)}) — 나눠 부른다"
+            )
+        params: Dict[str, object] = {
+            "bsns_year": int(bsns_year),
+            "reprt_code": str(reprt_code),
+            "corp_code": ",".join(codes),
+        }
+        if fs_div:
+            params["fs_div"] = fs_div
+        payload = self._get_json("fnlttMultiAcnt.json", params)
+        try:
+            _status_of(payload, "fnlttMultiAcnt.json")
+        except DartNoDataError:
+            return {"status": STATUS_NO_DATA, "list": []}
+        return payload
+
+    def single_account(
+        self,
+        corp_code: str,
+        bsns_year: int,
+        reprt_code: str,
+        *,
+        fs_div: str = "CFS",
+    ) -> Dict[str, object]:
+        """``fnlttSinglAcntAll`` — 계정 단위(감사·다중회사 미포함 종목 대체)."""
+
+        params: Dict[str, object] = {
+            "corp_code": validate_corp_code(corp_code),
+            "bsns_year": int(bsns_year),
+            "reprt_code": str(reprt_code),
+            "fs_div": fs_div,
+        }
+        payload = self._get_json("fnlttSinglAcntAll.json", params)
+        try:
+            _status_of(payload, "fnlttSinglAcntAll.json")
+        except DartNoDataError:
+            return {"status": STATUS_NO_DATA, "list": []}
+        return payload
 
     # -- corpCode.xml ----------------------------------------------------
     def download_corp_codes(self, dest: "str | Path", *, refresh: bool = False) -> Path:
