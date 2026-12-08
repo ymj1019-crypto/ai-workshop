@@ -1,0 +1,270 @@
+{
+  "synthetic": true,
+  "note": "OpenDART corpCode.xml 항목 형태(법인당 stock_code 1개, 비상장은 공란)",
+  "corp_codes": [
+    {
+      "corp_code": "00610001",
+      "corp_name": "합성상사1",
+      "stock_code": "110001",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610002",
+      "corp_name": "합성상사2",
+      "stock_code": "110002",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610003",
+      "corp_name": "합성상사3",
+      "stock_code": "110003",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610004",
+      "corp_name": "합성상사4",
+      "stock_code": "110004",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610005",
+      "corp_name": "합성상사5",
+      "stock_code": "110005",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610006",
+      "corp_name": "합성상사6",
+      "stock_code": "110006",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610007",
+      "corp_name": "합성상사7",
+      "stock_code": "110007",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610008",
+      "corp_name": "합성상사8",
+      "stock_code": "110008",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610009",
+      "corp_name": "합성상사9",
+      "stock_code": "110009",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610010",
+      "corp_name": "합성상사10",
+      "stock_code": "110010",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610011",
+      "corp_name": "합성상사11",
+      "stock_code": "110011",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610012",
+      "corp_name": "합성상사12",
+      "stock_code": "110012",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610013",
+      "corp_name": "합성상사13",
+      "stock_code": "110013",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610014",
+      "corp_name": "합성상사14",
+      "stock_code": "110014",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610015",
+      "corp_name": "합성상사15",
+      "stock_code": "110015",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610016",
+      "corp_name": "합성상사16",
+      "stock_code": "110016",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610017",
+      "corp_name": "합성상사17",
+      "stock_code": "110017",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610018",
+      "corp_name": "합성상사18",
+      "stock_code": "110018",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610019",
+      "corp_name": "합성상사19",
+      "stock_code": "110019",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610020",
+      "corp_name": "합성상사20",
+      "stock_code": "110020",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610021",
+      "corp_name": "합성상사21",
+      "stock_code": "110021",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610022",
+      "corp_name": "합성상사22",
+      "stock_code": "110022",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610023",
+      "corp_name": "합성상사23",
+      "stock_code": "110023",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610024",
+      "corp_name": "합성상사24",
+      "stock_code": "110024",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610025",
+      "corp_name": "합성상사25",
+      "stock_code": "110025",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610026",
+      "corp_name": "합성상사26",
+      "stock_code": "110026",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610027",
+      "corp_name": "합성상사27",
+      "stock_code": "110027",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610028",
+      "corp_name": "합성상사28",
+      "stock_code": "110028",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610029",
+      "corp_name": "합성상사29",
+      "stock_code": "110029",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00610030",
+      "corp_name": "합성상사30",
+      "stock_code": "110030",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810001",
+      "corp_name": "합성소재1",
+      "stock_code": "310001",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810002",
+      "corp_name": "합성소재2",
+      "stock_code": "310002",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810003",
+      "corp_name": "합성소재3",
+      "stock_code": "310003",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810004",
+      "corp_name": "합성소재4",
+      "stock_code": "310004",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810005",
+      "corp_name": "합성소재5",
+      "stock_code": "310005",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810006",
+      "corp_name": "합성소재6",
+      "stock_code": "310006",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810007",
+      "corp_name": "합성소재7",
+      "stock_code": "310007",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810008",
+      "corp_name": "합성소재8",
+      "stock_code": "310008",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810009",
+      "corp_name": "합성소재9",
+      "stock_code": "310009",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00810010",
+      "corp_name": "합성소재10",
+      "stock_code": "310010",
+      "modify_date": "20261130"
+    },
+    {
+      "corp_code": "00106077",
+      "corp_name": "합성물산",
+      "stock_code": "106777",
+      "modify_date": "20261015"
+    },
+    {
+      "corp_code": "00999000",
+      "corp_name": "합성비상장1",
+      "stock_code": "",
+      "modify_date": "20261101"
+    },
+    {
+      "corp_code": "00999001",
+      "corp_name": "합성비상장2",
+      "stock_code": "",
+      "modify_date": "20261101"
+    },
+    {
+      "corp_code": "00999002",
+      "corp_name": "합성비상장3",
+      "stock_code": "",
+      "modify_date": "20261101"
+    }
+  ]
+}
