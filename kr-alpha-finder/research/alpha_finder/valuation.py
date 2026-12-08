@@ -2,8 +2,8 @@
 
 No method returns 0 or a made-up median when its input is missing. Each
 multiple is either a number or ``None`` plus a reason in ``missing``. The score
-layer decides how to treat a gap (neutral 50 with a flag), which keeps the
-decision visible in one place.
+layer does not fill a gap either — a sub-factor that cannot be measured stays
+unmeasured and the block is reported as incomplete (D15, 2026-12-08).
 """
 
 from __future__ import annotations

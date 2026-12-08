@@ -58,6 +58,10 @@ class UniverseConfig:
     missing_policy: str = "exclude"          # "exclude" (default) | "flag"
     min_members: int = 0                     # 이 값 미만이면 신규 선정 중단 (무극이 §2.3: 100)
     label: str = "hypothesis-v0"
+    # 시점별 업종 태그를 사업보고서(연 1회)에서 얻는다는 전제를 켜고 끈다.
+    # 2026-12-08 결정 ⑥: 이 전제를 결과 라벨에 `SECTOR_LOOKAHEAD`로 고정하는 조건으로
+    # G0를 "조건부 통과"로 인정한다. 태그가 진짜 PIT 시계열이 되면 False로 내린다.
+    sector_lookahead: bool = True
 
     def fingerprint(self) -> str:
         return sha256_hex(self.__dict__)[:12]
@@ -266,6 +270,11 @@ def build_universe(store: PitStore, t: datetime, config: Optional[UniverseConfig
         notes.append(f"관리 이력 결측 {admin_unknown}종목은 정책 '{cfg.missing_policy}'로 처리")
     if sector_missing:
         notes.append(f"섹터 태그 결측 {sector_missing}종목 — 섹터중립 점수는 시장중립으로 대체")
+    if cfg.sector_lookahead:
+        notes.append(
+            "SECTOR_LOOKAHEAD: 업종 태그는 연 1회 사업보고서 기준(업종 변경 공시일로 갱신) — "
+            "G0 조건부 통과(결정 ⑥). 중립화는 수축 추정 w_s = n_s/(n_s+10), 업종 쿼터·편중 검사 필수"
+        )
 
     halted = bool(cfg.min_members and len(members) < cfg.min_members)
     if halted:

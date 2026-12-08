@@ -3,7 +3,7 @@
 > 작성: **탭오이(taboi)** · 2026-12-08(화) KST · **공개 문서**
 > 지위: **설계 문서 + 오프라인 골격 코드**. 매매 시스템이 아니고, 주문 경로가 없고, 실데이터를 호출하지 않는다. 어떤 수익도 보장하지 않는다.
 > 대응 지령: [`data/directives/taboi-20261208-taboi-alpha-finder.md`](../directives/taboi-20261208-taboi-alpha-finder.md) (탭오이 발행, 기한 2026-12-11 18:00 KST) · 카드 `taboi-alpha-finder-engine-20261208`
-> 코드: [`kr-alpha-finder/research/`](../../kr-alpha-finder/research/) — `alpha_finder` 패키지, **pytest 96건 통과**
+> 코드: [`kr-alpha-finder/research/`](../../kr-alpha-finder/research/) — `alpha_finder` 패키지, **pytest 112건 통과**
 > 대상 독자: **무극이**(정량 설계) · **이조이**(데이터 조사) · **조이**(반증) · **점점**(백테스트 실행) · 그리고 다음에 이 엔진을 이어받는 실행자
 > 선행(읽기만, 병합하지 않음): 탭오이 엔진 감사·테스트 [PR #3](https://github.com/ymj1019-crypto/ai-workshop/pull/3) `2b1c942`·`fcbf2cb`의 PIT 계약·비용 모델 구조. `kis-smallmid/research/replay.py`(`bca3aeb`)는 데이터 준비 블록만 참고했고 코드를 복사하지 않았다(별도 프로젝트).
 > 동료 산출물: 무극이 정량 설계 [`mugeuk-alpha-finder-quant-design.md`](mugeuk-alpha-finder-quant-design.md) `cb7eeea` — §F.1에서 8필드·규칙을 대조하고 3건을 코드에 반영했다.
@@ -27,11 +27,11 @@
 
 ## 0. 한 화면 결론
 
-1. **"그릇"을 먼저 고정했다.** 무극이·이조이·조이가 도착하기 전에 14개 모듈의 입출력, 8필드 레코드 계약, `as_of(t)` 조회, 순위 스냅샷 해시, 주간·일간 리포트 규격을 정하고 **96개 테스트로 고정**했다. [코드]
-2. **가장 중요한 성질은 "과거 순위가 나중에 바뀌지 않는다"이고, 그것을 양방향으로 시험했다.** 미래 레코드 124건을 추가해도 2026-11-30 순위 해시는 `e3a6285…83fb`로 동일했고, 반대로 **t 이전에 알 수 있던 정정**을 넣으면 해시가 달라지고 `누출 의심 컬럼: accounts x1`처럼 **필드를 지목**한다. 통과만 하는 테스트는 테스트가 아니다. [실행]
-3. **점수는 세 칸으로 나눠 저장한다.** `score_quant`·`score_ai`·`score_total`. 정량만/전체/AI만 세 모드가 같은 파이프라인에서 돌고, AI 점수는 **근거 공시 id와 `as_of`가 없으면 저장이 거부**된다. AI가 무엇을 더했는지 나중에 셀 수 있게 하려는 구조다. [코드]
+1. **"그릇"을 먼저 고정했다.** 무극이·이조이·조이가 도착하기 전에 14개 모듈의 입출력, 8필드 레코드 계약, `as_of(t)` 조회, 순위 스냅샷 해시, 주간·일간 리포트 규격을 정하고 **112개 테스트로 고정**했다. [코드]
+2. **가장 중요한 성질은 "과거 순위가 나중에 바뀌지 않는다"이고, 그것을 양방향으로 시험했다.** 미래 레코드 124건을 추가해도 2026-11-30 순위 해시는 `27ded3f…9238`로 동일했고, 반대로 **t 이전에 알 수 있던 정정**을 넣으면 해시가 달라지고 `누출 의심 컬럼: accounts x1`처럼 **필드를 지목**한다. 통과만 하는 테스트는 테스트가 아니다. [실행]
+3. **점수는 세 칸으로 나눠 저장하고, 식은 하나만 쓴다.** `score_quant`·`score_ai`·`score_total`. 정량 점수는 **무극이 §6.1 6블록 단일식**(`RULE_VERSION = af-v2`)이고, AI는 **G3 전 가중 0%**라 `score_total == score_quant`다. AI 점수는 **근거 공시 id와 `as_of`가 없으면 저장이 거부**되고, 결측은 미평가로 남는다. (2026-12-08 사용자 확정 ①~②·D13·D15) [코드]
 4. **유니버스 값은 결론이 아니라 가설이다.** 시총 **500억~3조 원**, ADV20 **30억 원**은 `HYPOTHESIS_V0`로 이름 붙였고, 민감도 9조합(시총 하한 300/500/1,000억 × ADV 10/30/50억)을 코드에 함께 넣었다. 이 값을 "최적값"으로 인용하지 않는다. [가설]
-5. **데이터가 없으면 유니버스가 줄어든다.** 관리·경고 이력 미확보(G0 #1)는 기본 정책이 **제외**이고, 섹터 태그 결측(G0 #2)은 플래그 후 시장중립 대체, 폐지 커버리지 2.5%(G0 #3)는 생존편향 경고, 코스피 지수 결측(G0 #4)은 초과수익 `None`(0 아님)이다. **없는 것을 0으로 채우지 않는다.** [설계]
+5. **데이터가 없으면 유니버스가 줄어든다.** 관리·경고 이력 미확보(G0 #1)는 기본 정책이 **제외**이고, 섹터 태그 결측(G0 #2)은 플래그 + `SECTOR_LOOKAHEAD` 고정, 폐지 커버리지 2.5%(G0 #3)는 생존편향 경고, 코스피 지수 결측(G0 #4)은 초과수익 `None`(0 아님)이다. **없는 것을 0도 중립 50도 채우지 않는다.** [설계]
 6. **리포트는 0종목을 정상 출력한다.** 기준 미달 종목은 세지 않고 **버린 뒤 건수만 적는다**. 상한은 신규 10종목·집중 5종목. [코드]
 7. **아직 데이터가 없다.** 합성 기업 16개(제외 사유별 1개)로만 돌았다. 실제 DART·KRX를 붙이는 순간 이 문서의 수치는 전부 다시 재야 하고, 순위 해시도 새로 시작해야 한다. [실행]
 8. **다른 AI 접점 — 무극이 문서는 도착해 반영했다.** `mugeuk-alpha-finder-quant-design.md`(`cb7eeea`)의 8필드 이름(`code`·`data_asof`·`disclosed_at`·`available_at`…)을 §F.1 대조표로 매핑하고, 시각 미상 보수 처리·유효봉·유니버스 하한 100 **세 규칙을 코드에 반영**했다. 남은 차이는 2건(업종 중립 0.7/0.3 혼합, 전략 12개·반영도 모델)으로 §F.1.2에 적었다. 이조이·조이·점점은 **미도착**이라 뼈대만 있다.
@@ -60,7 +60,7 @@ kr-alpha-finder/
    ├─ pyproject.toml                  # pytest: pythonpath=["."], testpaths=["tests"]
    ├─ alpha_finder/
    │  ├─ __init__.py                  # 버전·공개 심볼
-   │  ├─ schema.py                    # 8필드 계약, 레코드 7종, 검증, 정규 JSON/해시
+   │  ├─ schema.py                    # 8필드 계약, 레코드 8종(반증 검토 포함), 검증, 정규 JSON/해시
    │  ├─ pit.py                       # PitStore.as_of(t), append-only, 누출 진단
    │  ├─ corporate_actions.py         # 코드 변경·분할·합병·상장폐지
    │  ├─ universe.py                  # ① 기업 유니버스
@@ -79,7 +79,7 @@ kr-alpha-finder/
    │  ├─ report.py                    # ⑭ 리포트 생성
    │  ├─ fixtures.py                  # 합성 픽스처 16개 기업
    │  └─ cli.py                       # demo / invariance
-   └─ tests/                          # 9개 파일, 96 tests
+   └─ tests/                          # 9개 파일, 112 tests
       ├─ conftest.py
       ├─ test_schema.py               # 8필드·정정 이력
       ├─ test_pit.py                  # as_of·append-only·누출 진단
@@ -162,7 +162,7 @@ kr-alpha-finder/data/
 
 ```bash
 cd kr-alpha-finder/research
-python3 -m pytest                      # 96 passed
+python3 -m pytest                      # 112 passed
 python3 -m alpha_finder.cli demo --out /tmp/af-demo
 python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 ```
@@ -273,12 +273,15 @@ PitStore.as_of(t, table=None, strict=True) -> tuple[PitRecord, ...]
 
 | 상황 | 표현 | 점수 영향 | 리포트 표기 |
 |---|---|---|---|
-| 산업 지표 없음 | `IndustrySignal(unavailable=True, value=None)` | 테일윈드 0.5(중립) + `SIGNAL_UNAVAILABLE` | "산업 지표 결측" |
-| 수급 없음 | `FlowSummary(net_buy_20d=None)` + `FLOW_MISSING` | 수급 점수 50 | "수급 결측" |
-| 밸류에이션 입력 없음 | `Valuation(per=None, missing=(...))` | 밸류 점수 50 | "밸류에이션 결측" |
+| 산업 지표 없음 | `IndustrySignal(unavailable=True, value=None)` | 그 서브팩터는 **적용 가능 집합에 남고 미측정** → 블록 30% 초과 결측이면 `SCORE_INCOMPLETE` | "산업 지표 결측" |
+| 수급 없음 | `FlowSummary(net_buy_20d=None)` + `FLOW_MISSING` | 수급 블록(b4)은 **영구 제외**(가중 0) — 50으로 채우지 않는다 | "b4 제외" |
+| 밸류에이션 입력 없음 | `Valuation(per=None, missing=(...))` | PER·PEG는 **적용 불가**(키 없음), PBR·EV/EBITDA만으로 70% 미달이면 `SCORE_INCOMPLETE` | "밸류에이션 결측" |
 | 상장주식수 없음 | 유니버스 `DATA_MISSING` 제외 | 순위에서 빠짐 | 제외 사유 집계 |
 | 미래 수익률 이력 부족 | `horizons[h]=None` + `INSUFFICIENT_HISTORY:h` | 해당 없음 | "미확정" |
-| AI 미평가 | `score_ai=None` + `AI_MISSING` | 총점은 중립 50으로 블렌드 | "AI 미평가" |
+| AI 미평가 | `score_ai=None` + `AI_MISSING` | **미평가**(50 블렌드 금지) — `score_total`은 정량과 같다(가중 0%) | "AI 미평가" |
+| 종목이 점수 미산출 | `QuantScore.score_quant=None` + `SCORE_INCOMPLETE` | **순위 행이 아니라 `snapshot.incomplete`에 남는다**(조용히 사라지지 않음) | "미산출: <블록>" |
+
+> **D15 패치 (2026-12-08).** 이 표의 두 행이 이전 버전과 반대다. 코드는 결측 성분을 `NEUTRAL = 50.0`으로 채웠고(`scoring.py`), 그것이 순위를 인위적으로 중앙으로 밀었다. 지금은 **중립 상수 자체가 코드에 없다**.
 
 ---
 
@@ -349,28 +352,41 @@ PitStore.as_of(t, table=None, strict=True) -> tuple[PitRecord, ...]
 | 상장주식수 등 필수 결측 | 제외 | `DATA_MISSING` |
 | 섹터 태그 결측 | **제외 아님** — 플래그 | `SECTOR_UNKNOWN` |
 
-### C.4 점수식 [코드·가설]
+### C.4 점수식 — 무극이 §6.1 6블록 단일식 (결정 ①, 2026-12-08) [코드]
 
 ```
-score_quant = 0.40 × valuation + 0.25 × quality + 0.20 × catalyst + 0.15 × flow
-score_total = 0.60 × score_quant + 0.40 × score_ai        (score_ai 없으면 50)
+S_block = 100 × (0.35·b1 + 0.29·b2 + 0.18·b3 + 0.12·b5 + 0.06·b6)   # b4 영구 제외
+score_quant = score_af_v2 = S_block
+score_total = 0.60… → (1 − 0.0)·score_quant + 0.0·score_ai = score_quant   # G3 전 AI 0%
 ```
 
-| 성분 | 구성 | 결측 시 |
-|---|---|---|
-| valuation | PER·PBR에서 만든 earnings yield·book yield의 백분위 평균 | 중립 50 + `VALUATION_MISSING` |
-| quality | ROE·영업이익률·부채비율(역방향)·매출성장 백분위 평균 | 중립 50 + `QUALITY_MISSING` |
-| catalyst | `50 + 50 × aggregate_strength` (강한 촉매 + 나머지 30% 가중) | 50 + `NO_CATALYST` |
-| flow | `50 + 50 × clamp(net_buy_ratio × 5)` | 50 + `FLOW_MISSING` |
+| 블록 | 등록 배점 | 서브팩터(내부 배점) | 이번 반복 입력 |
+|---|---|---|---|
+| `b1` 실적 | 35 | `rev_yoy`10 · `g_accel`8 · `opm_d`7 · `op_yoy`5 | 전년 동기 재무에서 3개(가속은 3개년 필요 → **키 없음**) |
+| `b2` 수주·공시 | 29 | `c_ratio`8 · 주주환원7 · `new_business`6 · `c_size`4 | **원천 [미착수]** → 원천 부재 블록으로 선언(§C.4.1) |
+| `b3` 저평가 | 18 | EV/EBITDA역5 · PER역4 · PBR역3 · PEG역3 | 밸류에이션 배수 역수(적자 기업은 PER·PEG **적용 불가**) |
+| `b4` 수급 | **0** | `flow20`7 · `persist`4 · 외국인4 | **영구 제외**(결정 ①·D5). 도입은 `af-quant-v2` 별도 버전 |
+| `b5` 산업 | 12 | 업종 선행지표 가속6 · 업종지수 120일 모멘텀4 | 선행지표만(지수 시계열 **G0 #4 부재** → 키 없음) |
+| `b6` 기술 | 6 | 20일 변동성역2 · MA20 이격1 · 60일 추세1 · 거래대금 급증 회피1 | 가격 300세션에서 4개 계산 |
 
-가중치·블렌드는 **가설**이다. 바꾸면 `RULE_VERSION`을 올리고(`af-rank-v1`), 다른 버전의 스냅샷과 순위를 비교하지 않는다. 동점 정렬은 `(총점 desc, 정량 desc, 종목코드 asc)`로 결정적이다.
+#### C.4.1 계산 규칙 [코드]
+
+1. **백분위**: 각 서브팩터를 시점별 횡단면 백분위(0~1)로 바꾼다. 관측 1개면 백분위가 없으므로 **`None`**(50 아님).
+2. **적용 가능 기준(D1의 훅)**: 그 종목에 적용되는 서브팩터만 분모에 넣는다(키 없음 = 적용 불가, `None` = 적용 가능하나 미측정).
+3. **블록 성립**: 적용 가능 배점의 **70% 이상**이 실제 값이면 성립, 아니면 `SCORE_INCOMPLETE:<블록>`. 블록 점수는 내부 배점 **가중평균**이다.
+4. **블록 부재 재정규화**: 원천이 전 기간 없는 블록은 **실행 한 번에 한 번** 빼고 남은 가중을 100으로 재산정한다(시점별·종목별 재정규화 금지 — 무극이 §6.4). 적용한 가중 map과 `WEIGHT_RENORM:<블록>` 플래그가 **스냅샷 해시에 들어간다**.
+5. **미산출은 순위 제외**: `score_quant=None`인 종목은 `snapshot.incomplete`에 사유와 함께 남는다. 0종목도 정상이다.
+
+> 이번 반복에서 실제로 적용한 가중은 `b1 0.49296 · b3 0.25352 · b5 0.16901 · b6 0.08451`이다. b4는 영구 제외, **b2는 원천 부재로 이번 실행에서 제외**했기 때문이다(합 1.0). b2 파싱이 붙으면 가중은 등록값 `35/29/18/12/6`으로 돌아가고, 그 순간 `RULE_VERSION`을 올려 **새 원장**으로 시작한다.
+
+동점 정렬은 `(총점 desc, 정량 desc, 종목코드 asc)`로 결정적이다. `AF_rank`는 **순위 점수**이며 확률·기대수익률이 아니다.
 
 ### C.5 G0 4건 — "없으면 어떻게 동작하는가" [설계·코드]
 
 | # | 없는 데이터 | 동작 | 코드/표기 |
 |---|---|---|---|
 | 1 | 날짜별 관리·경고 이력 | `ListingRecord.admin_known=False` → 기본 제외, `missing_policy="flag"`면 포함+`ADMIN_UNKNOWN` 플래그. **"이력 없음"을 "관리 아님"으로 읽지 않는다** | `build_universe` |
-| 2 | 시점별 섹터 태그 | `sector=None` → `SECTOR_UNKNOWN`. 섹터중립 점수는 **시장중립**으로 대체(같은 백분위 계산을 전체 유니버스로) | `_sector_medians` |
+| 2 | 시점별 섹터 태그 | `sector=None` → `SECTOR_UNKNOWN`. **결정 ⑥(조건부 통과)**: 업종 태그는 사업보고서 연 1회 갱신을 전제로 하고, `UniverseConfig.sector_lookahead=True`일 때 결과 라벨에 `SECTOR_LOOKAHEAD` + 수축 추정·업종 쿼터 검사를 고정 표기한다. 태그가 진짜 PIT 시계열이 되면 플래그를 내린다 | `_sector_medians`, `build_universe` |
 | 3 | 폐지 종목 커버리지 2.5% | 생존편향 경고를 결과 머리에 고정. `audit_run()`의 `delisted_in_universe`와 함께 "폐지 커버리지"를 리포트에 적고, **게이트 통과 판정에는 쓰지 않는다** | `audit_run` |
 | 4 | 코스피 지수 일별 | `TrackingResult.excess[h]=None` + 벤치마크 미적용 표기. **0으로 채우지 않는다** | `tracking.track` |
 
@@ -465,10 +481,12 @@ missing_rate.score_flags: {NO_CATALYST: 0.1667}
 | 칸 | 저장 위치 | 성과 계산 |
 |---|---|---|
 | `score_quant` | `RankingSnapshot.rows[].score_quant` | 정량만의 IC·상위/하위 스프레드 |
+| `score_af_v2` | 같은 행 (병렬 칸) | 같은 식의 명시적 사본 — 과거 `af-rank-v1` 스냅샷과 섞이지 않게 한다 |
 | `score_ai` | 같은 행 + `AiAssessment.evidence_doc_ids`, `model_version` | AI만의 IC, 커버리지, 인간 검토 반려율 |
-| `score_total` | 같은 행 | 합산 성과. 블렌드 기여도는 (total − quant)로 분해 |
+| `score_total` | 같은 행 | 합산 성과. G3 전에는 **`score_total == score_quant`**(AI 가중 0%) |
 
 - `mode="quant_only" | "total" | "ai_only"` 세 실험이 같은 코드로 돈다. `ablation_table()`이 종목별 세 순위를 나란히 놓는다.
+- **AI 가중치는 `AI_BLEND = 0.0`이 등록값**이다(결정 ②, 2026-12-08). 0이 아닌 값으로 돌리면 스냅샷에 `AI_BLEND_NONZERO` 플래그가 붙어 등록 설정과 구분된다. G3 통과 후에만 재심한다.
 - AI 점수는 **근거 공시 id + `as_of` + 모델 버전**이 없으면 저장되지 않는다(`MISSING_EVIDENCE`).
 - 미래 공시를 인용한 평가는 `EvidenceError`로 거부한다(테스트 `test_ai_assessment_with_future_evidence_is_refused`).
 - 조이 반증에서 뒤집힌 AI 점수는 삭제하지 않고 `human_reviewed`/상태로 남겨 **반려율**을 센다.
@@ -599,10 +617,10 @@ result = write_report(payload_dict, "weekly", root="kr-alpha-finder/data/reports
 
 | # | 무극이 | 이 엔진 | 상태 |
 |---|---|---|---|
-| 1 | 업종 중립화 `neu(x) = 0.7 × Pct_업종 + 0.3 × Pct_전체`(§2.4) | 현재 **전체 백분위만**(시장중립). 섹터 태그가 시점별로 없어(G0 #2) 업종 백분위를 만들 수 없다 | **미구현** — 시점별 섹터 태그 확보 후 `scoring`에 혼합 추가. 그때까지 결과 라벨에 `SECTOR_NEUTRAL_FALLBACK` 표기 |
-| 2 | 점수 `V2` 배점·전략 12개(AF-S01~S12)·반영도 R 모델(§3~§6) | `score_quant` 4성분(valuation·quality·catalyst·flow)은 **자리만** 있는 골격. 전략 점수는 아직 없음 | **미구현** — 무극이 전략 점수를 `score_quant`를 덮지 않는 **새 칸**(예: `score_af_v2`, 모드 `af-v2`)으로 넣는다 |
+| 1 | 업종 중립화 `neu(x) = 0.7 × Pct_업종 + 0.3 × Pct_전체`(§2.4) | 현재 **전체 백분위만**(시장중립). 시점별 섹터 태그는 연 1회 사업보고서 기준이라 `SECTOR_LOOKAHEAD` 라벨로 고정했다(결정 ⑥) | **혼합 미구현** — 태그 파싱 후 `scoring`의 백분위 단계에 혼합 + 수축 추정 `w_s = n_s/(n_s+10)` 를 넣는다 |
+| 2 | 점수 `V2` 배점·전략 12개(AF-S01~S12)·반영도 R 모델(§3~§6) | **배점·블록 계산은 구현됨**(`scoring.score_af_v2`, `RULE_VERSION=af-v2`, `score_af_v2` 병렬 칸). 전략 12개 신호와 R 모델은 **미구현** | **부분 해소** — 6블록 식은 들어갔다. S01~S12 신호 주입과 R 감점은 무극이 패치본(`mugeuk-af-design-patch-20261208`) 이후에 |
 
-> 두 번째가 핵심이다. 무극이 12전략·23지표·반영도 모델은 이 PR 범위(그릇) 밖이고, 들어올 때 **기존 4성분 점수를 대체하지 않고 병렬 칸으로** 넣어야 정량/AI 분리와 과거 스냅샷 비교가 깨지지 않는다.
+> 두 번째가 핵심이다. 무극이 12전략·23지표·반영도 모델은 이 PR 범위(그릇) 밖이고, 들어올 때 **기존 스냅샷을 덮지 않고 병렬 칸으로** 넣어야 정량/AI 분리와 과거 스냅샷 비교가 깨지지 않는다. 2026-12-08 결정 ①로 **식은 무극이 §6.1, 그릇은 이 엔진**으로 확정됐다.
 
 #### F.1.3 전략 신호 컬럼이 들어올 자리 (예약)
 
@@ -635,9 +653,9 @@ review_id        TEXT PRIMARY KEY
 as_of            TIMESTAMP      -- 검토 시점(정보 이용 가능 시각)
 ticker           TEXT
 rec_id           TEXT           -- recommendations.rec_id
-pattern_code     TEXT           -- 가치함정 9유형 코드 (예: LOW_PER_PERSISTENT)
+pattern_code     TEXT           -- 가치함정 코드 ENUM: VT01…VT11 (+ VT_UNCLASSIFIED만 예외)
 verdict          TEXT           -- PASS | WATCH | BREAK
-counter_evidence TEXT           -- 반증 근거(공시 id·지표)
+counter_evidence TEXT           -- 반증 근거(공시 id·지표). PASS 외에는 비어 있을 수 없다
 reviewer         TEXT           -- joy | human
 model_version    TEXT           -- 프롬프트/규칙 버전
 created_at       TIMESTAMP
@@ -656,7 +674,7 @@ action           TEXT           -- DROPPED | SCORE_CUT | NONE
 note             TEXT
 ```
 
-가치함정 9유형 코드는 조이 문서 도착 시 코드표로 고정한다. 지금은 `pattern_code` 자유 문자열만 열어 둔다.
+**가치함정 코드표 고정 (결정 ③, 2026-12-08).** `pattern_code`는 자유 문자열이 아니라 **enum 11개**다 — `VT01_LOW_PER_PERSIST` · `VT02_ONE_OFF_OP` · `VT03_REV_UP_CF_DOWN` · `VT04_ORDER_UP_PROFIT_DOWN` · `VT05_RELATED_PARTY` · `VT06_DEBT_FUELED_GROWTH` · `VT07_DILUTION` · `VT08_NEWBIZ_REPEAT` · `VT09_PRICE_ALREADY_REFLECTED` · `VT10_ACCOUNTING_RED_FLAG` · `VT11_POLICY_THEME_ONLY`. 코드가 없으면 `VT_UNCLASSIFIED`만 남길 수 있고, 그 외 값은 **레코드 저장이 거부**된다(`schema.VtPattern`, `RedteamReview`, `validate_pattern_code`). 판정이 `WATCH`/`BREAK`인데 `counter_evidence`가 비어 있으면 `MISSING_EVIDENCE`다 — 근거 없는 판정은 저장하지 않는다.
 
 ### F.4 점점 — 백테스트 입력 규격 [코드]
 
@@ -694,7 +712,7 @@ note             TEXT
 
 ```bash
 cd kr-alpha-finder/research
-python3 -m pytest                 # 96 passed
+python3 -m pytest                 # 112 passed
 python3 -m alpha_finder.cli demo --out /tmp/af-demo
 python3 -m alpha_finder.cli invariance --out /tmp/af-demo   # exit 0 = 불변성 통과
 ```
@@ -703,23 +721,34 @@ python3 -m alpha_finder.cli invariance --out /tmp/af-demo   # exit 0 = 불변성
 
 ```
 $ python3 -m pytest
-96 passed in 6.08s
+112 passed in 6.11s
+
+$ python3 -m alpha_finder.cli demo --out /tmp/af-demo
+universe: 6종목 / 제외 10건
+top: ['100005', '100002', '100003', '100001', '100004']
+snapshot sha256: 27ded3fb21b2a48a4c929e79de4b0bcf6c650774c7f62adf8f59e98187279238
+
+$ python3 -m alpha_finder.cli invariance --out /tmp/af-demo
+future records added: 124
+hash before: 27ded3fb21b2a48a4c929e79de4b0bcf6c650774c7f62adf8f59e98187279238
+hash after : 27ded3fb21b2a48a4c929e79de4b0bcf6c650774c7f62adf8f59e98187279238
+invariant: True
 ```
 
 | 테스트 파일 | 건수 | 고정하는 것 |
 |---|---|---|
-| `test_schema.py` | 16 | 8필드 필수·타입·순서·정정 이력·AI 근거·보수적 `as_of` |
+| `test_schema.py` | 21 | 8필드 필수·타입·순서·정정 이력·AI 근거·보수적 `as_of`·**VT01~VT11 enum** |
 | `test_pit.py` | 13 | `as_of(t)`·append-only·중복·누출 진단 |
 | `test_ranking_invariance.py` | 8 | 불변성 양방향·config/규칙 버전 해시 |
-| `test_universe.py` | 13 | 제외 사유 8종·결측 정책·민감도 9조합·유효봉·선정 중단 |
+| `test_universe.py` | 14 | 제외 사유 8종·결측 정책·민감도 9조합·유효봉·선정 중단·**`SECTOR_LOOKAHEAD`** |
 | `test_corporate_actions.py` | 7 | 분할·역분할·코드 변경·중복 세션 |
-| `test_scores_ablation.py` | 10 | 3칸 분리·모드 3종·결정성·백분위 |
+| `test_scores_ablation.py` | 20 | **af-v2 6블록·가중치 등록·재정규화·결측 미채움·3칸 분리·결정성** |
 | `test_reports.py` | 11 | 0종목·패딩 금지·상한·바이트 결정성 |
 | `test_evidence_tracking.py` | 9 | AI 근거 거부·추천 원장·라벨 |
-| `test_backtest_pipeline.py` | 9 | 파이프라인·CSV 규격·원장 변조·감사 |
-| **합계** | **96** | |
+| `test_backtest_pipeline.py` | 9 | 파이프라인·CSV 규격·원장 변조·감사·**미산출 목록** |
+| **합계** | **112** | |
 
-> 건수는 `pytest --collect-only`로 확인했고, 실패 0건이다. 실행 환경: Python 3.12.16, pytest 9.2.0.
+> 건수는 `pytest --collect-only`로 확인했고, 실패 0건이다. 실행 환경: Python 3.12, pytest 9.2.0. 2026-12-08 패치 전에는 96건이었고, 결정 ①~④·⑥을 고정하는 테스트 16건을 **먼저 추가**한 뒤 코드를 고쳤다.
 
 ### G.3 이 문서 ↔ 코드 대응
 
@@ -731,6 +760,9 @@ $ python3 -m pytest
 | §B.5 PIT | `pit.py` | `test_pit.py` |
 | §C 파이프라인·유니버스 | `universe.py`, `backtest.py` | `test_universe.py`, `test_backtest_pipeline.py` |
 | §C.4 점수식 | `scoring.py` | `test_scores_ablation.py` |
+| §C.4.1 가중 등록·재정규화 | `scoring.active_block_weights` | `test_scores_ablation.py` |
+| §B.6 결측 미채움(D15) | `scoring.score_af_v2`, `rank` | `test_scores_ablation.py` |
+| §F.3 가치함정 enum | `schema.VtPattern`, `RedteamReview` | `test_schema.py` |
 | §D 불변성 | `scoring.py`, `backtest.py` | `test_ranking_invariance.py` |
 | §D.4 감사 | `backtest.audit_run` | `test_backtest_pipeline.py` |
 | §E 리포트 | `report.py` | `test_reports.py` |
@@ -781,11 +813,11 @@ $ python3 -m pytest
 
 | 구분 | 파일 | 줄 수 |
 |---|---|---|
-| 계약·저장소 | `schema.py`, `pit.py`, `corporate_actions.py` | 597 + 288 + 237 = 1,122 |
-| 14개 모듈 | `universe.py` … `report.py` | 2,514 |
-| 픽스처·CLI·패키지 | `fixtures.py`, `cli.py`, `__init__.py` | 381 + 134 + 63 = 578 |
-| 테스트 | `tests/*.py` | 1,460 |
-| **합계** | | **6,045줄** |
+| 계약·저장소 | `schema.py`, `pit.py`, `corporate_actions.py` | 684 + 288 + 237 = 1,209 |
+| 14개 모듈 | `universe.py` … `report.py` | 2,805 |
+| 픽스처·CLI·패키지 | `fixtures.py`, `cli.py`, `__init__.py` | 582 |
+| 테스트 | `tests/*.py` | 1,340 |
+| **합계** | | **5,936줄** |
 
 ## 부록 C. 변경 이력
 
@@ -793,3 +825,4 @@ $ python3 -m pytest
 |---|---|---|
 | 2026-12-08 | 지령 `taboi-20261208-taboi-alpha-finder` 등록, 프로젝트 카드 5건 | `61ad074` |
 | 2026-12-08 | 이 문서 + `kr-alpha-finder/research/` 골격(96 tests), 독립 브랜치/PR | (이 PR의 커밋) |
+| 2026-12-08 | **결정 ①~④·⑥ 패치** — D13 점수식 단일화(`af-v2` 6블록) · AI 가중 0% · D15 중립 50 제거 · `score_af_v2` 병렬 칸 · `VT01`~`VT11` enum · `SECTOR_LOOKAHEAD` (96 → **112 tests**) | (이 PR의 커밋) |

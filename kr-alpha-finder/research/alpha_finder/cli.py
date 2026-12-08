@@ -20,7 +20,7 @@ from typing import Dict, List
 from .backtest import PipelineConfig, export_snapshot_csv, export_spec, run_pipeline, verify_invariance
 from .fixtures import T0, add_future_data, build_full_fixture
 from .report import NEW_CANDIDATE_GATE, write_report
-from .scoring import QUANT_WEIGHTS, RULE_VERSION
+from .scoring import AF_V2_BLOCK_WEIGHTS, RULE_VERSION, active_block_weights
 
 
 def draft_weekly_payload(result, gate: float = NEW_CANDIDATE_GATE) -> Dict:
@@ -84,7 +84,11 @@ def cmd_demo(out: Path) -> int:
             "as_of": T0.isoformat(),
             "snapshot_sha256": result.snapshot.sha256(),
             "universe": result.universe.funnel(),
-            "quant_weights": dict(QUANT_WEIGHTS),
+            "rule_version": RULE_VERSION,
+            "block_weights_registered": dict(AF_V2_BLOCK_WEIGHTS),
+            "block_weights_applied": dict(result.snapshot.block_weights),
+            "snapshot_flags": list(result.snapshot.flags),
+            "incomplete": [r.payload() for r in result.snapshot.incomplete],
             "export_spec": export_spec(),
             "warnings": list(result.warnings),
         }, ensure_ascii=False, indent=2, default=str),

@@ -20,7 +20,7 @@
 
 ```bash
 cd kr-alpha-finder/research
-python3 -m pytest                       # 96 tests
+python3 -m pytest                       # 112 tests
 python3 -m alpha_finder.cli demo --out /tmp/af-demo
 python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 ```
@@ -29,8 +29,8 @@ python3 -m alpha_finder.cli invariance --out /tmp/af-demo
 
 ```
 universe: 6종목 / 제외 10건
-top: ['100005', '100002', '100001', '100003', '100004']
-snapshot sha256: e3a62856791c21676d306743b7bc55aa5f34c45f3175be9485059fe90e7183fb
+top: ['100005', '100002', '100003', '100001', '100004']
+snapshot sha256: 27ded3fb21b2a48a4c929e79de4b0bcf6c650774c7f62adf8f59e98187279238
 ```
 
 `invariance`는 같은 이력에 **미래 레코드 124건**(가격 10세션, 정정 1, 공시 1, 산업 1, AI 1 …)을
@@ -38,8 +38,8 @@ snapshot sha256: e3a62856791c21676d306743b7bc55aa5f34c45f3175be9485059fe90e7183f
 
 ```
 future records added: 124
-hash before: e3a6285…83fb
-hash after : e3a6285…83fb
+hash before: 27ded3f…9238
+hash after : 27ded3f…9238
 invariant: True
 ```
 
@@ -61,7 +61,7 @@ kr-alpha-finder/
    │  ├─ industry.py          ⑥ 산업 데이터 연계
    │  ├─ valuation.py         ⑦ 밸류에이션
    │  ├─ flows.py             ⑧ 수급
-   │  ├─ scoring.py           ⑨ 평가·순위 (score_quant / score_ai / score_total)
+   │  ├─ scoring.py           ⑨ 평가·순위 (af-v2 6블록, score_quant / score_af_v2 / score_ai / score_total)
    │  ├─ evidence.py          ⑩ AI 근거 관리
    │  ├─ recommendations.py   ⑪ 과거 추천 기록 (append-only)
    │  ├─ tracking.py          ⑫ 미래 수익률 추적 (라벨 전용)
@@ -69,7 +69,7 @@ kr-alpha-finder/
    │  ├─ report.py            ⑭ 주간·일간 리포트 (JSON → Markdown)
    │  ├─ fixtures.py          합성 픽스처 (네트워크 없음)
    │  └─ cli.py               demo / invariance
-   ├─ tests/                  91 tests
+   ├─ tests/                  112 tests
    └─ pyproject.toml          pytest 설정 (pythonpath=.)
 ```
 

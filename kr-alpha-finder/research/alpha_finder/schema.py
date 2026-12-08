@@ -36,6 +36,7 @@ import math
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
+from enum import Enum
 from typing import Any, ClassVar, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 # ---------------------------------------------------------------------------
@@ -588,6 +589,89 @@ class AiAssessment(PitRecord):
         return v
 
 
+# ---------------------------------------------------------------------------
+# 가치함정 코드 — 조이 §A.1 (결정 ③, 2026-12-08)
+# ---------------------------------------------------------------------------
+#
+# `redteam_review.pattern_code`는 자유 문자열이 아니다. 9유형+보조 2개를 enum으로
+# 고정하지 않으면 유형이 문서마다 흘어져 집계·백테스트가 불가능해진다.
+# `VT_UNCLASSIFIED`는 "코드표에 없는 유형"을 남기는 **유일한** 예외값이다.
+
+class VtPattern(str, Enum):
+    LOW_PER_PERSIST = "VT01_LOW_PER_PERSIST"
+    ONE_OFF_OP = "VT02_ONE_OFF_OP"
+    REV_UP_CF_DOWN = "VT03_REV_UP_CF_DOWN"
+    ORDER_UP_PROFIT_DOWN = "VT04_ORDER_UP_PROFIT_DOWN"
+    RELATED_PARTY = "VT05_RELATED_PARTY"
+    DEBT_FUELED_GROWTH = "VT06_DEBT_FUELED_GROWTH"
+    DILUTION = "VT07_DILUTION"
+    NEWBIZ_REPEAT = "VT08_NEWBIZ_REPEAT"
+    PRICE_ALREADY_REFLECTED = "VT09_PRICE_ALREADY_REFLECTED"
+    ACCOUNTING_RED_FLAG = "VT10_ACCOUNTING_RED_FLAG"
+    POLICY_THEME_ONLY = "VT11_POLICY_THEME_ONLY"
+
+
+VT_UNCLASSIFIED = "VT_UNCLASSIFIED"
+VT_PATTERN_CODES: Tuple[str, ...] = tuple(p.value for p in VtPattern)
+VT_ALLOWED_CODES: Tuple[str, ...] = VT_PATTERN_CODES + (VT_UNCLASSIFIED,)
+
+REDTEAM_VERDICTS: Tuple[str, ...] = ("PASS", "WATCH", "BREAK")
+
+
+def validate_pattern_code(code: Optional[str]) -> str:
+    """Return the canonical code or raise — an unknown code must not be stored."""
+    if not isinstance(code, str) or not code.strip():
+        raise ValueError(f"pattern_code is required (one of {VT_ALLOWED_CODES})")
+    normalised = code.strip().upper()
+    if normalised not in VT_ALLOWED_CODES:
+        raise ValueError(f"unknown pattern_code {code!r}; allowed: {VT_ALLOWED_CODES}")
+    return normalised
+
+
+@dataclass(frozen=True)
+class RedteamReview(PitRecord):
+    """반증 검토 1건 — 가치함정 코드·판정·근거 (설계 보고서 §F.3, 조이 §A).
+
+    ``verdict``가 PASS가 아니면 ``counter_evidence``가 필요하다. 근거 없는
+    WATCH/BREAK는 판정이 아니라 인상이므로 저장을 거부한다.
+    """
+
+    rec_id: str = ""
+    pattern_code: str = VT_UNCLASSIFIED
+    verdict: str = "PASS"                 # PASS | WATCH | BREAK
+    counter_evidence: str = ""            # 공시 id·지표 (근거)
+    reviewer: str = "joy"                 # joy | human
+
+    TABLE: ClassVar[str] = "redteam_review"
+
+    def key(self) -> Tuple[str, ...]:
+        return (self.ticker, self.data_date.isoformat())
+
+    def _extra(self) -> Dict[str, Any]:
+        return {
+            "rec_id": self.rec_id,
+            "pattern_code": self.pattern_code,
+            "verdict": self.verdict,
+            "counter_evidence": self.counter_evidence,
+            "reviewer": self.reviewer,
+        }
+
+    def _extra_violations(self) -> List[Violation]:
+        v: List[Violation] = []
+        try:
+            validate_pattern_code(self.pattern_code)
+        except ValueError as exc:
+            v.append(Violation("pattern_code", "BAD_PATTERN_CODE", str(exc)))
+        if self.verdict not in REDTEAM_VERDICTS:
+            v.append(Violation("verdict", "BAD_VERDICT", f"expected one of {REDTEAM_VERDICTS}"))
+        if self.verdict in ("WATCH", "BREAK") and not self.counter_evidence.strip():
+            v.append(Violation("counter_evidence", "MISSING_EVIDENCE",
+                               "WATCH/BREAK requires counter evidence"))
+        if not self.reviewer.strip():
+            v.append(Violation("reviewer", "MISSING", "reviewer is required"))
+        return v
+
+
 RECORD_TYPES = {
     "listing": ListingRecord,
     "price": PriceBar,
@@ -596,4 +680,5 @@ RECORD_TYPES = {
     "flow": FlowRecord,
     "industry": IndustryRecord,
     "ai_assessment": AiAssessment,
+    "redteam_review": RedteamReview,
 }

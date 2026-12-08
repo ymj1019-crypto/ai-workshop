@@ -166,3 +166,54 @@ def test_conservative_as_of_is_next_midnight():
     from alpha_finder.dart import conservative_as_of
 
     assert conservative_as_of(date(2026, 11, 27)) == datetime(2026, 11, 28, 0, 0, tzinfo=KST)
+
+
+# ---------------------------------------------------------------------------
+# 반증·가치함정 코드 enum (결정 ③, 2026-12-08)
+# ---------------------------------------------------------------------------
+
+def _redteam(**overrides):
+    from alpha_finder.schema import RedteamReview
+
+    base = dict(
+        ticker="100001", data_date=date(2026, 11, 28), published_at=date(2026, 11, 28),
+        as_of=datetime(2026, 11, 28, 20, 0, tzinfo=KST), source="AI:joy-redteam-m1",
+        first_collected_at=datetime(2026, 11, 28, 20, 0, tzinfo=KST),
+        revisions=(), model_version="joy-vt-v1",
+        rec_id="rec-1", pattern_code="VT01_LOW_PER_PERSIST", verdict="PASS",
+        counter_evidence="FIX-2026-1101", reviewer="joy",
+    )
+    base.update(overrides)
+    return RedteamReview(**base)
+
+
+def test_eleven_vt_codes_are_the_only_enum_values():
+    from alpha_finder.schema import VT_ALLOWED_CODES, VT_PATTERN_CODES
+
+    assert len(VT_PATTERN_CODES) == 11
+    assert VT_PATTERN_CODES[0] == "VT01_LOW_PER_PERSIST"
+    assert VT_PATTERN_CODES[-1] == "VT11_POLICY_THEME_ONLY"
+    # 자유 문자열 금지 — 예외값은 하나뿐이다
+    assert set(VT_ALLOWED_CODES) - set(VT_PATTERN_CODES) == {"VT_UNCLASSIFIED"}
+
+
+def test_redteam_review_accepts_an_enum_code():
+    assert validate(_redteam()) == []
+
+
+def test_redteam_review_rejects_a_free_text_pattern_code():
+    codes = _codes(_redteam(pattern_code="LOW_PER_PERSISTENT"))
+    assert "BAD_PATTERN_CODE" in codes
+
+
+def test_redteam_review_rejects_an_unknown_verdict_and_missing_evidence():
+    assert "BAD_VERDICT" in _codes(_redteam(verdict="MAYBE"))
+    assert "MISSING_EVIDENCE" in _codes(_redteam(verdict="BREAK", counter_evidence="  "))
+
+
+def test_pattern_code_is_normalised():
+    from alpha_finder.schema import validate_pattern_code
+
+    assert validate_pattern_code(" vt09_price_already_reflected ") == "VT09_PRICE_ALREADY_REFLECTED"
+    with pytest.raises(ValueError):
+        validate_pattern_code("VT99_UNKNOWN")

@@ -143,3 +143,13 @@ def test_invalid_bars_do_not_count_toward_history_or_adv():
     member = [m for m in universe.members if m.ticker == "100001"][0]
     assert member.sessions == 299
     assert len(universe.members) == n_before
+
+
+def test_sector_lookahead_is_a_stated_condition_not_a_silent_assumption(store):
+    """결정 ⑥: 시점별 업종 태그는 연 1회 사업보고서 기준 — 결과 라벨에 고정한다."""
+    universe = build_universe(store, T0, UniverseConfig())
+    assert any(n.startswith("SECTOR_LOOKAHEAD") for n in universe.notes)
+    assert universe.payload()["config"]["sector_lookahead"] is True
+
+    strict = build_universe(store, T0, UniverseConfig(sector_lookahead=False))
+    assert not any(n.startswith("SECTOR_LOOKAHEAD") for n in strict.notes)
