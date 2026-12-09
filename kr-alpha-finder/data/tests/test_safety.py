@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
+import os
+import time
 from datetime import date, datetime
+from pathlib import Path
 
 import pytest
 
+from data import safety as safety_module
+from data import store as store_module
 from data._http import Response
 from data.opendart_client import DartStatusError, OpenDartClient
 from data.safety import (
@@ -207,3 +212,98 @@ def test_dart_http_429_is_not_retried():
     with pytest.raises(DartStatusError):
         client.company("00126380")
     assert opener.calls == 1
+
+
+# ---------------------------------------------------------------------------
+# 원자적 쓰기 — Windows 잠금(PermissionError) 재시도
+# (2026-12-09 backfill_dart filing 2,050/2,755에서 os.replace가 잠겨 중단된 일)
+# ---------------------------------------------------------------------------
+
+
+def _tmp_files(directory: Path):
+    return [p for p in directory.iterdir() if p.name.endswith(".tmp")]
+
+
+def test_atomic_write_json_retries_transient_permission_error(tmp_path, monkeypatch):
+    path = tmp_path / "state" / "call_counter_krx.json"
+    real_replace = os.replace
+    attempts = []
+    delays = []
+
+    def flaky_replace(src, dst):
+        attempts.append(dst)
+        if len(attempts) <= 2:               # 백신·인덱서가 잠깐 잡은 두 번
+            raise PermissionError(13, "다른 프로세스가 파일을 쓰고 있다", str(dst))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", flaky_replace)
+    monkeypatch.setattr(time, "sleep", lambda seconds: delays.append(seconds))
+
+    safety_module._atomic_write_json(path, {"used": 3})
+
+    assert len(attempts) == 3               # 두 번 실패 후 세 번째에 붙는다
+    assert delays == [pytest.approx(0.05), pytest.approx(0.1)]
+    assert json.loads(path.read_text(encoding="utf-8")) == {"used": 3}
+    assert _tmp_files(path.parent) == []    # 임시 파일이 남지 않는다
+
+
+def test_atomic_write_json_raises_when_replace_never_succeeds(tmp_path, monkeypatch):
+    path = tmp_path / "state.json"
+    attempts = []
+    delays = []
+
+    def locked_replace(src, dst):
+        attempts.append(dst)
+        raise PermissionError(13, "잠김", str(dst))
+
+    monkeypatch.setattr(os, "replace", locked_replace)
+    monkeypatch.setattr(time, "sleep", lambda seconds: delays.append(seconds))
+
+    with pytest.raises(PermissionError):
+        safety_module._atomic_write_json(path, {"used": 1})
+
+    assert len(attempts) == store_module.REPLACE_ATTEMPTS
+    assert len(delays) == store_module.REPLACE_ATTEMPTS - 1
+    assert sum(delays) < 2.0                # 총 대기는 1~2초 안쪽
+    assert not path.exists()
+    assert _tmp_files(tmp_path) == []       # 실패해도 임시 파일은 지운다
+
+
+def test_atomic_write_json_keeps_original_error_when_cleanup_is_locked(tmp_path, monkeypatch):
+    path = tmp_path / "state.json"
+
+    def locked_unlink(self, *args, **kwargs):
+        raise PermissionError(13, "정리 중에도 잠김", str(self))
+
+    monkeypatch.setattr(Path, "unlink", locked_unlink)
+
+    # 원래 예외(TypeError)를 PermissionError가 덮어쓰지 않는다.
+    with pytest.raises(TypeError):
+        safety_module._atomic_write_json(path, {"bad": object()})
+
+    assert not path.exists()
+
+
+def test_call_budget_survives_one_locked_replace(tmp_path, monkeypatch):
+    """매 HTTP 호출마다 같은 상태 JSON을 덮어쓰는 CallBudget의 실제 경로."""
+
+    state = tmp_path / "call_counter_dart.json"
+    real_replace = os.replace
+    attempts = []
+
+    def flaky_replace(src, dst):
+        attempts.append(dst)
+        if len(attempts) == 2:
+            raise PermissionError(13, "잠김", str(dst))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", flaky_replace)
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+
+    budget = CallBudget(capacity=100, label="DART", state_path=state, day=date(2026, 12, 9))
+    budget.note(1)                          # 첫 저장 — 바로 성공
+    budget.note(1)                          # 두 번째 저장이 한 번 잠겼다가 재시도로 붙는다
+
+    reloaded = CallBudget(capacity=100, label="DART", state_path=state, day=date(2026, 12, 9))
+    assert reloaded.used == 2
+    assert json.loads(state.read_text(encoding="utf-8"))["used"] == 2
