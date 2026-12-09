@@ -812,6 +812,19 @@ def _write_unresolved_days(
     return 0
 
 
+def _link_if_needed(rows: Sequence[FilingRow]) -> List[FilingRow]:
+    """부모가 **아직 연결되지 않은** 정정이 있을 때만 다시 연결한다.
+
+    하루 파티션에는 같은 회사의 원공시와 정정본이 다른 날로 나뉠 수 있다. 이미
+    연결된 정정을 그 날 행만으로 다시 연결하면 부모를 다른 날에서 못 찾아
+    ``ORPHAN_CORRECTION``이 잘못 붙으므로, 빈 부모만 대상으로 한다.
+    """
+
+    if not any(row.correction_type != "NONE" and not row.parent_rcept_no for row in rows):
+        return list(rows)
+    return link_corrections(rows)
+
+
 def _write_filing_days(
     store: SnapshotStore,
     market: str,
@@ -853,9 +866,9 @@ def _write_filing_days(
     added = 0
     for day, rows in sorted(by_day.items()):
         existing, damaged = ([], False) if overwrite else _read_partition(store, "dart_filing", market, day)
-        final_rows = link_corrections(merge_duplicate_filings(rows))
+        final_rows = _link_if_needed(rows)
         if existing:
-            final_rows = link_corrections(merge_stored_and_collected(
+            final_rows = _link_if_needed(merge_stored_and_collected(
                 [filing_from_row(row) for row in existing], rows
             ))
         final = [row.row() for row in final_rows]
