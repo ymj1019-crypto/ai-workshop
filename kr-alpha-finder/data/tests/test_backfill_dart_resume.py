@@ -333,6 +333,32 @@ def test_rerun_without_checkpoint_does_not_duplicate_rows(tmp_path):
     assert second == first                        # 같은 행을 두 번 더하지 않는다
 
 
+def test_resume_produces_the_same_partitions_as_one_full_run(tmp_path):
+    """끊어 받은 결과가 한 번에 받은 결과와 **바이트까지** 같다(이어받기의 본질)."""
+
+    full = stock_store(tmp_path / "full")
+    run(full, FakeDart())
+
+    partial = stock_store(tmp_path / "partial")
+    checkpoint = Checkpoint(path=None, label="dart-backfill")
+    for _ in range(6):                       # 법인 하나(4유형)씩만 받으며 재개한다
+        run(partial, FakeDart(), checkpoint=checkpoint, max_units=3)
+
+    for market in ("KOSPI", "KOSDAQ"):
+        assert full.list_partitions("dart_filing", market) == partial.list_partitions("dart_filing", market)
+        for day in full.list_partitions("dart_filing", market):
+            assert full.read("dart_filing", market, day) == partial.read("dart_filing", market, day)
+            assert (
+                full.verify("dart_filing", market, day).sha256
+                == partial.verify("dart_filing", market, day).sha256
+            )
+
+    # 이어받기가 끝나면 범위 영수증이 서서 다시 돌려도 호출이 없다.
+    last = FakeDart()
+    run(partial, last, checkpoint=checkpoint)
+    assert last.calls == []
+
+
 def test_checkpoint_marks_without_partitions_are_discarded(tmp_path):
     """저장물이 사라졌는데 완료 표시만 남은 상태를 "완료"로 믿지 않는다."""
 

@@ -389,7 +389,7 @@ python3 -m data.backfill_dart --stage filing --from 2025-01-01 --to 2025-12-31 \
 
 ```bash
 cd kr-alpha-finder
-python3 -m pytest data/tests          # 416 passed
+python3 -m pytest data/tests          # 417 passed
 python3 -m pytest research/tests      # 154 passed
 ```
 
