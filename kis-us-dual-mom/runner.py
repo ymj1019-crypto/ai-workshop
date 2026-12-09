@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""미국장 A 65/35 모의투자(VTS) 실행기 — 1개월 테스트용.
+"""미국장 A 65/35 실행기 — 모의투자(VTS) 기본, 실전은 2중 잠금 + 100만 원 상한.
 
 사용 예
   # 1) 오프라인 드라이런(주문 없음). 신호·목표비중·주문계획만 계산
@@ -11,12 +11,18 @@
   # 3) 모의 주문 전송 — DRY_RUN=false 이고 KIS_ENV=paper 일 때만
   DRY_RUN=false python runner.py --send --fetch
 
-  # 4) 체결 대사
+  # 4) 실전 주문 전송 — 2중 잠금(ALLOW_LIVE=true) + 원화 상한 통과가 필요
+  DRY_RUN=false ALLOW_LIVE=true python runner.py --send --fetch
+
+  # 5) 체결 대사
   python runner.py --reconcile 20261208
 
 안전장치
-  - 기본값은 DRY_RUN=true. --send 는 DRY_RUN=false 를 요구한다.
-  - KIS_ENV=live 에서 --send 는 LiveTradingBlocked 로 즉시 중단(이 초안은 실전 미지원).
+  - 기본값은 DRY_RUN=true. --send 는 DRY_RUN=false 를 요구한다(종료코드 3).
+  - KIS_ENV=live 에서 --send 는 ALLOW_LIVE=true 가 함께 켜지지 않으면
+    LiveTradingBlocked 로 즉시 중단(종료코드 9). ALLOW_LIVE 는 env 로만 켜진다.
+  - 실전 매수 소요(매수대금+수수료) × 환율이 원화 상한(기본·절대 1,000,000원)을 넘으면
+    주문을 한 건도 보내지 않고 중단한다(종료코드 10). 매도 포함 계획 전체가 멈춘다.
   - 주문구분은 지정가(00) 고정, 소수점 없음, 매도 먼저 → 매수.
   - 매도 주문이 1건이라도 거부되면 남은 매수 주문은 보내지 않는다(종료코드 4).
     매도 대금을 전제로 잡힌 매수 예산이 없어진 상태라, 보내면 현금을 넘는 매수가 나간다.
@@ -33,11 +39,18 @@ from pathlib import Path
 
 from usdm import strategy
 from usdm.config import load_config
+from usdm.guard import LiveOrderLimitExceeded, check_live_buy_cap
 from usdm.kis import KISClient, KISError, LiveTradingBlocked
 from usdm.plan import plan_orders
 
 ROOT = Path(__file__).resolve().parent
 KST = dt.timezone(dt.timedelta(hours=9))
+
+EXIT_DATA = 2        # 가격·NAV·신호일이 없어 계획을 못 만듬
+EXIT_DRY_RUN = 3     # --send 인데 DRY_RUN=true
+EXIT_SELL_FAILED = 4 # 매도 거부로 매수 중단
+EXIT_LIVE_LOCK = 9   # 실전 잠금(ALLOW_LIVE 미설정/거짓)
+EXIT_LIVE_CAP = 10   # 실전 매수 소요가 원화 상한 초과
 
 
 def now_kst() -> dt.datetime:
@@ -175,22 +188,22 @@ def main(argv: list[str] | None = None) -> int:
         prices.update(load_prices_file(args.prices))
     if not prices:
         print("가격 데이터가 없습니다. --prices FILE 또는 --fetch 를 주세요.", file=sys.stderr)
-        return 2
+        return EXIT_DATA
 
     # ---- 신호 -----------------------------------------------------------
     sig = cfg.strategy
     cal = signal_calendar(prices, sig["signal_universe"], [sig["defensive"], sig["buffer"]])
     if not cal:
         print("신호 기준 일봉이 없어 신호일을 정할 수 없습니다.", file=sys.stderr)
-        return 2
+        return EXIT_DATA
     signal_date = args.as_of or strategy.last_completed_month_end(cal, today=now_kst().date().isoformat())
     if not signal_date:
         print("완결된 월말 거래일을 찾지 못했습니다.", file=sys.stderr)
-        return 2
+        return EXIT_DATA
     if signal_date not in {d for d, _ in cal}:
         print(f"{signal_date}는 신호 기준 일봉({sig['signal_universe'][0]})의 거래일이 아닙니다."
               " --as-of 를 거래일로 주세요.", file=sys.stderr)
-        return 2
+        return EXIT_DATA
 
     pick = strategy.pick_risk(prices, signal_date,
                               risk_universe=tuple(sig["signal_universe"]),
@@ -198,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
                               lookback=int(sig["lookback_sessions"]))
     if pick["risk"] is None:
         print("모멘텀 계산 불가(252거래일 이력 부족).", file=sys.stderr)
-        return 2
+        return EXIT_DATA
     targets = strategy.target_weights(pick["risk"], float(sig["risk_ratio"]),
                                       sig["buffer"], sig["execution_alias"])
     aliased = {cfg.alias(tk): w for tk, w in targets.items()}
@@ -215,13 +228,13 @@ def main(argv: list[str] | None = None) -> int:
             nav = client.nav_usd()
     if not nav:
         print("NAV를 알 수 없습니다. --nav USD 또는 KIS_NAV_USD 를 주세요.", file=sys.stderr)
-        return 2
+        return EXIT_DATA
 
     last = last_prices(prices, {})
     for tk in set(holdings) | set(aliased):
         if tk not in last:
             print(f"{tk} 현재가가 없습니다(가격 파일에 마지막 종가 포함 필요).", file=sys.stderr)
-            return 2
+            return EXIT_DATA
 
     current_w = {tk: (holdings.get(tk, 0) * last[tk]) / nav for tk in set(holdings) | set(aliased)}
     banded = strategy.apply_band(aliased, current_w, band=float(sig["band"]))
@@ -248,6 +261,22 @@ def main(argv: list[str] | None = None) -> int:
     }
     print_plan(res, ctx)
 
+    # 실전이면 계획 단계에서부터 상한을 계산해 보여 준다(--send 전에 미리 알 수 있게).
+    # 여기서 넘으면 --send 에서 전송 전에 차단한다(매도 포함 계획 전체).
+    cap_info, cap_error = None, None
+    if cfg.env == "live" and res["orders"]:
+        try:
+            cap_info = check_live_buy_cap(cfg, res["orders"])
+        except LiveOrderLimitExceeded as e:
+            cap_error = e
+            if not args.send:      # --send 면 아래 전송 단계에서 같은 예외로 차단된다
+                print(f"  ⚠ 실전 상한 초과: {e}")
+                print(f"  이 계획은 --send 에서 전송 전 차단됩니다(종료코드 {EXIT_LIVE_CAP}).")
+        else:
+            print(f"  실전 상한: 매수 소요 ${cap_info['usd']:,.2f} × {cap_info['rate']:,.2f}원/달러"
+                  f" = {cap_info['krw']:,.0f}원 / 상한 {cap_info['limit_krw']:,.0f}원 — 통과"
+                  f" (매수 {cap_info['buy_orders']}건 / 전체 {cap_info['orders']}건)")
+
     record = {
         "at": stamp, "env": cfg.env, "dry_run": cfg.dry_run, "nav": nav,
         "signal_date": signal_date, "risk": pick["risk"], "m12": pick["m12"],
@@ -266,11 +295,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     # ---- 전송 -----------------------------------------------------------
-    if cfg.env != "paper":
-        raise LiveTradingBlocked("KIS_ENV=live 에서는 주문을 보내지 않습니다(이 초안은 모의 전용).")
+    # 2중 잠금: 실전은 ALLOW_LIVE 가 함께 켜져야 한다(env 전용 스위치).
+    if cfg.env == "live" and not cfg.allow_live:
+        raise LiveTradingBlocked(
+            "KIS_ENV=live 실전 전송은 ALLOW_LIVE=true 를 함께 켜야 합니다(2중 잠금)."
+            " 모의투자는 KIS_ENV=paper 로 실행하세요.")
     if cfg.dry_run:
         print("--send 를 받았지만 DRY_RUN=true 입니다. DRY_RUN=false 로 실행해야 전송합니다.", file=sys.stderr)
-        return 3
+        return EXIT_DRY_RUN
+    if cfg.env == "live":
+        # 100만 원 상한 — 주문을 한 건도 보내기 전에 계획 전체를 본다.
+        for note in cfg.notes:
+            print(f"설정 안내: {note}", file=sys.stderr)
+        if cap_error is not None:
+            raise cap_error
     if client is None:
         client = KISClient(cfg)
     sent = send_orders(client, res["orders"])
@@ -285,7 +323,7 @@ def main(argv: list[str] | None = None) -> int:
     if failed_sells:
         print(f"\n⚠ 매도 {len(failed_sells)}건이 거부되었습니다. 매수 {len(skipped_buys)}건은 보내지 않았습니다."
               f"\n  --reconcile 로 매도 상태를 확인한 뒤 다시 --plan 으로 계획하세요.", file=sys.stderr)
-        return 4
+        return EXIT_SELL_FAILED
     return 0
 
 
@@ -313,4 +351,7 @@ if __name__ == "__main__":
         sys.exit(main())
     except LiveTradingBlocked as e:
         print(f"차단: {e}", file=sys.stderr)
-        sys.exit(9)
+        sys.exit(EXIT_LIVE_LOCK)
+    except LiveOrderLimitExceeded as e:
+        print(f"차단: {e}", file=sys.stderr)
+        sys.exit(EXIT_LIVE_CAP)

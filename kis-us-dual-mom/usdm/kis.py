@@ -1,8 +1,10 @@
 """한국투자증권 해외주식(미국) OpenAPI 클라이언트 — 모의투자(VTS) 우선.
 
 TR·URL·제약은 data/reports/taboi-us-kis-api-spec-20261205.md (KIS 전체문서
-20261205 배포판 대조) 기준이다. 이 파일은 **호출 래퍼**일 뿐이며, 이 초안은
-실제 주문을 보내지 않는다(runner의 --send + KIS_ENV=paper 에서만).
+20261205 배포판 대조) 기준이다. 이 파일은 **호출 래퍼**이며, 주문은 아래 두 경우에만 나간다.
+  - KIS_ENV=paper + runner 의 --send (모의 주문)
+  - KIS_ENV=live + ALLOW_LIVE=true + --send (실전 2중 잠금) — 다만 주문 1건 금액이
+    원화 상한(usdm/guard.py, 기본 1,000,000원)을 넘으면 여기서도 LiveOrderLimitExceeded 로 멈춘다.
 
 모의투자 제약 요약
   - 주문은 지정가(00)만. 미국 매수 TR VTTT1002U / 매도 VTTT1001U(문서 내 VTTT1006U 혼재)
@@ -19,6 +21,7 @@ import time
 from dataclasses import dataclass
 
 from .config import Config
+from .guard import LiveOrderLimitExceeded, check_single_live_order  # noqa: F401 (재노출)
 
 # KIS 해외주식 주문·잔고용 거래소 코드(모의에서 쓰는 세 개). 시세 코드(NAS/NYS/AMS)와 다르다.
 OVERSEAS_EXCHANGES = ("NASD", "NYSE", "AMEX")
@@ -102,7 +105,11 @@ def iso_date(raw: object) -> str:
 
 
 class LiveTradingBlocked(KISError):
-    """실전 주문 전송 차단. 이 초안은 모의투자 1개월 테스트 전용이다."""
+    """실전 주문 전송 차단.
+
+    KIS_ENV=live 에서 --send 를 받아도 ALLOW_LIVE=true(그리고 DRY_RUN=false)가 함께
+    켜지지 않으면 이 예외로 즉시 중단한다. runner 는 종료코드 9로 끝난다.
+    """
 
 
 @dataclass
@@ -327,9 +334,8 @@ class KISClient:
 
     # ---------------------------------------------------------------- 주문
     def order(self, side: str, ticker: str, qty: int, price: float, excg: str) -> dict:
-        """지정가 주문. 실전은 코드 수준에서 차단한다."""
-        if self.cfg.env != "paper":
-            raise LiveTradingBlocked("실전 주문 전송은 이 초안에서 차단되어 있습니다(KIS_ENV=paper 전용).")
+        """지정가 주문. 실전은 2중 잠금과 원화 상한을 통과해야 한다."""
+        self._guard_live_order(side, ticker, qty, price)
         body = {
             "CANO": self.cfg.account.cano,
             "ACNT_PRDT_CD": self.cfg.account.acnt_prdt_cd,
@@ -353,6 +359,24 @@ class KISClient:
                 res.setdefault("tr_alt", alt)
         res.setdefault("tr_id", tr)
         return res
+
+    def _guard_live_order(self, side: str, ticker: str, qty: int, price: float) -> None:
+        """실전 주문 직전 관문 — ①ALLOW_LIVE 잠금 ②주문 1건 원화 상한.
+
+        runner 가 계획 단위로 먼저 막지만, 이 클라이언트를 직접 쓰는 호출부가 생겨도
+        실전 주문이 잠금·상한을 우회하지 못하게 여기서 한 번 더 본다.
+        모의(paper)는 그대로 통과한다.
+        """
+        if self.cfg.env != "live":
+            return
+        if not self.cfg.allow_live:
+            raise LiveTradingBlocked(
+                "실전 주문 전송은 ALLOW_LIVE=true 를 함께 켜야 합니다(KIS_ENV=live 2중 잠금)."
+                " 모의투자는 KIS_ENV=paper 로 실행하세요.")
+        check_single_live_order(
+            self.cfg, side, ticker, qty, price,
+            commission=float(self.cfg.fees.get("commission", 0.0)),
+        )
 
     def _order_call(self, tr_id: str, body: dict) -> dict:
         """주문 1회 호출. HTTP 오류도 '거부' 응답으로 바꿔 호출부가 한 모양으로 판정하게 한다."""
