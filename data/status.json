@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.8.7",
-    "updated_at": "2026-12-09T11:16:03+09:00",
+    "version": "3.8.8",
+    "updated_at": "2026-12-09T22:10:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -1440,13 +1440,38 @@
       "agent": "gptdot",
       "stage": "queued",
       "priority": "high",
-      "summary": "KRX 1년치 완료. OpenDART PR #9 소량 재시험: 34회, 6개사 공시 596행, 완료 후 재실행 0회. 공시 목록·재무 한정 본배치는 6회 후 OpenDART 접수일 필드와 접수번호 날짜 불일치로 중단(저장 0행, 재무 미착수). AF-G0 미통과.",
-      "updated_at": "2026-12-09T11:20:00+09:00",
+      "summary": "PR #12 이후 공시 2,755개 법인(86,474행, DATE_MISMATCH 488건 0.5643%, UNRESOLVED_DATE 0건) + 재무 348묶음(726,722행) 완료 (528b414). 오프라인 매출 검산 4,595건 중 TTM_MISMATCH 126건(2.74%) 발생.",
+      "updated_at": "2026-12-09T19:22:42+09:00",
       "due": "2026-12-10",
       "directive": "data/directives/taboi-20261208-gptdot-af-backfill.md",
       "report": "data/reports/gptdot-af-g0-stage2-report.md",
       "note": "**2026-12-09 재개 지령 발행** `taboi-20261209-gptdot-af-backfill-resume`(기한 12-11 22:00 KST). 중단 원인 3건 해소: ⑴ 법인 목록 미연결 ⑵ 안 받은 법인을 완료 처리 ⑶ 접수일 불일치로 배치 전체 중단 → 각각 PR #9(`fac30ed`)·PR #10(`affc7a6`) 병합. 새 규칙: rcept_no 날짜·rcept_dt 둘 다 보존, as-of는 더 늦은 날, 불일치는 태깅만(행 미삭제), 판정 불가만 분리 보관. 남은 것: 실데이터 불일치율·공시 1건 공개일 대조·재무 TTM 실측(모두 집 PC 몫).",
-      "progress": 50
+      "progress": 100,
+      "status": "done"
+    },
+    {
+      "id": "taboi-af-ttm-fix-diagnose-20261209",
+      "title": "AF-G0 재무 원장 결함 4건 패치 + TTM_MISMATCH 전수 감사 도구 (PR #13)",
+      "owner": "taboi",
+      "track": "kr-alpha-finder",
+      "status": "done",
+      "priority": "high",
+      "progress": 100,
+      "updated_at": "2026-12-09T22:10:00+09:00",
+      "summary": "무극이(18ee504)·조이(7e8c197) 보고서 반영. dart_fin 결함 4건(FinRow.single 연간 오분류, rolling TTM_SCOPE, _is_revenue 우선순위 필터, rcept_dt asof_dt 룩어헤드 방지 + 부호 파싱) 패치 및 python3 -m data.ttm_diagnose 구현. 706 passed, PR #13 병합(126d76a).",
+      "report": "kr-alpha-finder/data/ttm_diagnose.py"
+    },
+    {
+      "id": "gptdot-af-ttm-diagnose-20261209",
+      "title": "점점 AF-G0 TTM_MISMATCH 126건 오프라인 전수 감사 ([gptdot-ready])",
+      "owner": "gptdot",
+      "track": "kr-alpha-finder",
+      "status": "queued",
+      "priority": "high",
+      "progress": 0,
+      "updated_at": "2026-12-09T22:10:00+09:00",
+      "summary": "로컬 dart_fin 파티션 대상 HTTP 0회 오프라인 진단 실행(python3 -m data.ttm_diagnose). 비교가능 4,595건/legacy 126건 검증 및 S0/P1~P5/R1~R3/U 원인 분해·판정식 결과를 data/reports/gptdot-af-g0-ttm-diagnose-20261209.md로 보고.",
+      "directive": "data/directives/taboi-20261209-gptdot-af-ttm-diagnose.md"
     }
   ],
   "workflows": [
