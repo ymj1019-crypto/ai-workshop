@@ -9,10 +9,11 @@
 | 원천 | KRX Open API(승인 7개 서비스), OpenDART |
 | 저장 형식 | Parquet(pyarrow 있을 때) · CSV 대체 가능 |
 | 파티션 | `<dataset>/market=<시장>/key=<YYYY-MM-DD>/` |
-| 테스트 | `python3 -m pytest tests` → **442 passed** (네트워크 없이) |
+| 테스트 | `python3 -m pytest tests` → **550 passed** (네트워크 없이) |
 | 실호출 검증 | KRX 2026-12-03~07, 2026-01-01~02 백필 성공 / OpenDART는 **미검증**(아래 참고) |
 | 미조인 분류 | **합성 fixture로만 검증** — 실제 109건 분류는 **아직 미실행** |
 | DART 원장·fact·재무 | 코드·픽스처 테스트만 — **실데이터 파싱 미실행** |
+| TTM 불일치 감사 | 코드·픽스처 테스트만 — **집 PC 실데이터 실행은 미실행**(126건 전수 분류·판정은 첫 실행이 정한다) |
 | 상폐 6창 | 적재 코드·커버리지 계산만 — **수동 파일 미투입(실호출 0회)** |
 
 ```
@@ -28,6 +29,7 @@ data/
 ├── dart_ledger.py       dart_corp_map · dart_filing — 접수일 2값·asof·정정 8값·available_at 3단·PIT 판
 ├── dart_facts.py        document.xml → dart_filing_fact (fact_type 12값·표 파싱)
 ├── dart_fin.py          dart_fin_q1/h1/q3/annual — 결산월·TTM·TTM_MISMATCH
+├── ttm_diagnose.py      TTM 불일치 원인 분해 CLI(저장된 분기 재무만 읽기·HTTP 0회)
 ├── b2.py                c_ratio·c_size·shareholder_return·new_business 원값 + 도입 게이트
 ├── sector_pit.py        사업보고서 PIT 업종 태그 + sector_map_v1 + KSIC_MAJOR 대체
 ├── delisted.py          상폐 2년 6창 — 목록·시세·state·커버리지·batch_journal
@@ -400,6 +402,47 @@ ls data/_store/dart_filing_unresolved/market=KOSPI/
 재정규화 없음)이고 `af-v2`와 순위를 비교하지 않습니다. 계약만(12/25)에서 켜면 전 종목이
 `SCORE_INCOMPLETE:b2`로 순위에서 빠지는 현상을 테스트가 재현합니다.
 
+### 8-B.2 TTM 불일치 감사 — `ttm_diagnose`
+
+`TTM_MISMATCH`(0.5%)는 "원장이 틀렸다"는 판정이 아니라 "저장된 네 분기로 만든 TTM이
+연간과 0.5% 넘게 다르다"는 신호입니다. 이 도구는 **저장된 파티션만 읽어**(HTTP 0회,
+쓰기 없음) 126건을 전수 분류하고, 고친 코드 기준으로 다시 재서 판정합니다.
+근거: 무극이 설계 `18ee504` · 조이 레드팀 `7e8c197`.
+
+```bash
+cd kr-alpha-finder
+# 3종 산출물(마크다운·JSON·케이스 CSV)
+python3 -m data.ttm_diagnose --root data/_store --years 2024,2025 --out-dir /tmp/ttm-audit
+# 점점 하네스의 (법인, 연도) 비율을 주면 S0(측정 절차 불일치)까지 대조한다
+python3 -m data.ttm_diagnose --root data/_store --harness-csv harness_126.csv --out-dir /tmp/ttm-audit
+```
+
+- **두 측정을 나란히** 냅니다: `legacy`(고치기 전 `single()` 재현 — PR #12의 126건)와
+  `fixed`(고친 코드). 판정은 `fixed` 기준이고, 126건의 원인 귀속은 `legacy` 기준입니다.
+- **판정식은 무극이 §4.3 그대로**입니다. 결함 클래스(`S0`·`P1`·`P3`·`P4`)가 1건이라도
+  있으면 비율과 무관하게 FAIL, 미측정 항목이 남으면 HOLD입니다.
+- **분류 순서도 §3.2 그대로** — `S0` → `P1` → `P3` → `R2` → `R1` → `U` (배타).
+  불일치로 안 잡히는 `P2`·`P5`·`R3`는 별도 지표로 셉니다.
+- 출력은 마크다운 + JSON + **케이스 CSV**(무극이 고정 열 + 감사용 추가 열). 같은 입력이면
+  같은 바이트입니다(`--as-of` 고정).
+- 종료 코드: `0` 정상, `2` 저장 루트 없음·`dart_fin` 파티션 0개·인자 오류·하네스 CSV 없음.
+
+| 코드 | 무엇을 근거로 잡나 | 값 처리 제안 |
+|---|---|---|
+| `S0` | 하네스가 잡았는데 정본(옛 셀렉터 재현)으로 재현되지 않음 — 측정 절차 차이 | 변경 없음(재측정) |
+| `P1` | 연간 행에 누적이 있어 옛 코드가 **연간 금액을 4분기로** 셈(`Σ ≈ 연간+Q1+Q2+Q3`) | 연간 누적 사용 |
+| `P3` | 4분기 `unit_mult` 2종 이상, 또는 비율 > 100%에 자릿수 10³배 이상 차이 | `NA:NO_REV` |
+| `R2` | `0 < \|차이\| ≤ 4u` (u = 표시단위) — 반올림 | 그대로 |
+| `R1` | 전기 비교치(`frmtrm_amount`)가 전년 저장값과 다르거나 같은 보고서 접수번호가 둘 이상 — 판본 혼재 | 판본 재구성 |
+| `U` | 위 어디에도 없음 — 원문(주석·정정공시) 대조 후보 | 격리 |
+| `P2` | 4분기 매출 계정(`rev_key`)이 서로 다르거나, 필터 없이 고른 행이 매출이 아님 | `NA:NO_REV` |
+| `P5` | 분기 간격이 3개월이 아니거나 기대 결산일과 다름 | `NA:NO_REV` |
+| `R3` | 한 판(CFS/OFS)으로는 4분기가 안 되고 두 판을 섞어야 채워짐 | `NO_TTM` 유지 |
+| `P4` | 괄호·`△` 부호 — **원문 문자열이 저장돼 있지 않아 과거 행에서는 검출 불가**(파서는 수정) | — |
+
+`data/reports/`에 새 리포트 파일을 만들지 않습니다(무극이 §3.2) — 산출물은 `--out-dir` 로
+준 곳에만 씁니다.
+
 ## 8-C. 이 구현이 **하지 않은 것** (실데이터 미검증)
 
 | 항목 | 상태 |
@@ -412,6 +455,7 @@ ls data/_store/dart_filing_unresolved/market=KOSPI/
 | `coverage_AF` 값 자체 | **미측정** — 317 코드 목록과 거래일 목록이 있어야 계산된다 |
 | KRX / OpenDART 실호출 | **0회** (이 작업의 안전선) |
 | `b2` 첫 배치 파싱 성공률·TTM 불일치율 | **미측정** — `g0_report`가 `미실행`으로 표기 |
+| TTM 불일치 감사(126건·판정) | **미실행** — 코드·픽스처 테스트만. 집 PC의 `data/_store`로 돌려 2024년 66·2025년 60과 대조해야 하고, `S0`는 점점 하네스 CSV가 있어야 측정된다(그전까지 판정은 HOLD) |
 
 거래일 목록이 없는 연도(2015~2024)는 커버리지를 계산하지 않고 **"미실행"으로 출력**합니다 —
 없는 거래일 표를 추정으로 만들지 않습니다.
