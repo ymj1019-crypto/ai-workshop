@@ -18,6 +18,8 @@
 
 쓰기는 임시 파일 → ``os.replace``로 원자적이다. 그래서 매니페스트가 있는데
 데이터가 없는 상태가 생기지 않는다(반대 순서로 쓴다: 데이터 먼저, 매니페스트 나중).
+Windows에서 백신·인덱서·동기화가 대상을 잠깐 잡으면 ``os.replace``가
+``PermissionError``를 내므로 ``replace_with_retry``가 짧게 기다렸다 다시 시도한다.
 
 값은 **문자열 그대로** 저장한다. KRX가 숫자도 문자열로 주고, 해석(캐스팅)은
 분석 계층이 스키마와 함께 명시적으로 해야 "빈 문자열"과 "0"이 섞이지 않는다.
@@ -32,10 +34,11 @@ import json
 import os
 import re
 import tempfile
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 try:  # pyarrow는 선택 의존성이다(있으면 Parquet, 없으면 CSV)
     import pyarrow as pa
@@ -59,6 +62,7 @@ __all__ = [
     "EmptyPartitionError",
     "StoreIntegrityError",
     "available_formats",
+    "replace_with_retry",
 ]
 
 KST = timezone(timedelta(hours=9))
@@ -172,6 +176,52 @@ class StoreIntegrityError(StoreError):
 
 def available_formats() -> Tuple[str, ...]:
     return ("parquet", "csv") if HAS_PYARROW else ("csv",)
+
+
+#: ``os.replace`` 재시도 기본값 — 50ms부터 두 배씩, 상한 250ms.
+#: 8회면 총 대기 약 1.3초로, 백신·인덱서·동기화가 파일을 잡는 창을 넘긴다.
+REPLACE_ATTEMPTS = 8
+REPLACE_BASE_DELAY = 0.05
+REPLACE_MAX_DELAY = 0.25
+
+
+def replace_with_retry(
+    src: "str | os.PathLike[str]",
+    dst: "str | os.PathLike[str]",
+    *,
+    attempts: int = REPLACE_ATTEMPTS,
+    base_delay: float = REPLACE_BASE_DELAY,
+    max_delay: float = REPLACE_MAX_DELAY,
+    sleep: Optional[Callable[[float], None]] = None,
+) -> None:
+    """``os.replace``를 ``PermissionError``일 때만 짧은 백오프로 다시 시도한다.
+
+    Windows에서는 대상·원본 파일을 다른 프로세스(백신 검사, 검색 인덱서,
+    클라우드 동기화)가 잠깐 잡고 있으면 ``os.replace``가 곧바로
+    ``PermissionError``를 낸다. 그 잠금은 대개 수십 ms 안에 풀리므로 잠시
+    기다렸다 다시 시도하면 지나간다. 기다리지 않고 죽으면 백필 전체가
+    멈추므로(2026-12-09 실측) 여기서 흡수한다.
+
+    재시도하는 예외는 ``PermissionError``뿐이다. 디스크 가득·경로 없음 같은
+    다른 ``OSError``는 다시 해도 결과가 같으므로 첫 실패를 그대로 올린다.
+    ``attempts``회를 모두 실패하면 마지막 ``PermissionError``를 올린다.
+
+    ``sleep``을 주입할 수 있어 테스트는 실제로 기다리지 않는다.
+    """
+
+    if attempts < 1:
+        raise ValueError(f"attempts는 1 이상이다: {attempts}")
+    sleeper = sleep if sleep is not None else time.sleep
+    delay = base_delay
+    for attempt in range(1, attempts + 1):
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if attempt >= attempts:
+                raise
+            sleeper(delay)
+            delay = min(delay * 2, max_delay)
 
 
 def _utcnow_iso() -> str:
@@ -475,9 +525,13 @@ class SnapshotStore:
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(handle.name, path)
+            replace_with_retry(handle.name, path)
         except BaseException:
-            Path(handle.name).unlink(missing_ok=True)
+            # 정리 중 Windows 잠금으로 unlink가 실패해도 원래 예외를 덮어쓰지 않는다.
+            try:
+                Path(handle.name).unlink(missing_ok=True)
+            except OSError:
+                pass
             raise
 
     # -- 상태 ------------------------------------------------------------

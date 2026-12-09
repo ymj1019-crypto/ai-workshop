@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
+import time
+from pathlib import Path
 
 import pytest
 
@@ -199,3 +202,70 @@ def test_csv_fallback_roundtrip(tmp_path):
 def test_available_formats_reports_parquet_when_installed():
     assert "parquet" in store_module.available_formats()
     assert store_module.HAS_PYARROW is True
+
+
+# ---------------------------------------------------------------------------
+# 원자적 쓰기 — Windows 잠금(PermissionError) 재시도
+# ---------------------------------------------------------------------------
+
+
+def test_write_survives_transient_replace_locks(tmp_path, monkeypatch):
+    store = SnapshotStore(tmp_path, format="csv")
+    real_replace = os.replace
+    attempts = []
+    delays = []
+
+    def flaky_replace(src, dst):
+        attempts.append(dst)
+        if len(attempts) in (1, 3):          # 데이터 파일·매니페스트 각각 한 번씩 잠긴다
+            raise PermissionError(13, "잠김", str(dst))
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", flaky_replace)
+    monkeypatch.setattr(time, "sleep", lambda seconds: delays.append(seconds))
+
+    result = store.write("krx_daily_quotes", "KOSDAQ", "2026-12-07", quote_rows(2))
+
+    assert result.written is True
+    assert len(attempts) == 4               # 쓰기 2번 × (잠김 1 + 성공 1)
+    assert delays == [pytest.approx(0.05), pytest.approx(0.05)]
+    store.verify("krx_daily_quotes", "KOSDAQ", "2026-12-07")   # 해시까지 맞는다
+    assert len(store.read("krx_daily_quotes", "KOSDAQ", "2026-12-07")) == 2
+
+
+def test_atomic_write_raises_permission_error_and_leaves_nothing(tmp_path, monkeypatch):
+    path = tmp_path / "data.csv"
+    attempts = []
+    delays = []
+
+    def locked_replace(src, dst):
+        attempts.append(dst)
+        raise PermissionError(13, "잠김", str(dst))
+
+    monkeypatch.setattr(os, "replace", locked_replace)
+    monkeypatch.setattr(time, "sleep", lambda seconds: delays.append(seconds))
+
+    with pytest.raises(PermissionError):
+        SnapshotStore._atomic_write(path, b"a,b\n1,2\n")
+
+    assert len(attempts) == store_module.REPLACE_ATTEMPTS
+    assert len(delays) == store_module.REPLACE_ATTEMPTS - 1
+    assert not path.exists()
+    assert [p for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+
+def test_atomic_write_keeps_original_error_when_cleanup_is_locked(tmp_path, monkeypatch):
+    path = tmp_path / "data.csv"
+
+    def locked_unlink(self, *args, **kwargs):
+        raise PermissionError(13, "정리 중에도 잠김", str(self))
+
+    monkeypatch.setattr(Path, "unlink", locked_unlink)
+    monkeypatch.setattr(
+        os, "fsync", lambda fd: (_ for _ in ()).throw(RuntimeError("쓰기 중 원래 예외"))
+    )
+
+    with pytest.raises(RuntimeError):
+        SnapshotStore._atomic_write(path, b"x")
+
+    assert not path.exists()

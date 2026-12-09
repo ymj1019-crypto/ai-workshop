@@ -29,10 +29,12 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, List, Mapping, Optional, Sequence, Set
 
-try:  # KST는 저장소 계층과 같은 정의를 쓴다
-    from .store import KST
+try:  # KST·원자적 교체 재시도는 저장소 계층과 같은 정의를 쓴다
+    from .store import KST, replace_with_retry
 except ImportError:  # pragma: no cover - 직접 실행
     from datetime import timedelta, timezone
+
+    from store import replace_with_retry  # 직접 실행 시 sys.path에 data/가 있다
 
     KST = timezone(timedelta(hours=9))
 
@@ -95,9 +97,13 @@ def _atomic_write_json(path: Path, payload: Mapping[str, object]) -> None:
             handle.write((json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8"))
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(handle.name, path)
+        replace_with_retry(handle.name, path)
     except BaseException:
-        Path(handle.name).unlink(missing_ok=True)
+        # 정리 중 Windows 잠금으로 unlink가 실패해도 원래 예외를 덮어쓰지 않는다.
+        try:
+            Path(handle.name).unlink(missing_ok=True)
+        except OSError:
+            pass
         raise
 
 
