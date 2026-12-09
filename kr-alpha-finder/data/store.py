@@ -116,22 +116,26 @@ DATASET_COLUMNS: Mapping[str, Tuple[str, ...]] = {
     ),
     "dart_fin_q1": (
         "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
-        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "rcept_no", "rcept_dt", "rcept_no_dt", "asof_dt", "date_status", "date_diff_days",
+        "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
         "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
     ),
     "dart_fin_h1": (
         "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
-        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "rcept_no", "rcept_dt", "rcept_no_dt", "asof_dt", "date_status", "date_diff_days",
+        "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
         "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
     ),
     "dart_fin_q3": (
         "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
-        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "rcept_no", "rcept_dt", "rcept_no_dt", "asof_dt", "date_status", "date_diff_days",
+        "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
         "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
     ),
     "dart_fin_annual": (
         "ticker", "corp_code", "fiscal_end", "bsns_year", "reprt_code", "fs_div",
-        "rcept_no", "rcept_dt", "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
+        "rcept_no", "rcept_dt", "rcept_no_dt", "asof_dt", "date_status", "date_diff_days",
+        "thstrm_amount", "thstrm_add_amount", "frmtrm_amount",
         "account_id", "account_nm", "sj_div", "unit_mult", "model_version",
     ),
     # -- 상장폐지 수동 배치 -------------------------------------------
