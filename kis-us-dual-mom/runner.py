@@ -30,8 +30,11 @@
   - 같은 날 두 번 전송하지 않는다(종료코드 12). state/live-send-YYYY-MM-DD.lock 이 있거나,
     오늘 주문체결내역(ccnl)에 미체결(nccs_qty>0)이 있으면 보내지 않는다. 무인 스케줄러에서
     미체결 주문을 잔고 0주로 오인해 같은 종목을 또 사는 사고를 막는다. --force-resend 로만
-    우회한다. 조회 실패는 막지 않고 경고만 한다.
-  - 검사 순서: ALLOW_LIVE(9) → 원화 상한(10) → 당일 중복(12) → 주문가능(11) → 전송.
+    우회한다.
+  - 미체결 주문 조회 자체가 실패하면(네트워크·API 오류) 확인이 안 된 상태이므로 보내지 않고
+    즉시 중단한다(종료코드 13, fail-closed). '모르면 보내지 않는다' — 조회 실패를 경고로 넘기면
+    미체결 주문이 있는 채로 같은 종목을 또 사는 사고가 그대로 열린다.
+  - 검사 순서: ALLOW_LIVE(9) → 원화 상한(10) → 당일 중복(12, 조회 실패는 13) → 주문가능(11) → 전송.
   - 주문구분은 지정가(00) 고정, 소수점 없음, 매도 먼저 → 매수.
   - 매도 주문이 1건이라도 거부되면 남은 매수 주문은 보내지 않는다(종료코드 4).
     매도 대금을 전제로 잡힌 매수 예산이 없어진 상태라, 보내면 현금을 넘는 매수가 나간다.
@@ -62,6 +65,7 @@ EXIT_LIVE_LOCK = 9   # 실전 잠금(ALLOW_LIVE 미설정/거짓)
 EXIT_LIVE_CAP = 10   # 실전 매수 소요가 원화 상한 초과
 EXIT_INSUFFICIENT = 11  # 주문가능금액보다 매수 소요가 큼
 EXIT_DUPLICATE_SEND = 12  # 오늘 이미 전송했거나 미체결 주문이 있음
+EXIT_OPEN_ORDER_CHECK_FAILED = 13  # 미체결 주문 조회 실패 — 확인 불가라 fail-closed 중단
 
 
 def now_kst() -> dt.datetime:
@@ -262,7 +266,11 @@ def write_send_lock(state_dir, day: str, *, sent: list[dict], order_count: int) 
 
 
 def unfilled_orders(client, day: str) -> list[dict]:
-    """오늘(YYYYMMDD) 주문 중 미체결(nccs_qty>0) 행. 조회 실패는 예외로 올려 호출부가 판단한다."""
+    """오늘(YYYYMMDD) 주문 중 미체결(nccs_qty>0) 행.
+
+    조회 실패는 숨기지 않고 예외로 올린다 — 호출부(`--send`)는 이를 '확인 불가'로 보아
+    종료코드 13 으로 fail-closed 중단한다(경고만 남기고 보내지 않는다).
+    """
     out: list[dict] = []
     for r in client.ccnl(day):
         try:
@@ -293,7 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--state-dir", default=str(ROOT / "state"),
                    help="당일 전송 락 파일(state/live-send-YYYY-MM-DD.lock) 위치")
     p.add_argument("--force-resend", action="store_true",
-                   help="당일 전송 락·미체결 검사를 무시하고 다시 보낸다(기본은 차단)")
+                   help="당일 전송 락·미체결 검사를 무시하고 다시 보낸다(기본은 차단, 미체결 조회 실패 13 도 건너뜀)")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config, env=args.env)
@@ -466,23 +474,30 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_DUPLICATE_SEND
         if client is None:
             client = KISClient(cfg)
+        # fail-closed: 미체결을 확인하지 못하면 보내지 않는다. 경고만 남기고 진행하면
+        # 미체결 주문이 잔고 0주로 보이는 상태에서 같은 종목을 또 사는 사고가 열린다.
         try:
             pending = unfilled_orders(client, day)
-        except Exception as e:        # 미체결 조회 실패로 자동매매가 죽으면 안 된다
-            print(f"  ⚠ 미체결 주문 조회 실패: {e} — 확인 없이 그대로 진행합니다.", file=sys.stderr)
-        else:
-            if pending:
-                print(f"차단: 오늘({day}) 미체결 주문이 {len(pending)}건 있어 보내지 않습니다."
-                      f" (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
-                for r in pending:
-                    print(f"  미체결: {r['ticker']} {r['side']} 주문 {r['ordered']} / 미체결 {r['unfilled']}"
-                          f" (주문번호 {r['odno']}, {r['status']})", file=sys.stderr)
-                print("  --reconcile 로 체결·미체결을 확인한 뒤 다시 계획하세요."
-                      " 정말 다시 보내려면 --force-resend.", file=sys.stderr)
-                return EXIT_DUPLICATE_SEND
+        except Exception as e:
+            print(f"차단: 미체결 주문 조회 실패({day}) — {e}", file=sys.stderr)
+            print("  오늘 주문 중 미체결이 있는지 확인하지 못했습니다"
+                  " — 주문을 한 건도 보내지 않았습니다.", file=sys.stderr)
+            print("  --reconcile 로 체결·미체결을 확인한 뒤 다시 --plan 으로 계획하세요."
+                  " 확인 없이 정말 보내려면 --force-resend.", file=sys.stderr)
+            print(f"  (종료코드 {EXIT_OPEN_ORDER_CHECK_FAILED})", file=sys.stderr)
+            return EXIT_OPEN_ORDER_CHECK_FAILED
+        if pending:
+            print(f"차단: 오늘({day}) 미체결 주문이 {len(pending)}건 있어 보내지 않습니다."
+                  f" (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
+            for r in pending:
+                print(f"  미체결: {r['ticker']} {r['side']} 주문 {r['ordered']} / 미체결 {r['unfilled']}"
+                      f" (주문번호 {r['odno']}, {r['status']})", file=sys.stderr)
+            print("  --reconcile 로 체결·미체결을 확인한 뒤 다시 계획하세요."
+                  " 정말 다시 보내려면 --force-resend.", file=sys.stderr)
+            return EXIT_DUPLICATE_SEND
 
     # 마지막 관문: 조회된 주문가능금액보다 매수 소요가 크면 한 건도 보내지 않는다.
-    # - ALLOW_LIVE(9)·원화 상한(10)·당일 중복(12)을 통과한 뒤에만 본다(그 셋을 대체하지 않는다).
+    # - ALLOW_LIVE(9)·원화 상한(10)·당일 중복(12·13)을 통과한 뒤에만 본다(그 셋을 대체하지 않는다).
     # - 조회 실패·0/빈값(외화 $0 은 통합증거금 계좌에서 정상)은 막지 않는다.
     if bp is not None and bp.applied_usd > 0:
         need = buy_requirement_usd(res["orders"])
