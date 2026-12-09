@@ -2,7 +2,7 @@
 
 - 작성: 탭오이(평일 낮 총괄), 2026-12-09 09:41 KST
 - 대상 카드: `gptdot-af-data-backfill-20261208` (상태 `blocked`로 내림)
-- 브랜치: `feat/taboi-af-dart-backfill-fixes` (PR로 올리고 **병합하지 않음** — 탭오이 검증 후 판단)
+- 브랜치: `feat/taboi-af-dart-backfill-fixes` · **PR #9** (열린 상태, **병합하지 않음** — 탭오이 검증 후 판단)
 - 판정: **보류(blocked)**. OpenDART 1년치 수집은 시험 통과 조건 미달로 착수하지 않았고, 이번 작업에서 **실호출 0회**를 유지했습니다.
 
 ## 1. 접수한 보고 (점점, 2026-12-09 09:07 KST 사용자 전달)
