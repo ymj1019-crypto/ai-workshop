@@ -34,16 +34,20 @@ from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence, Tuple
 
 try:  # 패키지로 쓸 때
+    from .dart_ledger import DateQuality, date_quality
     from .delisted import COVERAGE_DENOMINATOR, COVERAGE_MIN, required_delisted_count
     from .krx_calendar import KST
+    from .store import SnapshotStore, StoreError
 except ImportError:  # pragma: no cover - `python3 data/g0_report.py`
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from data.dart_ledger import DateQuality, date_quality  # type: ignore[no-redef]
     from data.delisted import (  # type: ignore[no-redef]
         COVERAGE_DENOMINATOR,
         COVERAGE_MIN,
         required_delisted_count,
     )
     from data.krx_calendar import KST  # type: ignore[no-redef]
+    from data.store import SnapshotStore, StoreError  # type: ignore[no-redef]
 
 
 MEASURED = "MEASURED"
@@ -94,6 +98,8 @@ class Measurement:
             return f"{int(value):,}건"
         if self.unit == "ratio":
             return f"{value:.4f}"
+        if self.unit == "days":
+            return f"{int(value)}일"
         if self.unit:
             return f"{value:,.4f} {self.unit}"
         return f"{value:,.4f}"
@@ -123,6 +129,11 @@ STAGE2_ITEMS: Tuple[Tuple[str, str, str, str], ...] = (
     ("delisted_batch_journal", "batch_journal 창 수", "count", "6창"),
     ("filing_rerun_http_calls", "공시 원장 재실행 HTTP 호출", "count", "0회"),
     ("facts_unparsed_count", "fact 파싱 실패(UNPARSED) 건수", "count", "병기"),
+    # -- 접수일 데이터 품질 (2026-12-09 점점 중단 보고 후속) ------------------
+    ("rcept_date_mismatch_count", "공시 접수일 불일치(DATE_MISMATCH) 건수", "count", "병기(문턱 없음)"),
+    ("rcept_date_mismatch_ratio", "공시 접수일 불일치 비율", "%", "병기(문턱 없음)"),
+    ("rcept_date_mismatch_max_days", "접수일 최대 차이", "days", "병기(문턱 없음)"),
+    ("unresolved_date_count", "판정 불가(UNRESOLVED_DATE) 건수", "count", "0건이어야 완료"),
 )
 
 #: 무극이 §9의 잔여 실측 12건 — 이 단계에서 상태를 **확정**해야 하는 목록.
@@ -187,6 +198,9 @@ class G0Stage2Report:
                 report.open_items[key] = measurement
             else:
                 report.measurements[key] = measurement
+        quality = payload.get("filing_date_quality")
+        if isinstance(quality, Mapping):
+            report.apply_filing_date_quality(quality)
         return report
 
     # -- 판정 -----------------------------------------------------------
@@ -198,6 +212,74 @@ class G0Stage2Report:
     def measured(self, key: str) -> Optional[float]:
         item = self.get(key)
         return item.value if item.status == MEASURED else None
+
+    def apply_filing_date_quality(self, quality: Mapping[str, object], *, source: str = "") -> None:
+        """접수일 품질 집계를 측정 기록으로 올린다(값이 없으면 미실행으로 둔다).
+
+        ``quality``는 ``total``·``mismatch``·``unresolved``·``max_diff_days``를
+        가진 매핑이다(``dart_ledger.DateQuality.as_meta``와 같은 값).
+        """
+
+        def number(key: str) -> Optional[float]:
+            raw = quality.get(key)
+            if raw is None or str(raw).strip() == "":
+                return None
+            try:
+                return float(str(raw))
+            except ValueError:
+                raise G0ReportError(f"접수일 품질의 {key}가 숫자가 아니다: {raw!r}")
+
+        total = number("total") or number("filing_total") or 0.0
+        mismatch = number("mismatch") or number("rcept_date_mismatch") or 0.0
+        unresolved = number("unresolved") or number("unresolved_date") or 0.0
+        max_days = number("max_diff_days")
+        if max_days is None:
+            max_days = number("rcept_date_max_diff_days") or 0.0
+        label = str(source or quality.get("source") or f"dart_filing {int(total):,}행")
+        ratio = mismatch / total if total else 0.0
+        values = {
+            "rcept_date_mismatch_count": (mismatch, "count"),
+            "rcept_date_mismatch_ratio": (ratio, "%"),
+            "rcept_date_mismatch_max_days": (max_days, "days"),
+            "unresolved_date_count": (unresolved, "count"),
+        }
+        for key, (value, unit) in values.items():
+            known = self.measurements.get(key)
+            self.measurements[key] = Measurement(
+                key=key,
+                label=known.label if known else key,
+                status=MEASURED,
+                value=float(value),
+                unit=known.unit if known and known.unit else unit,
+                threshold=known.threshold if known else "",
+                source=label,
+            )
+
+    def filing_date_quality(self) -> Dict[str, object]:
+        """접수일 품질 한 줄 + 미해소로 인한 차단 여부(판정문이 그대로 쓴다)."""
+
+        count = self.measured("rcept_date_mismatch_count")
+        ratio = self.measured("rcept_date_mismatch_ratio")
+        max_days = self.measured("rcept_date_mismatch_max_days")
+        unresolved = self.measured("unresolved_date_count")
+        parts: List[str] = []
+        if count is not None:
+            text = f"DATE_MISMATCH {int(count):,}건"
+            if ratio is not None:
+                text += f"({ratio:.1%})"
+            if max_days is not None:
+                text += f"·최대 {int(max_days)}일"
+            parts.append(text)
+        if unresolved is not None:
+            if unresolved > 0:
+                parts.append(f"UNRESOLVED_DATE {int(unresolved):,}건 — 배치 미완료(임의 통과 없음)")
+            else:
+                parts.append("UNRESOLVED_DATE 0건")
+        if not parts:
+            line = "미측정 — 접수일 불일치·판정 불가를 아직 재지 않았다"
+        else:
+            line = " · ".join(parts)
+        return {"line": line, "blocked": bool(unresolved)}
 
     def delisted_coverage(self) -> Optional[float]:
         return self.measured("delisted_coverage_af")
@@ -213,12 +295,18 @@ class G0Stage2Report:
             hash5 = f"닫힘 — coverage_AF {coverage:.1%} ≥ {COVERAGE_MIN:.0%}(목표 {target}종목)"
         else:
             hash5 = f"미달 — coverage_AF {coverage:.1%} < {COVERAGE_MIN:.0%}"
+        quality = self.filing_date_quality()
+        reason = "#1(2021-03 이전 PIT 일봉)·#6(관리종목·감사의견 이력)이 남아 있다"
+        if quality["blocked"]:
+            reason += f" · {quality['line']}"
         return {
             "g0_passed": False,
-            "reason": "#1(2021-03 이전 PIT 일봉)·#6(관리종목·감사의견 이력)이 남아 있다",
+            "reason": reason,
             "hash4": "조건부 통과 유지 — 연 1회 갱신(SECTOR_LOOKAHEAD)·STALE_RATIO 병기",
             "hash5": hash5,
             "ranking_label": "PROVISIONAL",
+            "data_quality": quality["line"],
+            "data_quality_blocked": quality["blocked"],
         }
 
     # -- 출력 -----------------------------------------------------------
@@ -258,6 +346,12 @@ class G0Stage2Report:
         lines.append(f"- 이유: {verdict['reason']}")
         lines.append(f"- #4 업종: {verdict['hash4']}")
         lines.append(f"- #5 폐지: {verdict['hash5']}")
+        lines.append(f"- 공시 접수일 품질: {verdict['data_quality']}")
+        if verdict["data_quality_blocked"]:
+            lines.append(
+                "- **판정 불가(UNRESOLVED_DATE)가 남아 있어 이 배치는 완료로 보지 않는다** "
+                "— 게이트 임의 통과 없음."
+            )
         lines.append(f"- 이 문서로 산출되는 모든 순위는 **{verdict['ranking_label']}** 이다.")
         lines.append("")
         missing = [item.label for item in self.measurements.values() if item.status != MEASURED]
@@ -278,12 +372,57 @@ def load_measurements(path: "str | Path") -> G0Stage2Report:
     return G0Stage2Report.from_payload(payload)
 
 
+def _dataset_markets(store: SnapshotStore, dataset: str) -> List[str]:
+    """저장소에 실제로 있는 ``market=`` 파티션 이름(데이터가 없으면 빈 목록)."""
+
+    base = Path(store.root) / dataset
+    if not base.exists():
+        return []
+    return sorted(
+        item.name.split("=", 1)[1]
+        for item in base.iterdir()
+        if item.is_dir() and item.name.startswith("market=")
+    )
+
+
+def filing_date_quality_from_store(store: SnapshotStore) -> Dict[str, object]:
+    """저장된 ``dart_filing`` 파티션에서 접수일 품질을 센다(게이트 입력).
+
+    ``dart_filing_unresolved``(판정 불가)는 원장 행이 아니라 따로 센다. 같은
+    접수번호가 나중에 판정돼 원장에 들어오면 그 사실은 원장이 이기므로 미해소
+    집계에서 **포함되지 않는다**(분리 보관 이력은 남긴다). 그래서 이 값은 **현재 상태**다.
+    """
+
+    quality = DateQuality()
+    resolved = set()
+    for market in _dataset_markets(store, "dart_filing"):
+        for key in store.list_partitions("dart_filing", market):
+            rows = store.read("dart_filing", market, key)
+            quality = quality.merge(date_quality(rows))
+            resolved.update(str(row.get("rcept_no", "")) for row in rows)
+    unresolved = 0
+    for market in _dataset_markets(store, "dart_filing_unresolved"):
+        for key in store.list_partitions("dart_filing_unresolved", market):
+            unresolved += sum(
+                1 for row in store.read("dart_filing_unresolved", market, key)
+                if str(row.get("rcept_no_raw", "")) not in resolved
+            )
+    payload: Dict[str, object] = dict(quality.as_meta())
+    payload["unresolved"] = str(unresolved)
+    payload["source"] = (
+        f"dart_filing 파티션 {quality.total:,}행 · 미해소 {unresolved:,}행"
+    )
+    return payload
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python3 -m data.g0_report",
         description="G0 2단계 판정 리포트를 측정 기록에서 만든다(하드코딩 수치 금지).",
     )
     parser.add_argument("--measurements", default=None, help="측정 JSON 경로(없으면 전부 미실행)")
+    parser.add_argument("--filing-store", default=None,
+                        help="DART 저장소 루트 — 접수일 품질을 파티션에서 직접 센다")
     parser.add_argument("--out", default="-", help="출력 파일(기본 stdout)")
     parser.add_argument("--as-of", default=None, help="기준일 YYYY-MM-DD")
     parser.add_argument("--denominator", type=int, default=COVERAGE_DENOMINATOR)
@@ -304,6 +443,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     except (G0ReportError, json.JSONDecodeError, OSError, ValueError) as exc:
         print(f"리포트 생성 실패: {exc}", file=sys.stderr)
         return 2
+    if args.filing_store:
+        try:
+            quality = filing_date_quality_from_store(SnapshotStore(args.filing_store))
+        except (StoreError, OSError, ValueError) as exc:
+            print(f"DART 저장소를 읽지 못했다: {exc}", file=sys.stderr)
+            return 2
+        report.apply_filing_date_quality(quality)
     lines = report.render_markdown()
     text = "\n".join(lines) + "\n"
     if args.out == "-":

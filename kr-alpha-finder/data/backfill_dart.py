@@ -58,12 +58,18 @@ try:  # 패키지로 쓸 때
     from .dart_facts import FactRow, detect_fact_type, parse_document_facts
     from .dart_fin import REPRT_CODES, fin_rows_from_multi_account
     from .dart_ledger import (
+        DART_FILING_UNRESOLVED_COLUMNS,
         PBLNTF_TYPES,
+        DateQuality,
+        DartLedgerError,
         FilingRow,
+        UnresolvedDateError,
+        date_quality,
         filing_from_list_row,
         filing_from_row,
         link_corrections,
         merge_duplicate_filings,
+        merge_stored_and_collected,
     )
     from .krx_calendar import KST
     from .opendart_client import MAX_MULTI_COMPANIES, DartError, DartNoDataError, OpenDartClient
@@ -76,12 +82,18 @@ except ImportError:  # pragma: no cover - `python3 data/backfill_dart.py`
     from data.dart_facts import FactRow, detect_fact_type, parse_document_facts  # type: ignore[no-redef]
     from data.dart_fin import REPRT_CODES, fin_rows_from_multi_account  # type: ignore[no-redef]
     from data.dart_ledger import (  # type: ignore[no-redef]
+        DART_FILING_UNRESOLVED_COLUMNS,
         PBLNTF_TYPES,
+        DateQuality,
+        DartLedgerError,
         FilingRow,
+        UnresolvedDateError,
+        date_quality,
         filing_from_list_row,
         filing_from_row,
         link_corrections,
         merge_duplicate_filings,
+        merge_stored_and_collected,
     )
     from data.krx_calendar import KST  # type: ignore[no-redef]
     from data.opendart_client import (  # type: ignore[no-redef]
@@ -145,6 +157,10 @@ _STOCK_CODE_RE = re.compile(r"^[0-9A-Z]{6}$")
 
 #: 체크포인트 ``meta``에 남기는 공시 범위 영수증(receipt)의 키.
 FILING_RECEIPT_KEY = "filing_receipts"
+#: 접수일 품질(불일치 건수·비율·최대 차이·미해소)을 남기는 키.
+FILING_QUALITY_KEY = "filing_date_quality"
+#: as-of를 정할 수 없는 공시의 분리 보관소(원장 밖).
+UNRESOLVED_DATASET = "dart_filing_unresolved"
 
 
 class CorpUniverseError(ValueError):
@@ -494,6 +510,7 @@ class DartReport:
     stages: Dict[str, StageReport] = field(default_factory=dict)
     stopped_reason: str = ""
     plan: Optional[DartPlan] = None
+    date_quality: DateQuality = field(default_factory=DateQuality)
 
     @property
     def calls(self) -> int:
@@ -518,6 +535,12 @@ class DartReport:
             f"오류 {self.error_count}건",
             f"HTTP {self.calls}회",
         ]
+        if self.date_quality.total or self.date_quality.unresolved:
+            parts.append(
+                f"접수일 불일치 {self.date_quality.mismatch:,}건"
+                f"({self.date_quality.ratio:.1%}·최대 {self.date_quality.max_diff_days}일)"
+                f" · 미해소 {self.date_quality.unresolved:,}건"
+            )
         if self.plan is not None:
             parts.append(f"예상 {self.plan.total_calls:,}회(±0 목표)")
         return " · ".join(parts)
@@ -692,6 +715,103 @@ def _corp_codes_in_partitions(
     return present
 
 
+def _write_filing_quality(
+    checkpoint: Optional[Checkpoint], range_key: str, quality: DateQuality, moment: datetime
+) -> None:
+    """배치 메타에 접수일 품질을 남긴다(불일치 건수·비율·최대 차이·미해소).
+
+    값은 **범위 안 파티션에서 다시 센 것**이다. 같은 범위를 여러 번에 나눠
+    받아도 행을 두 번 세지 않는다.
+    """
+
+    if checkpoint is None:
+        return
+    bucket = checkpoint.meta.get(FILING_QUALITY_KEY)
+    if not isinstance(bucket, dict):
+        bucket = {}
+        checkpoint.meta[FILING_QUALITY_KEY] = bucket
+    entry: Dict[str, object] = dict(quality.as_meta())
+    entry["at"] = moment.isoformat(timespec="seconds")
+    bucket[range_key] = entry
+    checkpoint.save()
+
+
+def _stored_date_quality(
+    store: SnapshotStore, market: str, start: date, end: date
+) -> Tuple[DateQuality, Set[str]]:
+    """범위 안 ``dart_filing`` 파티션의 접수일 품질과 **원장에 있는 접수번호**.
+
+    두 번째 값은 분리 보관소의 미해소 건을 셀 때 쓴다 — 나중에 판정되어 원장에
+    들어온 공시는 더 이상 미해소가 아니다(분리 보관 이력은 지우지 않는다).
+    """
+
+    quality = DateQuality()
+    resolved: Set[str] = set()
+    for key in _keys_within(store.list_partitions("dart_filing", market), start, end):
+        try:
+            rows = store.read("dart_filing", market, key)
+        except StoreError:
+            continue
+        quality = quality.merge(date_quality(rows))
+        resolved.update(str(row.get("rcept_no", "")) for row in rows)
+    return quality, resolved
+
+
+def _stored_unresolved(store: SnapshotStore, market: str) -> List[Dict[str, str]]:
+    """분리 보관소의 행 전체(날짜·시장별). 해소 여부는 호출자가 원장과 대조해 가른다."""
+
+    rows: List[Dict[str, str]] = []
+    for key in store.list_partitions(UNRESOLVED_DATASET, market):
+        try:
+            rows.extend(store.read(UNRESOLVED_DATASET, market, key))
+        except StoreError:
+            continue
+    return rows
+
+
+def _write_unresolved_days(
+    store: SnapshotStore,
+    market: str,
+    rows: Sequence[Mapping[str, str]],
+    *,
+    day: date,
+    sec: StageReport,
+) -> int:
+    """as-of를 정할 수 없는 공시를 원장 밖에 분리 보관한다(원 응답 값 그대로, append-only).
+
+    같은 접수번호가 나중에 판정되어 원장에 들어오면 그 사실은 **원장이 이긴다** —
+    미해소 집계에서 빠진다(:func:`_stored_date_quality`의 두 번째 값). 보관 행은
+    지우지 않는다(그때 원 응답이 어땠는지가 감사 근거다).
+    """
+
+    key = _iso(day)
+    existing, damaged = _read_partition(store, UNRESOLVED_DATASET, market, key)
+    seen = {(row.get("corp_code", ""), row.get("rcept_no_raw", ""), row.get("reason", ""))
+            for row in existing}
+    final = [dict(row) for row in existing]
+    for row in rows:
+        identity = (row.get("corp_code", ""), row.get("rcept_no_raw", ""), row.get("reason", ""))
+        if identity in seen:
+            continue
+        seen.add(identity)
+        final.append({column: str(row.get(column, "")) for column in DART_FILING_UNRESOLVED_COLUMNS})
+    final.sort(key=lambda r: (r["corp_code"], r["rcept_no_raw"], r["reason"]))
+    if not final:
+        return 0
+    if existing and final == existing:
+        sec.skipped.append(f"{UNRESOLVED_DATASET}/{market}/{key}")
+        return 0
+    result = store.write(
+        UNRESOLVED_DATASET, market, key, final,
+        source="dart:list.json", overwrite=damaged or bool(existing),
+        extra={"unresolved": str(len(final)), "reason": "UNRESOLVED_DATE"},
+    )
+    if result.written:
+        sec.written.append(f"{UNRESOLVED_DATASET}/{market}/{key}")
+        return max(0, len(final) - len(existing))
+    return 0
+
+
 def _write_filing_days(
     store: SnapshotStore,
     market: str,
@@ -706,34 +826,47 @@ def _write_filing_days(
 
     하루 파티션은 여러 법인의 행을 담는다. 부분 실행이 끝나고 재개하면 그 날짜에
     새 법인 행이 생기므로, 기존 파티션을 건너뛰면 행이 영구히 사라진다. 그래서
-    이미 있는 날은 읽어서 ``merge_duplicate_filings``·``link_corrections``로
-    합친 뒤 바뀐 경우에만 다시 쓴다(같으면 매니페스트를 건드리지 않는다).
+    이미 있는 날은 읽어서 같은 접수번호끼리 합친 뒤(최신 응답 값·응답 개수 보존)
+    바뀐 경우에만 다시 쓴다(같으면 매니페스트를 건드리지 않는다).
+
+    파티션 키는 **응답의 접수일자**(``rcept_dt``)다. 접수번호 날짜와 다른 공시는
+    그 날의 파티션에 들어가고, 백테스트 시점은 각 행의 ``asof_dt``(더 늦은 날)가
+    결정한다 — 파티션 키로 시점을 재구성하지 않는다.
     """
 
     if not collected:
         return 0
     by_day: Dict[str, List[FilingRow]] = {}
+    out_of_range = 0
     for row in link_corrections(merge_duplicate_filings(collected)):
         day = row.rcept_dt.isoformat()
         if not (_iso(start) <= day <= _iso(end)):
-            continue        # 범위 밖 접수일은 이 실행의 파티션이 아니다
+            out_of_range += 1   # 응답이 요청 범위 밖 접수일을 줬다 — 이 실행의 파티션이 아니다
+            continue
         by_day.setdefault(day, []).append(row)
+    if out_of_range:
+        sec.notes.append(
+            f"{market}: 요청 범위 밖 접수일 {out_of_range}행 — 파티션을 만들지 않았다"
+            "(조용히 버리지 않고 센다)"
+        )
 
     added = 0
     for day, rows in sorted(by_day.items()):
         existing, damaged = ([], False) if overwrite else _read_partition(store, "dart_filing", market, day)
-        final = [row.row() for row in rows]
+        final_rows = link_corrections(merge_duplicate_filings(rows))
         if existing:
-            union = link_corrections(merge_duplicate_filings(
-                [filing_from_row(row) for row in existing] + rows
+            final_rows = link_corrections(merge_stored_and_collected(
+                [filing_from_row(row) for row in existing], rows
             ))
-            final = [row.row() for row in union]
-            if final == existing:
-                sec.skipped.append(f"dart_filing/{market}/{day}")
-                continue
+        final = [row.row() for row in final_rows]
+        if existing and final == existing:
+            sec.skipped.append(f"dart_filing/{market}/{day}")
+            continue
+        if existing:
             added += max(0, len(final) - len(existing))
         else:
             added += len(final)
+        day_quality = date_quality(final_rows)
         result = store.write(
             "dart_filing", market, day, final,
             source=f"dart:list.json?corp_scope={len({r['corp_code'] for r in final})}&ty={'+'.join(PBLNTF_TYPES)}",
@@ -744,6 +877,7 @@ def _write_filing_days(
                 "end_de": _iso(end).replace("-", ""),
                 "total_count": str(len(final)),
                 "corp_scope": str(len({r["corp_code"] for r in final})),
+                **day_quality.as_meta(),
             },
         )
         if result.written:
@@ -964,8 +1098,10 @@ def run_dart_backfill(
                 sec.notes.append(f"{market}: 법인 {len(codes):,}곳 모두 완료 표시 — 파티션만 다시 검증")
             collected: List[FilingRow] = []
             completed: List[str] = []
+            unresolved: List[Dict[str, str]] = []
             failed = 0
             stopped = False
+            date_stop = False
             for index, corp_code in enumerate(pending, start=1):
                 if max_units is not None and sec.calls >= max_units:
                     sec.notes.append(
@@ -996,17 +1132,25 @@ def run_dart_backfill(
                             raise
                         continue
                     for raw in raw_rows:
-                        collected.append(
-                            filing_from_list_row(
-                                raw, pblntf_ty=pblntf_ty, corp_map=stock_index,
-                                collected_at=moment.isoformat(timespec="seconds"),
+                        try:
+                            collected.append(
+                                filing_from_list_row(
+                                    raw, pblntf_ty=pblntf_ty, corp_map=stock_index,
+                                    collected_at=moment.isoformat(timespec="seconds"),
+                                )
                             )
-                        )
+                        except UnresolvedDateError as exc:
+                            # as-of를 정할 수 없다 — 행을 만들지 않고 분리 보관하며,
+                            # 이 배치는 완료로 표시하지 않는다(유일한 하드 중단).
+                            unresolved.append(exc.quarantine_row(batch_day=_iso(moment.date())))
+                            sec.notes.append(f"{market}/{corp_code}/{pblntf_ty}: {exc}")
+                            corp_ok = False
+                            date_stop = True
                 if corp_ok:
                     completed.append(corp_code)
                 else:
                     failed += 1
-                if stopped:
+                if stopped or date_stop:
                     break
 
             sec.rows += _write_filing_days(
@@ -1016,8 +1160,27 @@ def run_dart_backfill(
             # 멈춰도 이미 기록된 법인은 완료다(행은 위에서 저장됐다).
             if checkpoint is not None:
                 checkpoint.mark(*(f"{range_key}/{code}" for code in completed))
+            if unresolved:
+                moved = _write_unresolved_days(store, market, unresolved, day=moment.date(), sec=sec)
+                sec.notes.append(
+                    f"{market}: UNRESOLVED_DATE {len(unresolved):,}건 — 원장 밖으로 분리 보관"
+                    f"({moved}행 신규). 이 배치는 완료가 아니다"
+                )
+
+            # 접수일 품질은 **저장된 파티션에서 다시 센 것**을 남긴다(재개로 나눠
+            # 받아도 같은 행을 두 번 세지 않는다). 미해소는 분리 보관 행 중 아직
+            # 원장에 들어오지 않은 것만 센다.
+            quality, resolved_codes = _stored_date_quality(store, market, start, end)
+            quality = quality.merge(DateQuality(unresolved=sum(
+                1 for row in _stored_unresolved(store, market)
+                if str(row.get("rcept_no_raw", "")) not in resolved_codes
+            )))
+            report.date_quality = report.date_quality.merge(quality)
+            _write_filing_quality(checkpoint, range_key, quality, moment)
             out(f"dart_filing {market}: {len(collected):,}행 · 법인 {len(completed):,}곳 완료"
-                f"{f' · 미완료 {failed:,}곳' if failed else ''}")
+                f"{f' · 미완료 {failed:,}곳' if failed else ''}"
+                f" · 접수일 불일치 {quality.mismatch:,}건(최대 {quality.max_diff_days}일)"
+                f" · 미해소 {quality.unresolved:,}건")
 
             # 범위 영수증은 이번 실행이 범위를 끝까지 처리했고 실패가 0이고
             # 모든 법인이 완료이며 파티션이 전부 무결할 때만 쓸 수 있다.
@@ -1035,6 +1198,18 @@ def run_dart_backfill(
                         codes=codes, stamps=stamps, corp_rows=sorted(corp_rows),
                         rows=sum(int(stamp["rows"]) for stamp in stamps), moment=moment,
                     )
+
+            if date_stop:
+                # as-of를 정할 수 없는 공시가 있다 — 판정 불가만 하드 중단한다.
+                # 수집분은 위에서 이미 저장했고, 범위 영수증은 쓰지 않았다.
+                sample = ", ".join(
+                    f"{row['rcept_no_raw'] or '(접수번호 없음)'}({row['reason']})"
+                    for row in unresolved[:5]
+                )
+                raise DartLedgerError(
+                    f"{market}: 접수일을 판정할 수 없는 공시 {len(unresolved):,}건"
+                    f"(UNRESOLVED_DATE) — 원장 밖으로 분리 보관했고 이 배치는 완료가 아니다: {sample}"
+                )
 
     # -- 2 정량 fact ----------------------------------------------------
     if "facts" in chosen:
