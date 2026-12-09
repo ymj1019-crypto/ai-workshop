@@ -113,7 +113,7 @@
 
 ## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-08 19:32 갱신)
 
-> 🆕 **오늘 지령(2026-12-09, 유효):** `taboi-20261209-gptdot-af-backfill-resume` — PR #9(`fac30ed`)·PR #10(`affc7a6`) 병합 후 OpenDART 공시 목록 1년치 재개(법인목록 → 드라이런 → 공시 → 재무, 전문: `data/directives/taboi-20261209-gptdot-af-backfill-resume.md`, 기한 12/11 22:00).
+> 🆕 **오늘 지령(2026-12-09, 유효 · PR #12 반영 재개):** `taboi-20261209-gptdot-af-backfill-resume` — PR #9(`fac30ed`)·PR #10(`affc7a6`)·**PR #12(`a953b59`, `PermissionError` 재시도)** 병합 완료. `git pull` 후 `--stage filing --from 2025-12-01 --to 2026-12-07` 그대로 재개해 남은 705/2,755개 완료 후 `g0_report` → `--stage fin --years 2024-2026` 진행(전문: `data/directives/taboi-20261209-gptdot-af-backfill-resume.md`, 기한 12/11 22:00).
 > ☑️ **종료된 지령:** `taboi-20261209-gptdot-smallmid-v2-variants` — 2026-12-09 05:23 이행 완료(SM2-02·SM2-03 S1 미달 → 사용자 결정으로 **smallmid v2 트랙 접음**, 기록 `data/reports/smallmid-v2-closure-20261209.md`, PR #3 닫음).
 
 > ⏹️ **2026-12-07 22:15 — 아래 1순위(12/7 국장 첫 섀도 로그 검증)는 완료됐습니다:** `data/reports/gptdot-kr-shadow-day1-20261207.md`(`da714ec`·`73dbddd`, 정상 실행·실주문 0건·가상 신호 0건). 이 지시문을 그대로 다시 수행하지 말고, 새 작업은 **§0.3 대기 안건**을 봅니다.
