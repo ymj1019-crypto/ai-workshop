@@ -23,6 +23,15 @@
     LiveTradingBlocked 로 즉시 중단(종료코드 9). ALLOW_LIVE 는 env 로만 켜진다.
   - 실전 매수 소요(매수대금+수수료) × 환율이 원화 상한(기본·절대 1,000,000원)을 넘으면
     주문을 한 건도 보내지 않고 중단한다(종료코드 10). 매도 포함 계획 전체가 멈춘다.
+  - --fetch 로 주문가능금액(psamount)을 읽었고 그 금액이 계획의 매수 소요보다 작으면,
+    전송 직전에 한 건도 보내지 않고 중단한다(종료코드 11). 조회 실패·0/빈값은 막지 않고
+    경고만 남긴다(외화 $0은 통합증거금 계좌에서 정상). 이 검사는 ALLOW_LIVE·원화 상한
+    **다음**에 오며 그 둘을 대체하지 않는다. 계획의 기준 자본은 여전히 --nav(또는 잔고)다.
+  - 같은 날 두 번 전송하지 않는다(종료코드 12). state/live-send-YYYY-MM-DD.lock 이 있거나,
+    오늘 주문체결내역(ccnl)에 미체결(nccs_qty>0)이 있으면 보내지 않는다. 무인 스케줄러에서
+    미체결 주문을 잔고 0주로 오인해 같은 종목을 또 사는 사고를 막는다. --force-resend 로만
+    우회한다. 조회 실패는 막지 않고 경고만 한다.
+  - 검사 순서: ALLOW_LIVE(9) → 원화 상한(10) → 당일 중복(12) → 주문가능(11) → 전송.
   - 주문구분은 지정가(00) 고정, 소수점 없음, 매도 먼저 → 매수.
   - 매도 주문이 1건이라도 거부되면 남은 매수 주문은 보내지 않는다(종료코드 4).
     매도 대금을 전제로 잡힌 매수 예산이 없어진 상태라, 보내면 현금을 넘는 매수가 나간다.
@@ -39,8 +48,8 @@ from pathlib import Path
 
 from usdm import strategy
 from usdm.config import load_config
-from usdm.guard import LiveOrderLimitExceeded, check_live_buy_cap
-from usdm.kis import KISClient, KISError, LiveTradingBlocked
+from usdm.guard import LiveOrderLimitExceeded, buy_requirement_usd, check_live_buy_cap
+from usdm.kis import KISClient, KISError, LiveTradingBlocked, parse_buying_power
 from usdm.plan import plan_orders
 
 ROOT = Path(__file__).resolve().parent
@@ -51,6 +60,8 @@ EXIT_DRY_RUN = 3     # --send 인데 DRY_RUN=true
 EXIT_SELL_FAILED = 4 # 매도 거부로 매수 중단
 EXIT_LIVE_LOCK = 9   # 실전 잠금(ALLOW_LIVE 미설정/거짓)
 EXIT_LIVE_CAP = 10   # 실전 매수 소요가 원화 상한 초과
+EXIT_INSUFFICIENT = 11  # 주문가능금액보다 매수 소요가 큼
+EXIT_DUPLICATE_SEND = 12  # 오늘 이미 전송했거나 미체결 주문이 있음
 
 
 def now_kst() -> dt.datetime:
@@ -103,6 +114,62 @@ def print_plan(res: dict, ctx: dict) -> None:
     print(f"  사후 비중(체결 가정): {res['projected_weights']}")
 
 
+def buying_power_target(cfg, res: dict, last: dict[str, float]) -> tuple[str, float, str]:
+    """psamount 조회 대상 — 가장 큰 매수 주문, 없으면 목표 종목의 마지막 종가.
+
+    매수가능금액은 종목·단가별로 계산되므로 '실제로 살 종목'에서 읽어야 의미가 있다.
+    """
+    buys = [o for o in res["orders"] if o.side == "buy"]
+    if buys:
+        o = max(buys, key=lambda x: x.est_amount)
+        return o.ticker, float(o.limit_price), o.exchange
+    for tk in sorted(last):
+        px = float(last.get(tk) or 0.0)
+        if px > 0:
+            return tk, px, cfg.exchange_of(tk)
+    return "", 0.0, ""
+
+
+def buying_power_line(bp) -> str:
+    """`주문가능: 외화 $0.00 / 통합 $2,498.76 → 적용 $2,498.76 (echm_af_ord_psbl_amt · 통합증거금 기준)`."""
+    def usd(v):
+        return "n/a" if v is None else f"${v:,.2f}"
+
+    if bp.applied_usd > 0 and bp.source:
+        tail = f"적용 ${bp.applied_usd:,.2f} ({bp.source} · {bp.basis})"
+    elif bp.applied_usd > 0 and bp.basis:
+        tail = f"적용 ${bp.applied_usd:,.2f} ({bp.basis})"
+    else:
+        tail = "적용 $0.00 (사용 가능한 금액 없음)"
+    return f"주문가능: 외화 {usd(bp.foreign_usd)} / 통합 {usd(bp.integrated_usd)} → {tail}"
+
+
+def report_buying_power(client, cfg, res: dict, last: dict[str, float], *, out=print):
+    """주문가능금액을 한 줄로 보여 주고, 계획 매수 소요가 넘으면 경고만 한다(중단 없음).
+
+    이 값은 **표시·경고용**이다. 계획의 기준 자본(--nav/잔고)과 실전 가드
+    (ALLOW_LIVE·원화 상한)는 그대로 두며, 이 값이 상한을 대체하거나 우회하지 않는다.
+    조회에 실패해도 계획을 죽이지 않는다 — 조용히 넘어가지 않고 한 줄만 남긴다.
+    """
+    ticker, price, excg = buying_power_target(cfg, res, last)
+    if not ticker:
+        return None
+    try:
+        output = client.psamount(ticker, price, excg)
+        bp = parse_buying_power(output, price=price)
+    except Exception as e:      # 조회 실패로 자동매매가 통째로 죽으면 안 된다
+        out(f"  주문가능 조회 실패({ticker}): {e} — 계획은 --nav 기준으로 계속합니다.")
+        return None
+    out("  " + buying_power_line(bp))
+    need = buy_requirement_usd(res["orders"])
+    if bp.applied_usd <= 0:
+        out("  ⚠ 주문가능금액을 확인하지 못했습니다(외화·통합 모두 0/빈값) — 계획은 그대로 진행합니다.")
+    elif need > bp.applied_usd:
+        out(f"  ⚠ 계획 매수 소요 ${need:,.2f}(수수료 포함) > 주문가능 ${bp.applied_usd:,.2f}"
+            f" — 주문이 거부될 수 있습니다(전송 시 종료코드 {EXIT_INSUFFICIENT}로 차단, 계획 자체는 그대로).")
+    return bp
+
+
 def send_orders(client, orders, *, out=print) -> list[dict]:
     """매도 → 매수 순서로 전송하고 1건씩 기록한다.
 
@@ -152,6 +219,64 @@ def signal_calendar(prices: dict, universe, fallbacks) -> list[tuple[str, float]
     return []
 
 
+def send_lock_path(state_dir, day: str) -> Path:
+    """당일 전송 락 파일 경로 — state/live-send-YYYY-MM-DD.lock."""
+    return Path(state_dir) / f"live-send-{day}.lock"
+
+
+def read_send_lock(state_dir, day: str) -> dict | None:
+    """당일 전송 락을 읽는다. 없으면 None, 깨졌으면 '있음'으로 본다(보수적)."""
+    p = send_lock_path(state_dir, day)
+    if not p.exists():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return {"at": "", "note": f"락 파일을 읽지 못했습니다: {e}"}
+    return data if isinstance(data, dict) else {"at": "", "note": "락 파일 형식이 다릅니다"}
+
+
+def write_send_lock(state_dir, day: str, *, sent: list[dict], order_count: int) -> Path:
+    """접수(rt_cd=0) 1건 이상일 때만 당일 락을 남긴다. 호출부가 그 조건을 지킨다."""
+    p = send_lock_path(state_dir, day)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    ok = [s for s in sent if s.get("ok")]
+    payload = {
+        "at": now_kst().isoformat(timespec="seconds"),
+        "day": day,
+        "pid": os.getpid(),
+        "orders": order_count,
+        "accepted": len(ok),
+        "rejected": len(sent) - len(ok),
+        "accepted_orders": [
+            {"side": s["order"]["side"], "ticker": s["order"]["ticker"],
+             "qty": s["order"]["qty"], "limit_price": s["order"]["limit_price"],
+             "odno": s.get("odno", "")}
+            for s in ok
+        ],
+    }
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(p)        # 같은 볼륨 안 교체(Windows 포함)
+    return p
+
+
+def unfilled_orders(client, day: str) -> list[dict]:
+    """오늘(YYYYMMDD) 주문 중 미체결(nccs_qty>0) 행. 조회 실패는 예외로 올려 호출부가 판단한다."""
+    out: list[dict] = []
+    for r in client.ccnl(day):
+        try:
+            q = int(float(r.get("nccs_qty") or 0))
+        except (TypeError, ValueError):
+            continue
+        if q > 0:
+            out.append({"odno": r.get("odno"), "ticker": r.get("pdno"),
+                        "side": r.get("sll_buy_dvsn_cd_name") or r.get("sll_buy_dvsn_cd") or "",
+                        "ordered": r.get("ft_ord_qty"), "unfilled": q,
+                        "status": r.get("prcs_stat_name") or ""})
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description="US dual-momentum A65/35 paper runner")
     p.add_argument("--config", default=str(ROOT / "config.json"))
@@ -165,11 +290,16 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--send", action="store_true", help="모의 주문 전송(DRY_RUN=false 필요)")
     p.add_argument("--reconcile", default="", help="주문체결내역 대사 기준일(YYYYMMDD)")
     p.add_argument("--logdir", default=str(ROOT / "logs"))
+    p.add_argument("--state-dir", default=str(ROOT / "state"),
+                   help="당일 전송 락 파일(state/live-send-YYYY-MM-DD.lock) 위치")
+    p.add_argument("--force-resend", action="store_true",
+                   help="당일 전송 락·미체결 검사를 무시하고 다시 보낸다(기본은 차단)")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config, env=args.env)
     logdir = Path(args.logdir)
     logdir.mkdir(parents=True, exist_ok=True)
+    state_dir = Path(args.state_dir)
     stamp = now_kst().strftime("%Y-%m-%dT%H:%M:%S%z")
 
     if args.reconcile:
@@ -261,6 +391,11 @@ def main(argv: list[str] | None = None) -> int:
     }
     print_plan(res, ctx)
 
+    # 주문가능금액(표시·경고용). 계획·가드는 --nav 와 원화 상한 그대로다.
+    bp = None
+    if client is not None:
+        bp = report_buying_power(client, cfg, res, last)
+
     # 실전이면 계획 단계에서부터 상한을 계산해 보여 준다(--send 전에 미리 알 수 있게).
     # 여기서 넘으면 --send 에서 전송 전에 차단한다(매도 포함 계획 전체).
     cap_info, cap_error = None, None
@@ -284,6 +419,11 @@ def main(argv: list[str] | None = None) -> int:
         "orders": [o.as_dict() for o in res["orders"]],
         "est": {k: res[k] for k in ("sell_proceeds", "buy_spend", "est_fees", "cash_after")},
         "projected_weights": res["projected_weights"],
+        "buying_power": None if bp is None else {
+            "foreign_usd": bp.foreign_usd, "integrated_usd": bp.integrated_usd,
+            "applied_usd": bp.applied_usd, "basis": bp.basis, "source": bp.source,
+            "currency": bp.currency, "fields": bp.fields,
+        },
     }
     plan_file = logdir / f"{now_kst():%Y-%m-%d}-plan.jsonl"
     with plan_file.open("a", encoding="utf-8") as f:
@@ -309,9 +449,61 @@ def main(argv: list[str] | None = None) -> int:
             print(f"설정 안내: {note}", file=sys.stderr)
         if cap_error is not None:
             raise cap_error
+
+    # ---- 전송 전 중복 방지 (ALLOW_LIVE·원화 상한을 통과한 뒤, 주문가능 검사 앞) ----
+    # 무인 스케줄러가 하루에 두 번 돌거나, 미체결 주문이 잔고 0주로 보이는 상태에서 같은
+    # 종목을 또 사는 사고를 막는다. 락 파일은 '실제 접수 1건 이상'인 경우에만 남긴다.
+    day = now_kst().strftime("%Y%m%d")
+    lock_path = send_lock_path(state_dir, day)
+    if args.force_resend:
+        print(f"  --force-resend: 당일 전송 락·미체결 검사를 건너뜁니다(락 {lock_path}).", file=sys.stderr)
+    else:
+        lock = read_send_lock(state_dir, day)
+        if lock is not None:
+            print(f"차단: 오늘({day}) 이미 전송한 기록이 있습니다 — {lock_path}"
+                  f" ({lock.get('at', '시각 미상')}, 접수 {lock.get('accepted', '?')}건)."
+                  f" 재전송하려면 --force-resend 를 붙이세요. (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
+            return EXIT_DUPLICATE_SEND
+        if client is None:
+            client = KISClient(cfg)
+        try:
+            pending = unfilled_orders(client, day)
+        except Exception as e:        # 미체결 조회 실패로 자동매매가 죽으면 안 된다
+            print(f"  ⚠ 미체결 주문 조회 실패: {e} — 확인 없이 그대로 진행합니다.", file=sys.stderr)
+        else:
+            if pending:
+                print(f"차단: 오늘({day}) 미체결 주문이 {len(pending)}건 있어 보내지 않습니다."
+                      f" (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
+                for r in pending:
+                    print(f"  미체결: {r['ticker']} {r['side']} 주문 {r['ordered']} / 미체결 {r['unfilled']}"
+                          f" (주문번호 {r['odno']}, {r['status']})", file=sys.stderr)
+                print("  --reconcile 로 체결·미체결을 확인한 뒤 다시 계획하세요."
+                      " 정말 다시 보내려면 --force-resend.", file=sys.stderr)
+                return EXIT_DUPLICATE_SEND
+
+    # 마지막 관문: 조회된 주문가능금액보다 매수 소요가 크면 한 건도 보내지 않는다.
+    # - ALLOW_LIVE(9)·원화 상한(10)·당일 중복(12)을 통과한 뒤에만 본다(그 셋을 대체하지 않는다).
+    # - 조회 실패·0/빈값(외화 $0 은 통합증거금 계좌에서 정상)은 막지 않는다.
+    if bp is not None and bp.applied_usd > 0:
+        need = buy_requirement_usd(res["orders"])
+        if need > bp.applied_usd:
+            print(f"차단: 계획 매수 소요 ${need:,.2f}(수수료 포함) > 주문가능 ${bp.applied_usd:,.2f}"
+                  f" ({bp.source or bp.basis or '기준 미상'}) — 주문을 보내지 않았습니다.", file=sys.stderr)
+            print(f"  NAV·목표비중 또는 주문가능금액을 확인한 뒤 다시 --plan 으로 계획하세요."
+                  f" (종료코드 {EXIT_INSUFFICIENT})", file=sys.stderr)
+            return EXIT_INSUFFICIENT
     if client is None:
         client = KISClient(cfg)
     sent = send_orders(client, res["orders"])
+    accepted = [s for s in sent if s["ok"]]
+    if accepted:
+        try:
+            written = write_send_lock(state_dir, day, sent=sent, order_count=len(res["orders"]))
+            print(f"  당일 전송 락: {written}")
+        except OSError as e:           # 락을 못 남겨도 주문은 이미 나갔다 — 다음 실행 전에 사람이 본다
+            print(f"  ⚠ 당일 전송 락을 남기지 못했습니다: {e} — 다음 실행 전에 확인하세요.", file=sys.stderr)
+    elif sent:
+        print("  모든 주문이 거부되어 당일 전송 락을 남기지 않았습니다.", file=sys.stderr)
     order_file = logdir / f"{now_kst():%Y-%m-%d}-orders.jsonl"
     with order_file.open("a", encoding="utf-8") as f:
         for s in sent:

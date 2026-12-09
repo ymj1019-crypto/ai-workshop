@@ -40,7 +40,8 @@
     "taf_per_share_sell": 0.0
   },
   "min_drift_usd": 25.0,
-  "nav_usd_override": null,
+  "nav_usd_override": 680,
+  "_note_nav_usd_override": "실계좌 전체 자산이 아니라 '테스트 자본'(USD)입니다. --nav 가 있으면 CLI 값이 항상 우선합니다. --nav 없이 --fetch 로 돌면 잔고의 계좌 총자산(tot_asst_amt)이 예산이 되므로, 실전 테스트 기간에는 이 값을 680 처럼 작게 고정하거나 --nav/USD_NAV 를 반드시 지정하세요.",
   "max_live_order_krw": 1000000,
   "usd_krw_rate": 1450.0
 }

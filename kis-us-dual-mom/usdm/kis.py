@@ -17,14 +17,21 @@ TR·URL·제약은 data/reports/taboi-us-kis-api-spec-20261205.md (KIS 전체문
 """
 from __future__ import annotations
 
+import datetime as dt
+import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Mapping
 
 from .config import Config
 from .guard import LiveOrderLimitExceeded, check_single_live_order  # noqa: F401 (재노출)
 
 # KIS 해외주식 주문·잔고용 거래소 코드(모의에서 쓰는 세 개). 시세 코드(NAS/NYS/AMS)와 다르다.
 OVERSEAS_EXCHANGES = ("NASD", "NYSE", "AMEX")
+
+# 기간별시세(HHDFS76240000) 페이지네이션 상한.
+DAILY_PAGE_HINT = 100   # 문서상 1회 최대 건수 — 이보다 적게 오면 그 이전 데이터가 없다
+DAILY_MAX_CALLS = 20    # 한 종목당 최대 호출(무한 루프·유량 폭주 방지). 300거래일이면 3~4회면 충분
 
 HOST = {
     "paper": "https://openapivts.koreainvestment.com:29443",
@@ -110,6 +117,129 @@ class LiveTradingBlocked(KISError):
     KIS_ENV=live 에서 --send 를 받아도 ALLOW_LIVE=true(그리고 DRY_RUN=false)가 함께
     켜지지 않으면 이 예외로 즉시 중단한다. runner 는 종료코드 9로 끝난다.
     """
+
+
+# 매수가능금액(inquire-psamount, TTTS3007R / VTTS3007R) 응답에서 USD 금액으로 읽는 필드.
+# 한국투자 문서·FAQ 기준: 통합증거금 신청계좌는 '통합' 기준 금액을 쓰라고 안내한다.
+#  - echm_af_ord_psbl_amt  환전이후주문가능금액(통합증거금) — 1순위
+#  - frcr_ord_psbl_amt1    외화주문가능금액1(통합증거금)
+#  - ord_psbl_frcr_amt     주문가능외화금액
+#  - ovrs_ord_psbl_amt     해외주문가능금액(외화 전용 — 통합증거금 계좌에서 $0으로 오는 필드)
+PSAMOUNT_FOREIGN_AMOUNT = ("ovrs_ord_psbl_amt", "ord_psbl_frcr_amt")
+PSAMOUNT_FOREIGN_QTY = ("max_ord_psbl_qty",)
+PSAMOUNT_INTEGRATED_AMOUNT = ("echm_af_ord_psbl_amt", "frcr_ord_psbl_amt1")
+PSAMOUNT_INTEGRATED_QTY = ("ovrs_max_ord_psbl_qty",)
+BASIS_FOREIGN = "외화 기준"
+BASIS_INTEGRATED = "통합증거금 기준"
+
+# 적용 금액을 고르는 순서(1순위 = 통합증거금 기준 주문가능 외화금액).
+PSAMOUNT_APPLIED_PRIORITY = (
+    ("echm_af_ord_psbl_amt", BASIS_INTEGRATED),
+    ("frcr_ord_psbl_amt1", BASIS_INTEGRATED),
+    ("ord_psbl_frcr_amt", BASIS_FOREIGN),
+    ("ovrs_ord_psbl_amt", BASIS_FOREIGN),
+)
+# 집 PC에서 실제 응답과 대조할 수 있게 남기는 필드 목록(모르는 필드는 무시).
+PSAMOUNT_KNOWN_FIELDS = tuple(n for n, _ in PSAMOUNT_APPLIED_PRIORITY) + (
+    "max_ord_psbl_qty", "ovrs_max_ord_psbl_qty", "ord_psbl_qty",
+    "sll_ruse_psbl_amt", "tr_crcy_cd", "exrt",
+)
+
+
+def parse_usd_amount(value: object) -> float | None:
+    """금액 필드를 안전하게 실수로 — 문자열·콤마·'$'·공백·빈값·None 을 모두 받는다.
+
+    읽지 못한 값은 None(모름)으로 돌려준다. 0 과 구분해야 '필드가 없음'과
+    '금액이 0'을 다르게 볼 수 있다.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    s = str(value).strip().replace(",", "").replace("$", "").replace(" ", "")
+    if not s:
+        return None
+    try:
+        v = float(s)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+@dataclass(frozen=True)
+class BuyingPower:
+    """매수가능금액 응답 해석 결과(표시·경고·전송 전 확인용).
+
+    foreign_usd    외화 기준으로 쓸 수 있는 USD(외화 전용 필드, 없거나 0이면 None)
+    integrated_usd 통합증거금 기준으로 쓸 수 있는 USD(없거나 0이면 None)
+    applied_usd    우선순위(echm_af → frcr_ord_psbl_amt1 → ord_psbl_frcr_amt → ovrs_ord_psbl_amt)로
+                   처음 읽힌 금액 — 실제로 쓸 수 있는 USD
+    basis          적용 금액의 기준("외화 기준"/"통합증거금 기준"/"")
+    source         적용 금액을 읽은 필드명(수량×단가로 계산했으면 그 표기)
+    currency       응답의 거래통화코드(tr_crcy_cd)
+    fields         응답에 있던 아는 필드의 원문 값(집 PC에서 실제 응답과 대조용)
+    """
+
+    foreign_usd: float | None
+    integrated_usd: float | None
+    applied_usd: float
+    basis: str = ""
+    source: str = ""
+    currency: str = ""
+    fields: dict = field(default_factory=dict)
+
+
+def _first_amount(output: Mapping, names: tuple[str, ...]) -> tuple[float | None, str]:
+    """후보 필드를 순서대로 보고 처음 읽히는(>0) 금액과 그 필드명. 없으면 (None, "")."""
+    for name in names:
+        v = parse_usd_amount(output.get(name))
+        if v is not None and v > 0:
+            return v, name
+    return None, ""
+
+
+def _first_qty(output: Mapping, names: tuple[str, ...], *, price: float) -> tuple[float | None, str]:
+    """금액 필드가 비었을 때 수량 필드 × 주문단가로 USD 금액을 보정한다(절사된 수량이라 과소평가 = 안전)."""
+    if price <= 0:
+        return None, ""
+    for name in names:
+        q = parse_usd_amount(output.get(name))
+        if q is not None and q > 0:
+            return q * price, f"{name}×{price:,.2f}"
+    return None, ""
+
+
+def parse_buying_power(output: Mapping | None, *, price: float = 0.0) -> BuyingPower:
+    """`psamount()` 응답(output)을 정규화해 '적용할 USD 금액'과 그 출처를 돌려준다.
+
+    통합증거금 계좌는 외화 전용 필드(ovrs_ord_psbl_amt)가 $0으로 오고 통합 필드에만 금액이
+    찍힌다(실전 조회 확인). 그래서 **1순위 `echm_af_ord_psbl_amt`(통합증거금 기준 주문가능
+    외화금액)** → `frcr_ord_psbl_amt1` → `ord_psbl_frcr_amt` → `ovrs_ord_psbl_amt` 순으로 읽고,
+    처음 값이 있는 필드를 적용값으로 쓴다. 금액 필드가 모두 비었으면 수량×단가로 보정한다.
+    어느 쪽에도 쓸 수 있는 금액이 없으면 applied_usd=0, basis=""(확인 불가)로 돌려준다.
+    """
+    out: Mapping = output or {}
+    foreign, f_src = _first_amount(out, PSAMOUNT_FOREIGN_AMOUNT)
+    if foreign is None:
+        foreign, f_src = _first_qty(out, PSAMOUNT_FOREIGN_QTY, price=price)
+    integrated, i_src = _first_amount(out, PSAMOUNT_INTEGRATED_AMOUNT)
+    if integrated is None:
+        integrated, i_src = _first_qty(out, PSAMOUNT_INTEGRATED_QTY, price=price)
+
+    applied, basis, source = 0.0, "", ""
+    for name, name_basis in PSAMOUNT_APPLIED_PRIORITY:
+        v = parse_usd_amount(out.get(name))
+        if v is not None and v > 0:
+            applied, basis, source = v, name_basis, name
+            break
+    if not source:                      # 금액 필드가 모두 비었음 → 수량×단가 보정값으로
+        if integrated is not None and (foreign is None or integrated >= foreign):
+            applied, basis, source = integrated, BASIS_INTEGRATED, i_src
+        elif foreign is not None:
+            applied, basis, source = foreign, BASIS_FOREIGN, f_src
+
+    seen = {k: str(out.get(k)) for k in PSAMOUNT_KNOWN_FIELDS if k in out}
+    return BuyingPower(foreign_usd=foreign, integrated_usd=integrated, applied_usd=applied,
+                       basis=basis, source=source,
+                       currency=str(out.get("tr_crcy_cd") or "").strip(), fields=seen)
 
 
 @dataclass
@@ -207,25 +337,55 @@ class KISClient:
         return Quote(symbol, float(o.get("last", 0) or 0), float(o.get("base", 0) or 0),
                      int(o.get("zdiv", 2) or 2), str(o.get("ordy", "")))
 
-    def daily(self, excd: str, symbol: str, *, sessions: int = 300, bymd: str = "") -> list[tuple[str, float]]:
-        """기간별시세(수정주가 MODP=1). 1회 100건 → KEYB로 이어받아 sessions개를 모은다.
+    @staticmethod
+    def _prev_bymd(iso: str) -> str:
+        """YYYY-MM-DD → 하루 전 YYYYMMDD(BYMD 형식). 읽지 못하면 빈 문자열."""
+        try:
+            return (dt.date.fromisoformat(str(iso)) - dt.timedelta(days=1)).strftime("%Y%m%d")
+        except (TypeError, ValueError):
+            return ""
 
+    def daily(self, excd: str, symbol: str, *, sessions: int = 300, bymd: str = "",
+              max_calls: int = DAILY_MAX_CALLS) -> list[tuple[str, float]]:
+        """기간별시세(수정주가 MODP=1) — BYMD(조회 기준일)를 과거로 밀며 sessions개를 모은다.
+
+        실응답은 1회 최대 100건인데 ctx_area_fk100/nk100(KEYB) 연속키가 비어 오는
+        경우가 있어 KEYB만 믿으면 100행에서 멈춘다(모멘텀 252거래일 부족). 그래서
+        이 페이지의 가장 오래된 날짜 **하루 전**을 다음 BYMD로 삼아 이어 조회한다.
+        KEYB가 오면 그 방식(같은 BYMD + KEYB)을 먼저 쓰고, 비면 BYMD로 넘어간다.
+
+        bymd 는 첫 호출의 기준일이다(KIS 형식 YYYYMMDD, 빈 값이면 최근부터).
         반환 날짜는 항상 YYYY-MM-DD다. KIS 응답의 xymd는 YYYYMMDD라 그대로 쓰면
         strategy의 d[:7]/today[:7] 월 판정과 어긋나 월말 신호일을 못 찾는다(버그1).
-        같은 날짜가 두 번 오면 마지막 값을 남긴다.
+        같은 날짜가 두 번 오면 마지막 값을 남긴다(dict 병합).
+
+        부분 실패 정책: **첫 페이지(가장 최근) 실패는 KISError 로 올린다** — 최근 시세가
+        없으면 신호 자체가 틀어진다. **두 번째 페이지부터의 실패는 이미 모은 만큼 돌려주고**
+        호출부가 길이를 보고 판정한다(모자라면 전략이 '모멘텀 계산 불가'로 멈춘다).
+        무한 루프 방지: max_calls 상한 + '새 날짜가 늘지 않으면 중단'.
+        유량 제한은 기존 _get → _throttle 경로를 그대로 탄다(추가 sleep 없음).
         """
         out: dict[str, float] = {}
         keyb = ""
-        guard = 0
-        while len(out) < sessions and guard < 12:
-            guard += 1
-            params = {"AUTH": "", "EXCD": excd, "SYMB": symbol, "GUBN": "0", "BYMD": bymd, "MODP": "1"}
+        cursor = bymd
+        calls = 0
+        while len(out) < sessions and calls < max_calls:
+            calls += 1
+            params = {"AUTH": "", "EXCD": excd, "SYMB": symbol, "GUBN": "0", "BYMD": cursor, "MODP": "1"}
             if keyb:
                 params["KEYB"] = keyb
-            b = self._get(PATH["dailyprice"], self._tr("dailyprice"), params)
+            was_keyb = bool(keyb)
+            try:
+                b = self._get(PATH["dailyprice"], self._tr("dailyprice"), params)
+            except KISError:
+                if calls == 1:
+                    raise          # 최근 페이지 실패 = 신호를 만들 수 없다
+                break              # 이후 페이지 실패 = 모은 만큼으로 반환(호출부 판정)
             rows = b.get("output2") or []
             if not rows:
                 break
+            dates: list[str] = []
+            added = 0
             for row in rows:
                 d = iso_date(row.get("xymd", ""))
                 try:
@@ -233,10 +393,24 @@ class KISClient:
                 except (TypeError, ValueError):
                     continue
                 if d and c > 0:
+                    dates.append(d)
+                    if d not in out:
+                        added += 1
                     out[d] = c
-            keyb = b.get("ctx_area_fk100") or b.get("ctx_area_nk100") or ""
-            if not keyb or len(rows) < 100:
+            if not dates:
                 break
+            nxt = str(b.get("ctx_area_fk100") or b.get("ctx_area_nk100") or "").strip()
+            if nxt and added:
+                keyb = nxt                     # KEYB 연속조회 우선(같은 BYMD)
+                continue
+            keyb = ""
+            cursor = self._prev_bymd(min(dates))
+            if not added:
+                if was_keyb and cursor:
+                    continue                   # KEYB가 같은 페이지만 돌려줌 → BYMD로 넘어간다
+                break                          # BYMD 페이지에서 새 날짜 없음 = 더 오래된 데이터 없음
+            if not cursor or len(rows) < DAILY_PAGE_HINT:
+                break                          # 한 페이지가 100건 미만 = 그 이전 데이터 없음
         return sorted(out.items())[-sessions:]
 
     # ---------------------------------------------------------------- 계좌
