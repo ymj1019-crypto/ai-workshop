@@ -9,7 +9,7 @@
 | 원천 | KRX Open API(승인 7개 서비스), OpenDART |
 | 저장 형식 | Parquet(pyarrow 있을 때) · CSV 대체 가능 |
 | 파티션 | `<dataset>/market=<시장>/key=<YYYY-MM-DD>/` |
-| 테스트 | `python3 -m pytest tests` → **393 passed** (네트워크 없이) |
+| 테스트 | `python3 -m pytest tests` → **442 passed** (네트워크 없이) |
 | 실호출 검증 | KRX 2026-12-03~07, 2026-01-01~02 백필 성공 / OpenDART는 **미검증**(아래 참고) |
 | 미조인 분류 | **합성 fixture로만 검증** — 실제 109건 분류는 **아직 미실행** |
 | DART 원장·fact·재무 | 코드·픽스처 테스트만 — **실데이터 파싱 미실행** |
@@ -25,7 +25,7 @@ data/
 ├── store.py             결정적 파티션 저장소 (매니페스트·멱등·해시 무결성)
 ├── backfill.py          재개 가능한 날짜 범위 백필 CLI (+ dry-run 비용 계획)
 ├── unmapped.py          KRX↔OpenDART 미조인 자동 분류 + ticker↔ISIN + 2단 조인
-├── dart_ledger.py       dart_corp_map · dart_filing — 정정 8값·available_at 3단·PIT 판
+├── dart_ledger.py       dart_corp_map · dart_filing — 접수일 2값·asof·정정 8값·available_at 3단·PIT 판
 ├── dart_facts.py        document.xml → dart_filing_fact (fact_type 12값·표 파싱)
 ├── dart_fin.py          dart_fin_q1/h1/q3/annual — 결산월·TTM·TTM_MISMATCH
 ├── b2.py                c_ratio·c_size·shareholder_return·new_business 원값 + 도입 게이트
@@ -351,9 +351,39 @@ python3 -m data.backfill_dart --stage filing --from 2025-01-01 --to 2025-12-31 \
 = 22,176 + fin (10+19)묶음×4보고서×3년 = 348 → **22,525회**입니다(공시 원문
 `document.xml` 조회는 [미측정]이라 빠져 있음).
 
+### 8-B.1 공시 접수일 규칙 — 둘 다 보존 · as-of는 늦은 날 · 판정 불가만 중단
+
+OpenDART는 접수번호(`rcept_no`)와 접수일자(`rcept_dt`)를 **별도 필드**로 줍니다. 2026-12-09
+실측에서 이 둘이 **하루 다른 공시 1건** 때문에 공시 배치가 6회째에 멈췄습니다(저장 0행).
+날짜를 임의로 바꾸면 백테스트가 공시를 실제보다 **일찍 본 것**으로 계산되므로, 규칙을
+다음과 같이 고정했습니다.
+
+| 규칙 | 구현 |
+|---|---|
+| 둘 다 보존 | `rcept_dt`=응답 접수일자, `rcept_no_dt`=접수번호 앞 8자리. 어느 쪽도 덮지 않는다 |
+| as-of는 더 늦은 날 | `asof_dt = max(rcept_no_dt, rcept_dt)` 별도 열. `published_at`·`available_at`이 이 값을 쓴다(이른 시점 금지) |
+| 불일치는 태깅만 | `date_status=DATE_MISMATCH`·`date_diff_days`, 파티션 매니페스트 `extra.rcept_date_mismatch`·`rcept_date_max_diff_days`, 배치 메타 `meta.filing_date_quality`. **행을 버리지 않는다** |
+| 판정 불가만 중단 | 접수일자가 없거나 형식이 깨지면 `dart_filing_unresolved`로 분리 보관(원 응답 그대로) + 범위 영수증 미기록 + 종료 코드 1 |
+| 중복 응답 1행 | 최신 응답 값 + `response_count`, `pblntf_ty_q` 연결. 값이 다르면 `MERGE_CONFLICT:<필드>` 노트 |
+| 게이트 | `g0_report --filing-store <root>`가 불일치 건수·비율·최대 일수·미해소 건수를 내고, 미해소>0이면 판정문에 드러낸다 |
+
+`dart_filing` 파티션 키는 **응답 접수일자**이고, 시점 판단은 파티션 키가 아니라 행의
+`asof_dt`가 합니다. 이 패치 전 파티션(`asof_dt` 열 없음)은 읽을 때 두 값에서 다시 계산합니다.
+
+```bash
+# 배치 후 접수일 품질을 게이트 형식으로 확인
+python3 -m data.g0_report --filing-store data/_store --out -
+
+# 판정 불가로 멈춘 경우 — 원 응답을 그대로 보관한 분리 보관소를 본다
+ls data/_store/dart_filing_unresolved/market=KOSPI/
+```
+
+재개는 그대로 `--stage filing`을 다시 돌리면 됩니다(파티션 0·완료 표시 0이면 그대로 이어짐).
+실데이터의 **실제 불일치율은 [미측정]**입니다 — 첫 배치가 그 값을 정합니다.
+
 | 모듈 | 무엇을 고정하나 |
 |---|---|
-| `dart_ledger.py` | `rcept_no` 앞 8자리 = 접수일, `available_at` **3단**(정밀 / 18:00 / **접수일+1일 00:00 기본**), 정정 **8값 enum**(원공시+6분류+철회), `rm_ascollected`, `parent_rcept_no` 연결, 같은 접수번호 1행(`I+B`) |
+| `dart_ledger.py` | `rcept_no` 앞 8자리 접수일 + 응답 `rcept_dt`를 **둘 다 보존**, `asof_dt`(둘 중 늦은 날) 별도 열, `DATE_MISMATCH` 태깅·`UNRESOLVED_DATE` 분리, `available_at` **3단**(정밀 / 18:00 / **as-of+1일 00:00 기본**), 정정 **8값 enum**(원공시+6분류+철회), `rm_ascollected`, `parent_rcept_no` 연결, 같은 접수번호 1행(`I+B`)·`response_count` |
 | `dart_facts.py` | `fact_type` **11행(값 12개)**, 표 파싱(`locator`·`parse_confidence`), `fact_status` 4값(UNPARSED도 저장), `NA:NO_NOBODY`(0) vs `NA:PENDING`(None), `BUYBACK` 중복 집계 금지, 계약 해지 차감(음수 유지), 소액 필터 5% |
 | `dart_fin.py` | 데이터셋 4종 · key=결산일, `acc_mt` 결산월, 누적→단일분기, `TTM_MISMATCH`(0.5%), `CFS` 우선·`OFS` 대체 플래그, `rcept_no` 없으면 `RCEPT_NO_MISSING` |
 | `b2.py` | `c_ratio`·`c_size`·`shareholder_return`·`new_business` **원값**, 적용 가능 3상태, **도입 최소선 19/25=76%** 게이트 |
@@ -375,6 +405,7 @@ python3 -m data.backfill_dart --stage filing --from 2025-01-01 --to 2025-12-31 \
 | 항목 | 상태 |
 |---|---|
 | OpenDART 실호출 | **0회** — 이 환경은 `opendart.fss.or.kr`에 닿지 못한다. 전부 픽스처 테스트 |
+| 실데이터 접수일 불일치율 | **미측정** — 규칙·집계는 구현, 실제 비율·최대 일수는 첫 배치가 정한다 |
 | 실데이터 공시 원문 파싱 성공률 | **미실행** — 표 구조 편차는 첫 배치에서 측정 |
 | `fnlttMultiAcnt`의 폐지 종목 포함 여부 | **미확인**(선행 실측은 PS일렉트로닉스 1건만) |
 | 상폐 6창 수동 파일 | **미투입** — `coverage_AF`는 저장소에 적재된 데이터로만 계산 |
@@ -389,7 +420,7 @@ python3 -m data.backfill_dart --stage filing --from 2025-01-01 --to 2025-12-31 \
 
 ```bash
 cd kr-alpha-finder
-python3 -m pytest data/tests          # 417 passed
+python3 -m pytest data/tests          # 442 passed
 python3 -m pytest research/tests      # 154 passed
 ```
 
@@ -412,6 +443,9 @@ python3 -m pytest research/tests      # 154 passed
   7영업일 경계, 코드 변경 후보(RELINK), `ticker↔ISIN` 구간, 2단 조인 실패율 0.25%/문턱.
 - DART 원장: `rcept_no` 접수일, `available_at` 3단, 정정 8값(접두어 6종+철회), 중복 접수번호
   병합, 원공시 연결·고아 표시, **정정 전/후 값의 시점 분리**, 철회 후 창 제외.
+- 접수일: 두 날짜 보존, as-of가 이른 쪽을 쓰지 않음(양방향), 형식 깨짐 판정 불가, 불일치 행
+  미삭제, 파티션·배치 메타 건수, **백테스트 시점에 미래참조 없음**, 판정 불가 분리 보관·배치
+  미완료, 중복 응답 1행·응답 수, 게이트 지표 4종.
 - 재무: 결산월 6월의 분기 말일, 금액 단위(백억·백만원), `rcept_no` 없음/파생, TTM 4분기 합·
   `TTM_MISMATCH` 0.5%, 결산일 중복 판 우선순위, `CFS`→`OFS` 대체.
 - fact: 제목 12종 매핑, 계약 금액·기간·관계, 금액 유보(UNDISCLOSED), 표 없음(UNPARSED 저장),
