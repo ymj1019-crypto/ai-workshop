@@ -154,11 +154,21 @@ def test_same_rcept_no_in_two_type_queries_merges_with_plus():
     assert merged[0].pblntf_ty_q == "B+I"
 
 
-def test_same_rcept_no_with_different_content_is_an_error():
+def test_same_rcept_no_with_different_content_merges_and_flags_the_conflict():
+    """의미 변경(2026-12-09 접수일 규칙): 예외로 배치를 중단하지 않는다.
+
+    같은 접수번호의 응답이 다른 값을 주면 **최신 응답 값을 쓰고** 응답 개수를
+    남기며, 모순은 ``MERGE_CONFLICT:<필드>`` 노트로 드러낸다(조용히 덮지 않는다).
+    중단은 접수일을 판정할 수 없을 때만이다.
+    """
+
     a = filing("20240321000001", report_nm="단일판매ㆍ공급계약체결")
     b = filing("20240321000001", report_nm="유상증자결정")
-    with pytest.raises(ValueError):
-        merge_duplicate_filings([a, b])
+    merged = merge_duplicate_filings([a, b])
+    assert len(merged) == 1
+    assert merged[0].report_nm == "유상증자결정"          # 최신 응답 값
+    assert merged[0].response_count == 2                  # 응답 이력은 남는다
+    assert "MERGE_CONFLICT:report_nm" in merged[0].notes  # 조용히 넘기지 않는다
 
 
 def test_correction_links_to_the_original_filing():

@@ -97,6 +97,12 @@ DATASET_COLUMNS: Mapping[str, Tuple[str, ...]] = {
         "ticker", "corp_code", "rcept_no", "rcept_dt", "report_nm",
         "correction_type", "parent_rcept_no", "rm_ascollected", "corp_cls",
         "pblntf_ty_q", "stock_code_raw", "flr_nm", "collected_at", "model_version",
+        "rcept_no_dt", "asof_dt", "date_status", "date_diff_days", "response_count",
+    ),
+    # as-of를 정할 수 없어 원장 밖으로 분리한 공시(원 응답 값을 그대로 보존한다).
+    "dart_filing_unresolved": (
+        "corp_code", "rcept_no_raw", "rcept_dt_raw", "rcept_no_dt", "report_nm",
+        "pblntf_ty_q", "reason", "collected_at", "batch_day", "model_version",
     ),
     "dart_filing_fact": (
         "rcept_no", "ticker", "fact_type", "amount", "amount_ratio_ref", "shares",
