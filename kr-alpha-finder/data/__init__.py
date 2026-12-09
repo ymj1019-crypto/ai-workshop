@@ -13,6 +13,7 @@
 - :mod:`data.dart_ledger` — 공시 원장(정정 8값·available_at 3단·PIT 판)
 - :mod:`data.dart_facts` — document.xml → 정량 fact(fact_type 12값)
 - :mod:`data.dart_fin` — 분기 재무·TTM·TTM_MISMATCH
+- :mod:`data.ttm_diagnose` — 저장된 분기 재무만 읽는 TTM 불일치 원인 분해(HTTP 0회)
 - :mod:`data.b2` — b2 원값과 도입 최소선(19/25) 게이트
 - :mod:`data.sector_pit` — 사업보고서 PIT 업종·sector_map_v1·KSIC_MAJOR 대체
 - :mod:`data.delisted` — 상폐 2년 6창 목록·시세·커버리지·batch_journal
@@ -29,7 +30,7 @@ pyarrow를 선택 의존성으로 다루므로, 필요한 모듈만 명시적으
 
 __all__ = [
     "krx_client", "opendart_client", "krx_calendar", "safety", "store", "backfill", "unmapped",
-    "dart_ledger", "dart_facts", "dart_fin", "b2", "sector_pit", "delisted",
+    "dart_ledger", "dart_facts", "dart_fin", "ttm_diagnose", "b2", "sector_pit", "delisted",
     "backfill_dart", "backfill_delisted", "g0_report",
 ]
 __version__ = "0.3.0"
