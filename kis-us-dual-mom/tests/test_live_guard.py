@@ -301,7 +301,12 @@ class RunnerHarness(unittest.TestCase):
 
     def run_main(self, argv: list[str], **envkw):
         out, err = io.StringIO(), io.StringIO()
-        with env(**envkw), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        # 이 파일은 실전 잠금·원화 상한만 본다. --send 경로의 당일 중복 게이트는
+        # 오늘 미체결 0건으로 고정해 둔다(미체결 조회 게이트 자체는
+        # test_kis_paging_psamount.py 의 TestDuplicateSendGuard 가 덮는다 — 실제 클라이언트로
+        # 나가면 앱키가 없어 조회 실패(13)로 멈춘다).
+        with env(**envkw), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(runner, "unfilled_orders", return_value=[]):
             code = runner.main(argv + ["--prices", str(SAMPLE), "--as-of", "2026-11-30",
                                        "--logdir", self.tmp.name,
                                        "--config", str(Path(self.tmp.name) / "config.json")])
