@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.8.4",
-    "updated_at": "2026-12-09T09:41:25+09:00",
+    "version": "3.8.5",
+    "updated_at": "2026-12-09T10:59:04+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -318,6 +318,16 @@
   ],
   "tasks": [
     {
+      "id": "decision-smallmid-v2-close-20261209",
+      "stage": "done",
+      "progress": 100,
+      "priority": "high",
+      "title": "사용자 결정 — 한국 중소형주 smallmid v2 트랙 종료(접음)",
+      "note": "2026-12-09 KST 사용자 결정 \"접자\". 근거: 통합 판정 재설계필요·자본 배정 0%, 사전등록 S1 두 안 모두 미달(SM2-02 비용 후 20일 −2.02%, SM2-03 20일 IC −0.0494). 정리: `gptdot-kr-smallmid-backtest-20261207` 착수 취소, 연구 브랜치 PR #3 병합 없이 닫음, 코드·리포트·설계 문서는 그대로 보존. 기록: data/reports/smallmid-v2-closure-20261209.md",
+      "updated_at": "2026-12-09T10:59:04+09:00",
+      "updated_by": "taboi"
+    },
+    {
       "id": "taboi-af-g0-followup-synthesis-20261208",
       "title": "KR Alpha Finder — AF-G0 후속 3건 통합 보고서 (무극이 설계·조이 레드팀·이조이 미조인/PIT 업종)",
       "agent": "taboi",
@@ -517,7 +527,7 @@
       "summary": "PR #3 연구 브랜치(미병합)에 E-16 고정 12%와 일별 NAV 602세션 검증. SM2-02 469개 신호 비용 후 20일 평균 −2.02%, SM2-03 717일 IC −0.0494. 두 안 모두 S1 미달, 완결 50건·E[R]·표본외 미실행. 자본 배정·실행 설정 무변경.",
       "priority": "high",
       "updated_at": "2026-12-08T20:23:18.609Z",
-      "note": "연구 5d0a589, 보고서 8a13b91. PIT 업종·관리 이력·상폐 커버리지 미확보로 PROVISIONAL/G0 FAIL. 기존 E0~E14는 99e8ff0·303d317에서 완료.",
+      "note": "연구 5d0a589, 보고서 8a13b91. PIT 업종·관리 이력·상폐 커버리지 미확보로 PROVISIONAL/G0 FAIL. 기존 E0~E14는 99e8ff0·303d317에서 완료. / **2026-12-09 사용자 결정으로 트랙 종료** — 후속 백테스트·섀도 배치 없음(PR #3 닫음).",
       "directive": "taboi-20261209-gptdot-smallmid-v2-variants",
       "progress": 100,
       "report": "data/reports/gptdot-smallmid-v2-sm2-report.md"
@@ -981,10 +991,11 @@
       "id": "gptdot-kr-smallmid-backtest-20261207",
       "title": "smallmid 3~5년 일봉 백테스트 + 분리된 DRY_RUN=true 섀도 모듈 준비",
       "agent": "gptdot",
-      "stage": "queued",
+      "stage": "blocked",
       "summary": "무극이 smallmid 설계 문서(data/reports/mugeuk-kr-smallmid-shadow-design-20261207.md)를 입력으로 대기 중인 다음 작업입니다. ⑴ 2021-12-01~2026-11-30 5년(3년 대조) PIT 유니버스 일봉 백테스트 — T+1 시가 체결, −7% 손절·+10% 절반 익절·트레일 −5%·20일 시간청산, 코스피 왕복 0.66%·코스닥 0.81% 비용 스트레스, G0~G5(성과·비용·27조합 민감도·구간·워크포워드) 표 ⑵ kis-smallmid/ 로 분리된 섀도 모듈(master·universe·signal·quote·fill·risk·ledger·report, 단위테스트 40건 이상, DRY_RUN≠true면 기동 거부)로 8주 G6 체크리스트 실행. kis-trader-v3/·12/7 한국장 섀도 설정·data/handoff.md 무변경, 실주문 경로 없음. 착수 전 마스터 고정폭 오프셋·시총 산출·2026년 거래세율·상장폐지 일봉 등 미확인 10건 대조가 선행 조건입니다.",
       "priority": "high",
-      "updated_at": "2026-12-07T20:39:01+09:00"
+      "updated_at": "2026-12-07T20:39:01+09:00",
+      "note": "**2026-12-09 사용자 결정: smallmid v2 트랙 접음 — 착수 취소.** 사전등록 S1 두 안 모두 미달(SM2-02 −2.02%, SM2-03 IC −0.0494)로 검증 단계 진입 자체가 차단됐습니다. 예정대로 돌리면 끝난 검증의 중복 실행이 됩니다. 기록: data/reports/smallmid-v2-closure-20261209.md"
     },
     {
       "id": "oci-retry-prep",
