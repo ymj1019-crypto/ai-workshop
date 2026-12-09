@@ -8,6 +8,11 @@
 `data/reports/mugeuk-us-dual-mom-dd-fix-20261206.md` §7, KIS 제약은
 `data/reports/taboi-us-kis-api-spec-20261205.md`를 근거로 합니다.
 
+> **2026-12-09 패치** — 집 PC 실전 조회에서 확인한 두 버그를 고쳤습니다. ⑴ 일봉이 100건에서
+> 끊기던 문제(KEYB가 비어 와도 `BYMD`를 과거로 밀어 300거래일을 모음), ⑵ 통합증거금 계좌의
+> 주문가능금액을 읽지 못하던 문제(외화 $0 / 통합 $2,498.76 → 적용 $2,498.76). 여기에 전송 전
+> **주문가능금액(11)** · **당일 중복(12)** 검사와 Windows 무인 자동실행 스크립트를 더했습니다.
+
 > **이 폴더는 한국장 자동매매(`kis-trader-v3/`)와 완전히 분리되어 있습니다.** 코드·설정·앱키·로그·
 > 스케줄을 공유하지 않습니다. 한국장 코드와 12/7(월) 09:06 KST 섀도 설정은 이 작업에서 건드리지 않았습니다.
 
@@ -18,6 +23,9 @@
 | 실전 주문 (2중 잠금) | `KIS_ENV=live` + `DRY_RUN=false` + `--send` 에 **`ALLOW_LIVE=true`** 가 함께 켜져야만 전송합니다. `ALLOW_LIVE` 가 없거나 `true`/`1`/`yes` 가 아니면 `LiveTradingBlocked` 로 즉시 중단(**종료코드 9**). `ALLOW_LIVE` 는 **환경변수로만** 켜지고 `config.json` 값은 무시합니다(파일 복사로 열리지 않게). |
 | 실전 금액 상한 | 1회 실행의 **총 매수 소요(매수 주문대금 + 매수 수수료)를 원화로 환산해 1,000,000원을 넘으면 주문을 한 건도 보내지 않고 중단**(**종료코드 10**). 검사는 매도 주문까지 포함한 계획 전체를 대상으로 하므로, 걸리면 매도도 나가지 않습니다. 상한은 `MAX_LIVE_ORDER_KRW`(또는 `config.json`의 `max_live_order_krw`)로 **낮출 수만 있고**, 코드 상한 1,000,000원을 넘길 수 없습니다. |
 | 실전 상한 이중 검사 | 계획 단위(runner)와 주문 1건 단위(`KISClient.order`, 매수만)에서 같은 상한을 봅니다. runner 를 거치지 않고 클라이언트를 직접 쓰는 호출부도 상한을 우회하지 못합니다. |
+| 주문가능금액(통합증거금) | `--fetch` 는 `inquire-psamount` 를 한 번 읽어 `주문가능: 외화 $0.00 / 통합 $2,498.76 → 적용 $2,498.76 (frcr_ord_psbl_amt1 · 통합증거금 기준)` 처럼 보여 줍니다. 읽는 순서는 `echm_af_ord_psbl_amt`(통합증거금 기준 주문가능 외화금액) → `frcr_ord_psbl_amt1` → `ord_psbl_frcr_amt` → `ovrs_ord_psbl_amt`(외화 전용)이고, **처음 값이 있는 필드**를 적용값으로 씁니다. 어느 필드에서 읽었는지와 응답 필드 원문은 `logs/*-plan.jsonl` 의 `buying_power` 에 남습니다. |
+| 전송 전 주문가능 확인 | `--send` 에서 계획의 **총 매수 소요(수수료 포함, USD)**가 적용 가능금액을 넘으면 **한 건도 보내지 않고 중단**(**종료코드 11**). 조회 실패·전부 0/빈값(외화 $0은 통합증거금 계좌에서 정상)은 **막지 않고 경고만** 합니다. 이 검사는 `ALLOW_LIVE`·원화 상한을 **대체하지 않으며**, 그 둘을 통과한 뒤 마지막에 봅니다. 계획의 기준 자본은 여전히 `--nav`(또는 잔고)입니다. |
+| 당일 중복 전송 차단 | 같은 날 두 번 보내지 않습니다(**종료코드 12**). `state/live-send-YYYY-MM-DD.lock` 이 있거나, 오늘 주문체결내역(`ccnl`)에 미체결(`nccs_qty>0`)이 있으면 중단합니다. 무인 스케줄러가 미체결 주문을 잔고 0주로 오인해 같은 종목을 또 사는 사고를 막습니다. 락은 **실제 접수(rt_cd=0) 1건 이상**일 때만 남기고, 전부 거부되면 남기지 않습니다. 미체결 조회가 실패하면 막지 않고 경고 후 진행합니다. `--force-resend` 로만 우회합니다. |
 | 원화 환율 | `USD_KRW_RATE`(또는 `usd_krw_rate`). 없거나 500~5,000원/달러 밖이면 **보수적 기본 1,450원/달러**로 계산합니다(환율을 작게 잡아 상한이 느슨해지는 것을 막음). |
 | 드라이런 | 기본값 `dry_run=true`. `--plan` 은 주문을 보내지 않고 계획만 계산·로그합니다(실전이면 상한 통과/초과도 함께 표시). |
 | `--send` | `DRY_RUN=false` 필요(**종료코드 3**). 접수(`rt_cd=0`)는 체결이 아니며 `--reconcile` 로 확인합니다. |
@@ -26,7 +34,25 @@
 | 순서 | **매도 먼저 → 매수**. 매수 예산은 매도 정산대금 + 현금 범위 안에서만. |
 | 매도 실패 | 매도 주문이 1건이라도 거부되면 **남은 매수 주문을 보내지 않는다**(로그에 `skipped`로 남기고 **종료코드 4**). 매도 대금을 전제로 잡힌 예산이 없어진 채 매수를 보내면 현금을 넘는 주문이 나간다. |
 | 잔고 | `NASD`·`NYSE`·`AMEX` **세 거래소를 모두 조회해 합산**한다. 한 곳만 보면 다른 거래소 상장 ETF(SGOV 등)가 빠져 비중이 0으로 계산된다. 한 거래소라도 조회에 실패하면 주문을 계획하지 않고 예외로 멈춘다. |
-| 비밀값 | `KIS_APP_KEY`·`KIS_APP_SECRET`·`KIS_CANO` 는 환경변수/.env 에서만 읽습니다. `config.json`·`logs/` 는 커밋하지 않습니다(.gitignore). |
+| 비밀값 | `KIS_APP_KEY`·`KIS_APP_SECRET`·`KIS_CANO` 는 환경변수/.env 에서만 읽습니다. `config.json`·`logs/`·`state/` 는 커밋하지 않습니다(.gitignore). |
+
+### 전송 전 검사 순서 (`--send`)
+
+| 순서 | 검사 | 실패 시 |
+|---|---|---|
+| 1 | `ALLOW_LIVE` 2중 잠금 (`KIS_ENV=live`) | **종료코드 9** |
+| 2 | 원화 상한 `MAX_LIVE_ORDER_KRW` (1회 실행 매수 소요) | **종료코드 10** |
+| 3 | 당일 중복 — 락 파일 · 미체결 주문 | **종료코드 12** |
+| 4 | 주문가능금액 — 계획 매수 소요 > 적용 가능금액 | **종료코드 11** |
+| 5 | 전송 (매도 → 매수) | — |
+
+모의(`KIS_ENV=paper`)는 1·2번을 적용하지 않지만 **3·4번은 그대로 봅니다**(가상 자금으로도 중복 전송·과소 주문은 막습니다).
+`--plan` 은 이 검사들과 무관하게 항상 돌고 **항상 exit 0** 입니다(주문가능 줄과 초과 시 경고만).
+
+> ⚠ **실전 테스트 기간에는 `--nav`(또는 `USD_NAV`)를 반드시 지정하세요.** 미지정 상태로 `--fetch` 를 돌리면
+> 잔고의 `tot_asst_amt`(계좌 전체 총자산)가 예산이 되어, 다른 자산까지 주문에 쓰입니다.
+> 테스트 자본은 `config.json` 의 `nav_usd_override`(예: 680 USD)나 `--nav 680` 으로 고정합니다.
+> `--nav` 가 있으면 CLI 값이 항상 우선합니다. `scripts/run_daily.ps1` 은 `USD_NAV`(기본 680)를 읽어 `--nav` 로 항상 넘깁니다.
 
 ## 구성
 
@@ -38,11 +64,17 @@ kis-us-dual-mom/
 │   ├── guard.py           # 실전 원화 상한 가드(계획 단위·주문 1건 단위) — 네트워크 없음
 │   ├── strategy.py        # 월말 신호(M12 252거래일)·위험자산 선택·목표비중·5%p 밴드
 │   ├── plan.py            # 정수주 주문계획(매도→매수, $700 티켓, 지정가, 비용)
-│   └── kis.py             # KIS 해외주식 OpenAPI 래퍼(모의/실전 TR·유량·재시도) + 실전 주문 직전 잠금
+│   └── kis.py             # KIS 해외주식 OpenAPI 래퍼(모의/실전 TR·유량) + 일봉 BYMD 페이지네이션
+│                          # + 매수가능금액 정규화 + 실전 주문 직전 잠금
+├── scripts/
+│   ├── run_daily.ps1      # 무인 1회 실행(.env 로드·NAV 고정·ALLOW_LIVE 없으면 계획만·로그 append)
+│   └── register_task.ps1  # 평일 23:40 작업 스케줄러 등록(관리자 1회)
+├── state/                 # 당일 전송 락 live-send-YYYY-MM-DD.lock (.gitignore)
 ├── tests/test_strategy.py # 로직 단위 테스트(신호·밴드·주문계획)
 ├── tests/test_kis_safety.py # KIS 래퍼·전송 가드 테스트
 ├── tests/test_live_guard.py # ALLOW_LIVE 2중 잠금·100만 원 상한 테스트
-│                            # — 합계 86건, 네트워크 없음
+├── tests/test_kis_paging_psamount.py # 일봉 BYMD 페이지네이션·주문가능금액·중복 전송 테스트
+│                            # — 합계 132건, 네트워크 없음
 ├── sample/prices_20261204.json  # 드라이런 재현용 일봉 7종(야후 adjclose, 2026-12-04까지)
 ├── config.example.json
 └── README.md
@@ -52,24 +84,38 @@ kis-us-dual-mom/
 
 ```bash
 cd kis-us-dual-mom
-python3 -m unittest discover -s tests -v          # 1) 로직 검증 (86건)
+python3 -m unittest discover -s tests -v          # 1) 로직 검증 (132건)
 
 cp config.example.json config.json                 # 2) 설정 복사(커밋 금지)
 python3 runner.py --plan --prices sample/prices_20261204.json --nav 7500   # 오프라인 드라이런
 
-# 3) 계좌 실조회(주문 없음) — .env 에 앱키·계좌번호 필요
-python3 runner.py --plan --fetch
+# 3) 계좌 실조회(주문 없음) — .env 에 앱키·계좌번호 필요. NAV 는 반드시 고정한다
+python3 runner.py --plan --fetch --nav 680
 
 # 4) 모의 주문 전송 (KIS_ENV=paper)
-DRY_RUN=false python3 runner.py --send --fetch
+DRY_RUN=false python3 runner.py --send --fetch --nav 680
 
-# 5) 실전 주문 전송 (2중 잠금 + 100만 원 상한) — 먼저 계획을 눈으로 확인한다
-python3 runner.py --plan --fetch
-DRY_RUN=false ALLOW_LIVE=true python3 runner.py --send --fetch
+# 5) 실전 주문 전송 (2중 잠금 + 100만 원 상한 + 중복·주문가능 확인) — 먼저 계획을 눈으로 확인한다
+python3 runner.py --plan --fetch --nav 680
+DRY_RUN=false ALLOW_LIVE=true python3 runner.py --send --fetch --nav 680
 
-# 6) 체결 대사(주문 다음 영업일)
+# 6) 당일 재전송이 정말 필요할 때(락·미체결 검사 무시) — 기본은 차단
+DRY_RUN=false ALLOW_LIVE=true python3 runner.py --send --fetch --nav 680 --force-resend
+
+# 7) 체결 대사(주문 다음 영업일)
 python3 runner.py --reconcile 20261208
 ```
+
+`--plan --fetch` 출력 예 (주문가능 줄까지):
+
+```
+  NAV $680.00 · 현금 $245.10
+  ...
+  주문가능: 외화 $0.00 / 통합 $2,498.76 → 적용 $2,498.76 (echm_af_ord_psbl_amt · 통합증거금 기준)
+  실전 상한: 매수 소요 $655.20 × 1,450.00원/달러 = 950,040원 / 상한 1,000,000원 — 통과 (매수 2건 / 전체 2건)
+```
+
+계획 매수 소요가 주문가능을 넘으면 `--plan` 은 경고만 남기고 exit 0, `--send` 는 **종료코드 11** 로 한 건도 보내지 않습니다.
 
 `.env` 예시 — 모의투자:
 
@@ -94,6 +140,7 @@ DRY_RUN=false
 ALLOW_LIVE=true                # 주문을 보낼 때만 켠다. 다 쓴 뒤 지우면 다시 잠긴다.
 USD_KRW_RATE=1450              # 선택. 없으면 보수적 기본 1,450원/달러
 MAX_LIVE_ORDER_KRW=1000000     # 선택. 낮추기만 가능(최대 100만 원)
+USD_NAV=680                    # 테스트 자본(USD). scripts/run_daily.ps1 이 --nav 로 넘긴다(없으면 680)
 ```
 
 > **100만 원 상한과 `ticket_usd` 주의** — 기본 티켓 `$700` 은 1,450원/달러로 환산하면
@@ -102,7 +149,62 @@ MAX_LIVE_ORDER_KRW=1000000     # 선택. 낮추기만 가능(최대 100만 원)
 > 계획 단계에서 `실전 상한: 매수 소요 ... 통과/초과`가 출력되므로 보내기 전에 확인할 수 있습니다.
 
 종료코드: `0` 정상 · `2` 가격·NAV·신호일 없음 · `3` `--send` 인데 `DRY_RUN=true` ·
-`4` 매도 거부로 매수 중단 · `9` 실전 잠금(`ALLOW_LIVE` 미설정/거짓) · `10` 실전 매수 소요가 원화 상한 초과.
+`4` 매도 거부로 매수 중단 · `9` 실전 잠금(`ALLOW_LIVE` 미설정/거짓) · `10` 실전 매수 소요가 원화 상한 초과 ·
+`11` 주문가능금액보다 매수 소요가 큼 · `12` 당일 이미 전송했거나 미체결 주문이 있음.
+
+## Windows 무인 자동실행 (집 PC)
+
+평일 **23:40 KST**(미국장 개장 23:30 직후)에 한 번 돌리는 스크립트가 `scripts/` 에 있습니다.
+**실행·등록은 집 PC 몫**입니다(저장소 작업에서는 실행·등록하지 않았습니다).
+
+### 수동 1회
+
+```powershell
+# 계획만(전송 없음)
+powershell -ExecutionPolicy Bypass -File .\scripts\run_daily.ps1 -Plan
+
+# 실제 실행 — .env 에 ALLOW_LIVE=true 가 없으면 자동으로 --plan 으로 내려간다
+powershell -ExecutionPolicy Bypass -File .\scripts\run_daily.ps1
+```
+
+`run_daily.ps1` 이 하는 일
+
+1. 저장소 루트 → `kis-us-dual-mom` 으로 이동, `.env` 를 환경변수로 올림
+2. `USD_NAV`(없으면 680)를 읽어 **항상 `--nav` 로 전달** — 계좌 총자산이 예산이 되는 것을 막음
+3. `ALLOW_LIVE=true` 가 없으면 `--plan --fetch` 로 내려가고 로그에 `잠금 상태 — 계획만 실행` 을 남김
+4. 표준출력·표준에러를 `logs\YYYY-MM-DD.log` 에 append, 로그 머리에 `KIS_ENV · DRY_RUN · ALLOW_LIVE · NAV` 기록
+5. runner 종료코드를 그대로 반환(스케줄러가 실패를 볼 수 있게)
+
+### 등록 / 해제
+
+```powershell
+# PowerShell 을 "관리자로 실행"한 뒤
+powershell -ExecutionPolicy Bypass -File .\scripts\register_task.ps1
+
+# 시각·로그 폴더·절전 해제 옵션
+powershell -ExecutionPolicy Bypass -File .\scripts\register_task.ps1 -Time "23:45" -LogDir "D:\logs\usdm" -Wake
+```
+
+- 작업 이름 `kis-us-dual-mom-daily`, 매주 **월~금 23:40**, 작업 디렉터리 `kis-us-dual-mom`
+- **컴퓨터가 켜져 있고 사용자가 로그온해 있을 때만** 실행합니다(LogonType Interactive — 화면 잠금은 무관).
+  기본은 절전 상태를 깨우지 않습니다. 깨우려면 `-Wake` 로 다시 등록하세요.
+- 놓친 실행은 **나중에 따라잡지 않습니다**(StartWhenAvailable 미사용). 23:40 에 PC 가 꺼져·절전이었으면
+  그날 실행은 건너뜁니다 — 그날은 수동으로 `run_daily.ps1` 을 돌리세요.
+- 파이썬 경로 고정: `-Python "C:\Python312\python.exe"` (기본 `python`)
+- 상태 확인 / 즉시 실행 / 해제:
+
+```powershell
+Get-ScheduledTask -TaskName "kis-us-dual-mom-daily" | Format-List
+Start-ScheduledTask -TaskName "kis-us-dual-mom-daily"
+Unregister-ScheduledTask -TaskName "kis-us-dual-mom-daily" -Confirm:$false
+```
+
+### 로그·락
+
+- 실행 로그: `kis-us-dual-mom\logs\YYYY-MM-DD.log` (계획·주문 jsonl 과 같은 폴더)
+- 당일 전송 락: `kis-us-dual-mom\state\live-send-YYYY-MM-DD.lock` (커밋 금지, `.gitignore`)
+- 무인 실행이 멈추면 로그 마지막 줄의 종료코드를 보세요. `9/10/11/12` 는 **주문이 나가지 않은** 상태이고,
+  `4` 는 매도 거부로 매수가 중단된 상태입니다. 다음 실행 전에 `--reconcile` 로 체결을 확인하세요.
 
 ## 규칙 (설계 §7 그대로)
 
@@ -121,12 +223,16 @@ MAX_LIVE_ORDER_KRW=1000000     # 선택. 낮추기만 가능(최대 100만 원)
 - 모의 REST 유량 **초당 1건** — 이 실행기는 호출 사이 1.1초를 둡니다.
 - 모의 매도 TR은 문서 안에서 `VTTT1001U`(규격서 표)와 `VTTT1006U`(본문 주석)가 어긋나 있다. 실행기는 **TR 미지원/부재 성격의 오류**(문구에 TR 언급 + 미지원·없음·not found)에서만 한 번 교차 시도하고, 잔고 부족·호가 오류·장시간 외 같은 일반 거부에서는 재전송하지 않는다(같은 주문이 두 번 나가지 않도록).
 - 일봉 `xymd`는 `YYYYMMDD`로 오므로 `daily()`에서 **`YYYY-MM-DD`로 정규화**해 돌려준다. 전략의 월 판정(`d[:7]`)과 형식을 맞추기 위해서다.
+- 일봉(`HHDFS76240000`)은 1회 **최대 100건**이고 `ctx_area_fk100`/`nk100`(KEYB) 연속키가 **비어 오는 경우가 있다**.
+  `daily()`는 KEYB가 있으면 같은 `BYMD`+KEYB로, 없으면 그 페이지의 가장 오래된 날짜 **하루 전**을 `BYMD`로 삼아
+  최대 20회까지 이어 받아 300거래일을 모은다. 새 날짜가 안 늘면 중단하고, **첫 페이지 실패만 예외**로 올리며
+  이후 페이지 실패는 모은 만큼 돌려준다(짧으면 전략이 '모멘텀 계산 불가'로 멈춘다). 초당 1건 유량은 기존 `_throttle()` 경로 그대로다.
 - 일부 종목만 매매 가능하다는 문구만 있고 목록은 없습니다 → **SPYM·SGOV 주문 접수 여부를 첫 주에 확인**해야 합니다.
 
 ## 1개월 테스트 운영 절차
 
-1. **매월 첫 거래일 개장 전(KST 23:00 무렵)**: `python3 runner.py --plan --fetch` 로 신호·계획·잔고 확인. 로그는 `logs/YYYY-MM-DD-plan.jsonl`. 실전이면 같은 출력에 `실전 상한: 매수 소요 ... 통과/초과`가 나온다.
-2. **개장 직후**: 계획이 맞으면 **모의**는 `DRY_RUN=false python3 runner.py --send --fetch`, **실전**은 `DRY_RUN=false ALLOW_LIVE=true python3 runner.py --send --fetch`. (매도 → 매수 순서, 지정가)
+1. **매월 첫 거래일 개장 전(KST 23:00 무렵)**: `python3 runner.py --plan --fetch --nav 680` 로 신호·계획·잔고·주문가능 확인. 로그는 `logs/YYYY-MM-DD-plan.jsonl`. 실전이면 같은 출력에 `실전 상한: 매수 소요 ... 통과/초과`와 `주문가능: 외화 … / 통합 … → 적용 …`가 나온다.
+2. **개장 직후**: 계획이 맞으면 **모의**는 `DRY_RUN=false python3 runner.py --send --fetch --nav 680`, **실전**은 `DRY_RUN=false ALLOW_LIVE=true python3 runner.py --send --fetch --nav 680`. (매도 → 매수 순서, 지정가) 같은 날 두 번째 전송은 종료코드 12로 막힌다.
 3. **다음 영업일**: `python3 runner.py --reconcile YYYYMMDD` 로 체결·미체결·거부 사유 확인. 미체결은 취소 후 재판단(자동 재주문 없음). 매도가 거부돼 매수가 중단됐다면(종료코드 4) 매도 상태를 먼저 확인하고 `--plan`으로 다시 계산합니다.
 4. **월 1회만** 판단합니다. 밴드 5%p 안이면 주문이 0건인 달이 정상입니다.
 5. 4주 뒤: 신호일·주문·체결·비중 로그를 모아 백테스트 가정(다음날 종가 체결, 슬리피지 0.05%)과 비교.
@@ -135,12 +241,15 @@ MAX_LIVE_ORDER_KRW=1000000     # 선택. 낮추기만 가능(최대 100만 원)
 
 - `ALLOW_LIVE` 는 **주문을 보낼 때만** 켜고, 끝나면 지운다(기본은 잠김).
 - `--plan` 출력의 실전 상한이 **통과**인지 확인한다. 초과면 `ticket_usd`·NAV를 조정해 다시 계획한다.
-- 상한은 **1회 실행의 매수 소요** 기준이다. 같은 날 두 번 `--send` 하면 각각 100만 원까지 나갈 수 있으므로, 하루 한 번만 보낸다.
+- `--plan` 출력의 `주문가능:` 줄과 `NAV` 를 함께 본다. **NAV 는 `--nav`(테스트 자본)로 고정**하고, 주문가능은 표시·전송 전 확인용이다.
+- 같은 날 두 번째 `--send` 는 **종료코드 12** 로 막힌다. 정말 다시 보내야 할 때만 `--force-resend` 를 쓰고, 그 전에 `--reconcile` 로 미체결을 확인한다.
+- 상한은 **1회 실행의 매수 소요** 기준이다. 같은 날 두 번 `--send` 하면 각각 100만 원까지 나갈 수 있으므로, 하루 한 번만 보낸다(중복 전송은 락으로 막지만 `--force-resend` 는 예외다).
 - 매도 대금으로 상계하지 않는다(보수적). 위험자산을 바꾸는 달은 매도·매수 합계가 NAV를 넘어 보일 수 있다.
 - `--reconcile` 로 체결을 확인하기 전에 다시 `--send` 하지 않는다.
 
 ## 미확인(첫 실행에서 확인할 것)
 
+- **매수가능금액(psamount) 응답 필드**: 문서 기준 `echm_af_ord_psbl_amt`(통합증거금 기준 주문가능 외화금액) → `frcr_ord_psbl_amt1` → `ord_psbl_frcr_amt` → `ovrs_ord_psbl_amt`(외화 전용) 순으로 읽습니다. 집 PC 실응답에서는 `ovrs_ord_psbl_amt`가 $0, `frcr_ord_psbl_amt1`이 $2,498.76 이었습니다. `logs/*-plan.jsonl` 의 `buying_power.fields` 에 응답 원문이 남으므로 실제 필드명·값과 대조해 주세요(모르는 필드는 무시).
 - 모의계좌의 **달러 예수금/총자산 필드**: `CTRP6504R`(모의 `VTRP6504R`) output3의 `tot_asst_amt` 를 읽도록 했지만 모의에서 값이 비면 `--nav` 로 직접 지정해야 합니다.
 - **NYSE Arca 상장 종목(SPY·SPYM)의 주문 거래소 코드**: KIS 주문 코드는 `NASD/NYSE/AMEX` 세 개뿐이라 Arca를 어디로 보내야 하는지 문서에 없습니다. `config.json` 의 `orders.exchange` 에서 바꿀 수 있고, 첫 주문 거부 시 `msg1` 을 보고 정합니다.
 - 모의계좌의 **해외증권 거래신청** 여부, 통합증거금 적용 여부(모의), 모의 초기 예수금.

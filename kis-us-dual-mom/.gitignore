@@ -4,3 +4,6 @@ config.json
 logs/
 *.pyc
 __pycache__/
+# 당일 전송 락(실행 산출물)
+state/*
+!state/.gitkeep
