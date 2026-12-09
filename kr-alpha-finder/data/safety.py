@@ -285,6 +285,25 @@ class Checkpoint:
     def mark_day(self, dataset: str, market: str, day: "str | date", *, save: bool = True) -> None:
         self.mark(self.unit(dataset, market, day), save=save)
 
+    def unmark(self, *units: str, save: bool = True) -> None:
+        """완료 표시를 지운다 — 저장물이 사라져 표시가 근거를 잃었을 때."""
+
+        before = len(self.done)
+        for unit in units:
+            self.done.discard(str(unit))
+        if save and len(self.done) != before:
+            self.save()
+
+    def unmark_prefix(self, prefix: str, *, save: bool = True) -> int:
+        """``prefix``로 시작하는 표시를 모두 지우고 지운 개수를 돌려준다."""
+
+        before = len(self.done)
+        self.done = {unit for unit in self.done if not unit.startswith(prefix)}
+        removed = before - len(self.done)
+        if save and removed:
+            self.save()
+        return removed
+
     def clear(self, save: bool = True) -> None:
         self.done.clear()
         if save:

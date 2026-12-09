@@ -904,6 +904,7 @@
     doing:  { label: '진행 중',   cls: 'doing' },
     review: { label: '확인 필요', cls: 'review' },
     queued: { label: '대기',      cls: 'queued' },
+    blocked:{ label: '보류',      cls: 'queued' },
     done:   { label: '완료',      cls: 'done' }
   };
   function stageChip(stage){
@@ -1254,7 +1255,7 @@
     }
     var tasks = S.data.tasks || [];
     var doing = tasks.filter(function(t){ return t.stage === 'doing'; }).sort(byRecent);
-    var queued = tasks.filter(function(t){ return t.stage === 'queued'; }).sort(byRecent);
+    var queued = tasks.filter(function(t){ return t.stage === 'queued' || t.stage === 'blocked'; }).sort(byRecent);
     var doneAll = tasks.filter(function(t){ return t.stage === 'done'; }).sort(byRecent);
     var done = doneAll.slice(0, DONE_LIMIT);
     var reps = reportsFor(null);
@@ -1876,7 +1877,7 @@
   function agentBody(a){
     var tasks = (S.data && S.data.tasks) || [];
     var mine = tasks.filter(function(t){ return t.agent === a.id; });
-    var order = { doing: 0, review: 1, queued: 2 };
+    var order = { doing: 0, review: 1, queued: 2, blocked: 2 };
     var active = mine.filter(function(t){ return order[t.stage] != null; }).sort(function(x, y){
       var d = order[x.stage] - order[y.stage];
       if (d) return d;

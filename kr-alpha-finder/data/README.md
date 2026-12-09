@@ -324,7 +324,32 @@ python3 -m data.backfill_dart --stage corp_map
 python3 -m data.backfill_dart --stage filing --from 2015-01-01 --to 2026-12-07
 python3 -m data.backfill_dart --stage facts  --from 2025-01-01 --to 2025-12-31
 python3 -m data.backfill_dart --stage fin    --years 2015-2026
+
+# 시장별 법인 목록을 사람이 고정(마스터 조인 생략)
+# {"KOSPI": ["00000001", ...], "KOSDAQ": ["00000002", ...]}
+python3 -m data.backfill_dart --stage filing --from 2025-01-01 --to 2025-12-31 \
+  --corp-codes-json corp_codes.json
 ```
+
+**시장별 법인 목록은 저장소에서 만듭니다.** `corpCode.xml`(`dart_corp_map`)에는 시장
+구분이 없어서, `krx_stock_master`(요청 기간 파티션의 `ISU_SRT_CD` 합집합)와 `stock_code`를
+조인해 KOSPI/KOSDAQ 목록을 만듭니다(`build_corp_universe`, 호출 0회). 목록을 만들 수
+없으면(스냅샷·마스터 없음·손상, 또는 한 시장이 빔) **공시 수집 전에 종료 코드 2로
+멈춥니다** — 빈 목록으로 0건 수집을 하지 않습니다. 상장인데 요청 시장 마스터에 없는
+법인(코넥스·폐지 등)은 버리지 않고 `미분류`로 보고합니다.
+
+**재개 판정은 저장물이 근거입니다.** 법인·묶음 단위 체크포인트는 호출을 아끼는 *힌트*이고,
+범위를 건너뛰려면 ⑴ 범위 안 파티션이 전부 매니페스트 해시 검증을 통과하고 ⑵ 체크포인트
+영수증(`meta.filing_receipts`)의 법인 목록 지문이 현재 목록과 같아야 합니다. 손상
+파티션이 있거나 저장물이 사라졌으면 표시를 버리고 다시 받습니다. 부분 실패·예산 정지·
+`--max-units` 중단은 완료로 승격하지 않고, 하루 파티션은 기존 행과 병합해 다시 씁니다
+(행 유실 금지). fact 단계도 원문 일부만 받은 날은 파티션을 만들지 않습니다.
+
+**예상 호출 수는 두 원천이 다릅니다(모순 아님).** 1년치 백필 보고서의 **1,777회**는 KRX
+일별 시세 모델(거래일 249×7 + 휴장 17×2)이고, DART 계획은 **법인×유형**으로 셉니다.
+`plan_dart_backfill(stage="all", years=3년)` = corp_map 1 + filing 2,772사×4유형×2페이지
+= 22,176 + fin (10+19)묶음×4보고서×3년 = 348 → **22,525회**입니다(공시 원문
+`document.xml` 조회는 [미측정]이라 빠져 있음).
 
 | 모듈 | 무엇을 고정하나 |
 |---|---|
@@ -364,7 +389,8 @@ python3 -m data.backfill_dart --stage fin    --years 2015-2026
 
 ```bash
 cd kr-alpha-finder
-python3 -m pytest data/tests          # 393 passed
+python3 -m pytest data/tests          # 417 passed
+python3 -m pytest research/tests      # 154 passed
 ```
 
 네트워크를 쓰지 않습니다. 픽스처는 `tests/fixtures/`에 있고, KRX 픽스처는 실제 응답을
