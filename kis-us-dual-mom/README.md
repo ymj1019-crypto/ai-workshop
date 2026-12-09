@@ -74,13 +74,16 @@ kis-us-dual-mom/
 │                          # + 매수가능금액 정규화 + 실전 주문 직전 잠금
 ├── scripts/
 │   ├── run_daily.ps1      # 무인 1회 실행(.env 로드·NAV 고정·ALLOW_LIVE 없으면 계획만·로그 append)
+│   ├── run_loop.ps1       # 상시 실행 루프 — 평일 23:40 KST 1일 1회 호출 + 30초 상태 표시 (UTF-8 BOM)
+│   ├── start_us_etf_live.cmd  # 바탕화면 더블클릭 진입점(ASCII) — run_loop.ps1 호출
 │   └── register_task.ps1  # 평일 23:40 작업 스케줄러 등록(관리자 1회)
 ├── state/                 # 당일 전송 락 live-send-YYYY-MM-DD.lock (.gitignore)
 ├── tests/test_strategy.py # 로직 단위 테스트(신호·밴드·주문계획)
 ├── tests/test_kis_safety.py # KIS 래퍼·전송 가드 테스트
 ├── tests/test_live_guard.py # ALLOW_LIVE 2중 잠금·100만 원 상한 테스트
 ├── tests/test_kis_paging_psamount.py # 일봉 BYMD 페이지네이션·주문가능금액·중복 전송 테스트
-│                            # — 합계 141건, 네트워크 없음
+├── tests/test_loop_scripts.py  # .cmd·run_loop.ps1 정적 테스트(BOM·파라미터·KST 계산·종료코드 매핑)
+│                            # — 합계 185건, 네트워크 없음
 ├── sample/prices_20261204.json  # 드라이런 재현용 일봉 7종(야후 adjclose, 2026-12-04까지)
 ├── config.example.json
 └── README.md
@@ -90,7 +93,7 @@ kis-us-dual-mom/
 
 ```bash
 cd kis-us-dual-mom
-python3 -m unittest discover -s tests -v          # 1) 로직 검증 (141건)
+python3 -m unittest discover -s tests -v          # 1) 로직 검증 (185건)
 
 cp config.example.json config.json                 # 2) 설정 복사(커밋 금지)
 python3 runner.py --plan --prices sample/prices_20261204.json --nav 7500   # 오프라인 드라이런
@@ -161,8 +164,76 @@ USD_NAV=680                    # 테스트 자본(USD). scripts/run_daily.ps1 �
 
 ## Windows 무인 자동실행 (집 PC)
 
-평일 **23:40 KST**(미국장 개장 23:30 직후)에 한 번 돌리는 스크립트가 `scripts/` 에 있습니다.
+평일 **23:40 KST**(미국장 개장 23:30 직후)에 한 번 돌리는 방법이 두 가지 있습니다.
 **실행·등록은 집 PC 몫**입니다(저장소 작업에서는 실행·등록하지 않았습니다).
+
+| 방식 | 언제 | 파일 |
+|---|---|---|
+| **상시 실행 창** | 창을 켜 두고 그 안에서 자동 실행 (등록 불필요) | `scripts\start_us_etf_live.cmd` → `run_loop.ps1` |
+| 작업 스케줄러 | PC 가 켜져 있으면 23:40 에 1회 (관리자 등록) | `scripts\register_task.ps1` → `run_daily.ps1` |
+
+### 상시 실행 — 바탕화면 더블클릭 (`start_us_etf_live.cmd`)
+
+`start_us_etf_live.cmd` 바로가기를 더블클릭해 **창을 켜 두면** 평일 23:40 KST 에 `run_daily.ps1` 을
+**1일 1회** 자동으로 부릅니다. **창을 닫으면 멈춥니다**(백그라운드로 남지 않음).
+
+| 파일 | 역할 |
+|---|---|
+| `scripts/start_us_etf_live.cmd` | 진입점. `chcp 65001`·창 제목·`run_loop.ps1` 호출·끝나면 `pause`(오류로 끝나도 창이 바로 닫히지 않게). 본문은 **ASCII 만** 써서 cmd 에서 깨지지 않습니다. |
+| `scripts/run_loop.ps1` | 상시 루프. KST 시각 계산·1일 1회 실행·30초 상태 표시. **UTF-8 BOM + CRLF**(Windows PowerShell 5.1 한글). |
+
+동작 규칙
+
+1. **평일(월~금) KST 23:40** 이후 1일 1회 실행. 23:40 이 지나서 창을 켜도 그날 아직 실행하지 않았으면 곧바로 1회 돕니다.
+2. 실행한 날짜는 `state\loop-last-run.txt` 에 남기고 **KST 날짜가 바뀔 때까지 다시 실행하지 않습니다**.
+   실행 직전에 `pending` 을 먼저 적으므로 실행 도중 창이 죽어도 같은 날 두 번 나가지 않습니다.
+3. 오늘 자 전송 락(`state\live-send-YYYY-MM-DD.lock`)이 이미 있으면 **오늘은 건너뜁니다**(중복 전송 방지).
+4. Windows 표준시간대가 서울이 아니어도 `Korea Standard Time` 으로 변환해 KST 요일·시각을 셉니다(문자열 날짜 파싱 없음).
+5. 전송 여부와 안전 검사는 `run_daily.ps1`·`runner.py` 가 그대로 합니다. `ALLOW_LIVE` 가 없으면 계획만 돌고,
+   원화 상한(10)·주문가능(11)·당일 중복(12)·미체결 조회 실패(13) 가드도 그대로 겁니다. 루프는 **시각만** 봅니다.
+
+30초마다 갱신되는 화면 — 현재 시각(KST) · 다음 실행 예정 · 오늘 실행 여부 · `.env` 의
+`KIS_ENV`/`DRY_RUN`/`ALLOW_LIVE`/`USD_NAV` 와 실행 모드(실전 전송 가능 / 모의 / 드라이런 / 잠금) ·
+당일 락 유무 · 마지막 실행 시각과 종료코드(0/2/3/4/9/10/11/12/13 **한글 설명**):
+
+```
+======================================================================
+  kis-us-dual-mom 상시 실행 — 미국 듀얼모멘텀 A 65/35
+  현재 시각 (KST) : 2026-12-10 (목) 05:37:46
+  다음 실행 예정  : 2026-12-10 (목) 23:40:00  · 18시간 2분 뒤
+  오늘 실행       : 대기 — 오늘 23:40 KST 에 실행합니다
+----------------------------------------------------------------------
+  [.env 설정]
+    KIS_ENV    : live
+    DRY_RUN    : false
+    ALLOW_LIVE : true
+    USD_NAV    : 680
+  [실행 모드] [실전] 실전 전송 가능 — 2중 잠금 해제 (KIS_ENV=live · DRY_RUN=false · ALLOW_LIVE=true)
+              ※ 원화 상한 100만 원 · 당일 중복 · 주문가능 · 미체결 검사는 실행할 때마다 다시 봅니다.
+----------------------------------------------------------------------
+  당일 전송 락   : 없음
+  마지막 실행    : 2026-12-09 (수) 23:40:12 KST · 종료코드 12 · auto
+                   → 당일 중복 차단 — 오늘 이미 전송했거나 미체결 주문이 있어 보내지 않았습니다
+======================================================================
+```
+
+#### 바탕화면 바로가기 (집 PC, `git pull` 후 1회)
+
+`.cmd` 파일만 바탕화면에 **복사하면 안 됩니다** — `%~dp0`(파일이 있는 폴더) 기준으로 `run_loop.ps1` 과
+저장소 경로를 찾기 때문에, 파일을 옮기면 상대경로가 깨집니다. 저장소는 그대로 두고 **바로가기**를 만드세요.
+
+```powershell
+$r = "$env:USERPROFILE\ai-workshop"; $s = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'kis-us-dual-mom 상시실행.lnk')); $s.TargetPath = "$r\kis-us-dual-mom\scripts\start_us_etf_live.cmd"; $s.WorkingDirectory = "$r\kis-us-dual-mom\scripts"; $s.WindowStyle = 1; $s.Description = 'kis-us-dual-mom 평일 23:40 KST 상시 실행'; $s.Save()
+```
+
+- 저장소가 `C:\Users\<이름>\ai-workshop` 이 아니면 **`$r` 한 줄만** 고쳐 다시 실행합니다.
+- 바탕화면에 `kis-us-dual-mom 상시실행.lnk` 가 생깁니다. 더블클릭 → 창이 뜨고 30초마다 상태가 갱신됩니다.
+- 점검만: `start_us_etf_live.cmd -Plan` — 전송 없이 `--plan` 으로만 돕니다(대화형 창에서 `Ctrl+C` 로 종료).
+- 파이썬이 PATH 에 없으면 `-Python "C:\Python312\python.exe"` 를 붙여 실행하거나, 바로가기의 **대상** 끝에 같은 인자를 붙입니다.
+- 끄기: 창을 닫거나 `Ctrl+C`. 자동 실행은 **창이 떠 있는 동안만** 돕니다.
+
+루프가 남기는 파일 — 루프 로그 `logs\loop-YYYY-MM-DD.log`(시작·끝·종료코드),
+마지막 실행 기록 `state\loop-last-run.txt` (`날짜|시각|종료코드|모드|auto`). 실행 본문 로그는 그대로 `logs\YYYY-MM-DD.log` 입니다.
 
 ### 수동 1회
 
