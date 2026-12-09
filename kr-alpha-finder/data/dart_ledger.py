@@ -45,6 +45,7 @@ __all__ = [
     "available_at",
     "resolve_ticker",
     "filing_from_list_row",
+    "filing_from_row",
     "merge_duplicate_filings",
     "link_corrections",
     "count_correction_types",
@@ -548,6 +549,17 @@ def _normalize_filing(item: "Mapping[str, str] | FilingRow") -> FilingRow:
         collected_at=str(item.get("collected_at", "") or ""),
         model_version=str(item.get("model_version", "dart-ledger-v1") or "dart-ledger-v1"),
     )
+
+
+def filing_from_row(row: Mapping[str, str]) -> FilingRow:
+    """저장된 ``dart_filing`` 한 행 → :class:`FilingRow`.
+
+    재개(resume)에서 **이미 쌓인 파티션의 행과 새로 받은 행을 합칠 때** 쓴다.
+    저장 행은 문자열 그대로이므로 원장 규칙(:class:`FilingRow`)으로 되돌려
+    ``merge_duplicate_filings``·``link_corrections``를 같은 기준으로 적용한다.
+    """
+
+    return _normalize_filing(row)
 
 
 def build_timelines(
