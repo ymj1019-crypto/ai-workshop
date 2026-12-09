@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.8.9",
-    "updated_at": "2026-12-09T22:18:00+09:00",
+    "version": "3.8.10",
+    "updated_at": "2026-12-09T22:38:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -1483,6 +1483,18 @@
       "progress": 100,
       "updated_at": "2026-12-09T22:18:00+09:00",
       "summary": "사용자 결정(22:07 오이 경유) 반영. ALLOW_LIVE=true 환경변수 2중 잠금(미설정 시 LiveTradingBlocked exit 9) + 매수 소요 원화 환산 1,000,000원 상한 하드 가드(계획/건별 2중 차단, 초과 시 exit 10) 구현. 86 passed, PR #15 병합(e7b0244). 기본 ticket_usd(700)는 1,450원 기준 101.5만 원으로 상한 초과하므로 실전 전 $600 이하 또는 NAV $680 이하 조정 필요.",
+      "report": "kis-us-dual-mom/README.md"
+    },
+    {
+      "id": "taboi-usdm-live-reliability-20261209",
+      "title": "미국장 A 65/35 실행기 실전 신뢰성 패치 (일봉 페이지네이션·통합증거금·중복 전송 차단·Windows 무인 실행)",
+      "owner": "taboi",
+      "track": "us-dual-mom",
+      "status": "done",
+      "priority": "high",
+      "progress": 100,
+      "updated_at": "2026-12-09T22:38:00+09:00",
+      "summary": "PR #16 병합(a11236a, 132 passed / 신규 46). daily() BYMD 페이지네이션으로 300거래일 확보(KEYB 빈 응답 대응), psamount 정규화(echm_af_ord_psbl_amt 우선) 및 --plan 표시, exit 11 주문가능 부족·exit 12 당일 중복(락+미체결) 차단, scripts/run_daily.ps1·register_task.ps1(평일 23:40 KST, ALLOW_LIVE 없으면 계획만, USD_NAV 기본 680).",
       "report": "kis-us-dual-mom/README.md"
     }
   ],
