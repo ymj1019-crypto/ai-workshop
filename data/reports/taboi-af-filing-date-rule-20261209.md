@@ -2,7 +2,7 @@
 
 - 작성: 탭오이(평일 낮 총괄), 2026-12-09 KST
 - 대상 카드: `gptdot-af-data-backfill-20261208` (상태 `blocked` 유지 — 실데이터 재개 전)
-- 브랜치: `feat/taboi-af-filing-date-rule` · **병합하지 않음**(탭오이 검증 후 판단)
+- 브랜치: `feat/taboi-af-filing-date-rule` · **PR #10** (열린 상태, **병합하지 않음** — 탭오이 검증 후 판단)
 - 판정: **중단 원인 1건을 실호출 없이 재현하고 규칙 6개로 처리했습니다.** 실데이터에서의 실제 불일치율은 아직 **[미측정]**(집 PC 몫)입니다.
 - 점점 원문 리포트 [`data/reports/gptdot-af-g0-stage2-report.md`](gptdot-af-g0-stage2-report.md)(커밋 `fac30ed` 시점)는 **수정하지 않았습니다.**
 
