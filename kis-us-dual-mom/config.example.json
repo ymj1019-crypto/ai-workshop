@@ -40,5 +40,7 @@
     "taf_per_share_sell": 0.0
   },
   "min_drift_usd": 25.0,
-  "nav_usd_override": null
+  "nav_usd_override": null,
+  "max_live_order_krw": 1000000,
+  "usd_krw_rate": 1450.0
 }
