@@ -2,8 +2,8 @@
   "schema_version": "1.0",
   "meta": {
     "title": "AI OFFICE · 업무센터 현황판",
-    "version": "3.8.10",
-    "updated_at": "2026-12-09T22:38:00+09:00",
+    "version": "3.8.11",
+    "updated_at": "2026-12-10T04:58:00+09:00",
     "updated_by": "taboi",
     "notice": "공개 페이지입니다. 실명·연락처·이메일·주소·계좌·구체적 금액은 담지 않습니다.",
     "handoff_doc": "data/handoff.md",
@@ -1466,12 +1466,13 @@
       "title": "점점 AF-G0 TTM_MISMATCH 126건 오프라인 전수 감사 ([gptdot-ready])",
       "owner": "gptdot",
       "track": "kr-alpha-finder",
-      "status": "queued",
+      "status": "doing",
       "priority": "high",
-      "progress": 0,
-      "updated_at": "2026-12-09T22:10:00+09:00",
-      "summary": "로컬 dart_fin 파티션 대상 HTTP 0회 오프라인 진단 실행(python3 -m data.ttm_diagnose). 비교가능 4,595건/legacy 126건 검증 및 S0/P1~P5/R1~R3/U 원인 분해·판정식 결과를 data/reports/gptdot-af-g0-ttm-diagnose-20261209.md로 보고.",
-      "directive": "data/directives/taboi-20261209-gptdot-af-ttm-diagnose.md"
+      "progress": 60,
+      "updated_at": "2026-12-10T04:58:00+09:00",
+      "summary": "로컬 dart_fin 파티션 대상 HTTP 0회 오프라인 진단 실행(python3 -m data.ttm_diagnose). 비교가능 4,595건/legacy 126건 검증 및 S0/P1~P5/R1~R3/U 원인 분해·판정식 결과를 data/reports/gptdot-af-g0-ttm-diagnose-20261209.md로 보고. | 2026-12-09 22:18 점점 오프라인 1차 실행(c70d84d, HTTP 0회): 모수 4,596 vs 기준 4,595로 수용 기준 미충족, 불일치 126건(2.74%) 동일. 잠정 분류 P3 1·R1 59·U 66, R3 96.78%(기준 99.5%), 영업이익 불일치 187/4,594. 다음은 접수·가용일 기준을 통일해 모수를 재대조.",
+      "directive": "data/directives/taboi-20261209-gptdot-af-ttm-diagnose.md",
+      "report": "data/reports/gptdot-af-g0-ttm-diagnose-20261209.md"
     },
     {
       "id": "taboi-usdm-live-guard-20261209",
