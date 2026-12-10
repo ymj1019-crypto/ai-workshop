@@ -265,7 +265,11 @@ function Get-LoopState {
     $lastRun = Read-LastRun -Path $lastRunFile
     $target = Get-RunTarget -Day $NowKst
     $isWeekday = Test-Weekday -Day $NowKst
-    $ranToday = ($null -ne $lastRun -and $lastRun.Source -eq "auto" -and $lastRun.Date -eq $todayText)
+    # 2026-12-11 fix: "today completed" is true only when a real auto run finished.
+    # Mode plan(forced) is a check run, so it does not count as completed,
+    # and Code pending means a run was in progress, so it does not count either.
+    # Counting either as completed would silently skip that night live run.
+    $ranToday = ($null -ne $lastRun -and $lastRun.Source -eq "auto" -and $lastRun.Date -eq $todayText -and $lastRun.Mode -eq "auto" -and $lastRun.Code -ne "pending" -and $lastRun.Code -ne "")
     $lockExists = Test-Path -LiteralPath $lockPath
     $next = Get-NextRunTime -NowKst $NowKst
 
