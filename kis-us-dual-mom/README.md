@@ -35,6 +35,12 @@
 > **총 매도 대금**에도 상한(원화 상한×2 또는 NAV×1.2 중 큰 쪽, 종료코드 10)을 둡니다.
 > ⑶ 즉시 보완: `run_daily.ps1` 호출부의 `NativeCommandError` 가드(W-02), `.env` 인라인 주석 절단(W-01),
 > 순수 매도 계획이 주문가능 조회 실패(14)로 막히지 않게 조정(W-07).
+>
+> **2026-12-11 패키지 (집 PC 자동 시작·꺼짐 방지)** — `run_loop.ps1` 의 `ranToday` 오인 버그는 PR #24 로
+> 먼저 병합됐고, 이번에는 **자동 시작 패키지**만 더합니다: `register_autostart.ps1`(시작·로그온 시 상주 루프 +
+> 5분마다 감시자 등록), `run_watchdog.ps1`(죽으면 재기동, **주문 없음**), `enable_keep_awake.ps1`(AC 절전·
+> 최대절전 해제 + 백업/복원), `check_autostart.ps1`(읽기 전용 점검), `AUTOSTART-CHECKLIST.md`(BIOS·업데이트·UPS).
+> `.env` 잠금·`runner.py` 가드는 그대로이고, 감시자는 `run_loop.ps1` 만 다시 띄웁니다.
 
 > **이 폴더는 한국장 자동매매(`kis-trader-v3/`)와 완전히 분리되어 있습니다.** 코드·설정·앱키·로그·
 > 스케줄을 공유하지 않습니다. 한국장 코드와 12/7(월) 09:06 KST 섀도 설정은 이 작업에서 건드리지 않았습니다.
@@ -114,7 +120,12 @@ kis-us-dual-mom/
 │   ├── run_daily.ps1      # 무인 1회 실행(.env 로드·NAV 고정·ALLOW_LIVE 없으면 계획만·로그 append)
 │   ├── run_loop.ps1       # 상시 실행 루프 — 평일 23:40 KST 1일 1회 호출 + 30초 상태 표시 (UTF-8 BOM)
 │   ├── start_us_etf_live.cmd  # 바탕화면 더블클릭 진입점(ASCII) — run_loop.ps1 호출
-│   └── register_task.ps1  # 평일 23:40 작업 스케줄러 등록(관리자 1회)
+│   ├── register_task.ps1  # 평일 23:40 일일 실행 작업 등록(관리자 1회, 작업 B 단독 소유)
+│   ├── register_autostart.ps1 # 시작·로그온 시 상주 루프(작업 A) + 5분마다 감시자(작업 C) 등록(관리자 1회)
+│   ├── run_watchdog.ps1   # 감시자 — run_loop.ps1 생존 확인·죽으면 재기동, 주문 없음 (UTF-8 BOM)
+│   ├── enable_keep_awake.ps1  # AC 절전·최대절전·디스크 끄기, 화면 10분, 전원 옵션 백업/복원
+│   ├── check_autostart.ps1    # 자동 시작 점검(읽기 전용) — 작업·전원·락·잠금·파이썬
+│   └── AUTOSTART-CHECKLIST.md # BIOS 전원 복구·Windows 업데이트 활성시간·UPS·검증 10항목·되돌리기
 ├── state/                 # 당일 전송 락 live-send-YYYY-MM-DD.lock (.gitignore)
 ├── tests/test_strategy.py # 로직 단위 테스트(신호·밴드·주문계획)
 ├── tests/test_kis_safety.py # KIS 래퍼·전송 가드 테스트
@@ -125,7 +136,8 @@ kis-us-dual-mom/
 ├── tests/test_f01_atomic_send_lock.py # 락 원자적 점유·전송 중 예외 기록·requests→KISError 테스트
 ├── tests/test_f02_nav_holdings.py # --nav·보유 불일치(15)·실전 매도 상한·W-07 테스트
 ├── tests/test_run_daily_safety.py # W-01(.env 주석)·W-02(EAP 가드)·종료코드 15·16 정적 테스트
-│                            # — 합계 261건, 네트워크 없음
+├── tests/test_autostart_scripts.py # 자동 시작 패키지 정적 테스트(작업 A·C 트리거·감시자 보류·powercfg·읽기 전용 점검)
+│                            # — 합계 318건, 네트워크 없음
 ├── sample/prices_20261204.json  # 드라이런 재현용 일봉 7종(야후 adjclose, 2026-12-04까지)
 ├── config.example.json
 └── README.md
@@ -135,7 +147,7 @@ kis-us-dual-mom/
 
 ```bash
 cd kis-us-dual-mom
-python3 -m unittest discover -s tests -v          # 1) 로직 검증 (261건)
+python3 -m unittest discover -s tests -v          # 1) 로직 검증 (318건)
 
 cp config.example.json config.json                 # 2) 설정 복사(커밋 금지)
 python3 runner.py --plan --prices sample/prices_20261204.json --nav 7500   # 오프라인 드라이런
@@ -326,6 +338,56 @@ Get-ScheduledTask -TaskName "kis-us-dual-mom-daily" | Format-List
 Start-ScheduledTask -TaskName "kis-us-dual-mom-daily"
 Unregister-ScheduledTask -TaskName "kis-us-dual-mom-daily" -Confirm:$false
 ```
+
+### 컴퓨터를 켜면 자동 시작 — 작업 A·C (2026-12-11 패키지)
+
+지금까지는 창을 직접 켜 두거나 작업 B 하나에만 기대야 했습니다. 이 패키지는 **켜면 실행기가 뜨고,
+죽으면 감시자가 다시 띄우는** 층을 더합니다. 설계 근거: `data/reports/muse-auto-start-20261211.md`.
+
+| 층 | 작업 이름 | 트리거 | 동작 |
+|---|---|---|---|
+| A 상주 루프 | `kis-us-dual-mom-loop` | 컴퓨터 시작 + 로그온 | `run_loop.ps1` — 제한 시간 없음 · 중복 인스턴스 무시 · 실패 시 10분 간격 3회 |
+| C 감시자 | `kis-us-dual-mom-watchdog` | 시작 + 5분마다 | `run_watchdog.ps1` — 실행기가 없으면 재기동, **주문 없음** |
+| B 일일 실행 | `kis-us-dual-mom-daily` | 평일 23:40 | `register_task.ps1` 이 단독 소유. `-IncludeDaily` 로만 함께 등록 |
+
+적용 순서 (관리자 PowerShell, `kis-us-dual-mom` 폴더):
+
+```powershell
+git pull
+.\scripts\register_autostart.ps1 -Preview    # 등록될 작업 A·C 미리보기(권한 불필요, 아무것도 바꾸지 않음)
+.\scripts\register_autostart.ps1 -Python "C:\Python312\python.exe"
+.\scripts\enable_keep_awake.ps1 -DryRun      # 바꿀 powercfg 명령 미리보기
+.\scripts\enable_keep_awake.ps1              # AC 절전·최대절전·디스크 끄기, 화면 10분, wake timer 허용
+.\scripts\check_autostart.ps1                # 작업·전원·락·잠금·파이썬 점검 — 경고 0 이면 완료
+```
+
+| 옵션 | 뜻 |
+|---|---|
+| `register_autostart.ps1 -RunWhenLoggedOff` | S4U 로 등록 — 로그온 여부와 관계없이 실행(창은 보이지 않음, 비밀번호 저장 안 함). 기본은 Interactive |
+| `register_autostart.ps1 -IncludeDaily` | `register_task.ps1` 을 불러 작업 B 까지 함께 등록 |
+| `register_autostart.ps1 -Remove` | 작업 A·C 해제(`-IncludeDaily` 면 B 도). 실행 중인 창은 직접 닫아야 함 |
+| `enable_keep_awake.ps1 -Show` / `-Restore` | 현재 값 보기 / 가장 최근 `state\power-scheme-backup-*.pow` 로 되돌리기 |
+| `enable_keep_awake.ps1 -AllowSleepOnBattery` | 배터리(DC) 설정은 그대로 두기(노트북) |
+
+감시자 규칙 — 주문을 늘리지 않기 위한 것
+
+1. `run_loop.ps1` 프로세스가 있으면 아무것도 하지 않습니다(정상, 종료코드 0).
+2. 없을 때 `state\loop-last-run.txt` 가 **오늘 `pending`** 이거나 오늘 락이 **`sending`/`partial`** 이면
+   **재기동하지 않고** `state\watchdog-alert.txt` 에 `--reconcile` 안내만 남깁니다(종료코드 3).
+   전송 도중 중단된 실행을 자동으로 다시 돌리면 중복 주문 위험이 있기 때문입니다.
+3. 그 밖에는 작업 A 를 `Start-ScheduledTask` 로 띄우고, 그래도 프로세스가 없으면 `run_loop.ps1` 을 직접 시작합니다.
+4. 로그: `logs\watchdog-YYYY-MM-DD.log` (KST 날짜). 정상 확인은 `-Verbose` 일 때만 남깁니다.
+5. 실행기를 **일부러 멈추려면 감시자(작업 C)를 먼저 멈춥니다** — `Disable-ScheduledTask -TaskName kis-us-dual-mom-watchdog`.
+   그대로 두면 5분 안에 다시 떠서 “멈췄는데 왜 돌아?”가 됩니다(다시 켜기: `Enable-ScheduledTask`).
+
+> 하트비트(`state\heartbeat.txt`) 방식은 설계 문서의 제안이지만 `run_loop.ps1` 수정이 필요해 이번 범위에서
+> 제외했습니다(PR #24 와 충돌 방지). 그래서 감시자는 **프로세스 존재**로 생존을 판단합니다.
+
+남은 수동 설정 — BIOS 전원 복구(Power On), Windows 업데이트 활성시간 **23:00~01:00**, UPS, 작업 계정 비밀번호
+만료, 노트북 뚜껑 닫기, 네트워크·시각 — 과 실전 전 검증 10항목은 **`scripts/AUTOSTART-CHECKLIST.md`** 에 있습니다.
+
+이 패키지의 `.ps1` 은 리눅스 작업 환경에서 **문법·구조만** 검증했습니다. 작업 스케줄러 등록과 `powercfg`
+반영은 집 PC 에서 `check_autostart.ps1` 로 확인해야 합니다.
 
 ### 로그·락
 
