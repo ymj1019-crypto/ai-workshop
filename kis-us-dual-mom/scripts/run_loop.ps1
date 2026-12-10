@@ -265,7 +265,11 @@ function Get-LoopState {
     $lastRun = Read-LastRun -Path $lastRunFile
     $target = Get-RunTarget -Day $NowKst
     $isWeekday = Test-Weekday -Day $NowKst
-    $ranToday = ($null -ne $lastRun -and $lastRun.Source -eq "auto" -and $lastRun.Date -eq $todayText)
+    # 2026-12-11 fix: "오늘 실행 완료"는 실제 자동 실행이 끝났을 때만 참이다.
+    # 모드가 plan(forced)이면 점검 실행이므로 완료로 보지 않고,
+    # 종료코드가 pending이면 실행 중이던 것이므로 완료로 보지 않는다.
+    # 이 두 경우를 완료로 오인하면 같은 날 밤 실전 실행을 조용히 건너뛴다.
+    $ranToday = ($null -ne $lastRun -and $lastRun.Source -eq "auto" -and $lastRun.Date -eq $todayText -and $lastRun.Mode -eq "auto" -and $lastRun.Code -ne "pending" -and $lastRun.Code -ne "")
     $lockExists = Test-Path -LiteralPath $lockPath
     $next = Get-NextRunTime -NowKst $NowKst
 
