@@ -58,10 +58,22 @@ function Add-Note {
     [void]$notes.Add($Text)
 }
 
+# powercfg 출력 파싱 정규식 — tests/test_autostart_scripts.py 가 같은 문자열을 읽어 검증한다.
+$PowerAliasHeaderFormat = 'GUID[^:]*:\s*{0}(?![0-9A-Za-z_])'
+$PowerBlockEndPattern = 'GUID[^:]*:'
+$PowerAcDcPattern = '(?i)\b(AC|DC)\b[^:]*:\s*0x([0-9a-f]{1,8})'
+
 function Get-PowerIndex {
-    # powercfg /query 출력에서 별칭(예: STANDBYIDLE) 뒤 첫 두 16진수를 AC·DC 값으로 읽는다.
-    # 출력 언어(한국어/영어)와 무관하게 별칭과 0x 값만 본다. powercfg 는 경고를 표준오류로 내므로
-    # Windows PowerShell 5.1 의 NativeCommandError 를 피하려고 호출부만 'Continue' 로 낮춘다(W-02).
+    # powercfg /query 출력에서 별칭(예: VIDEOIDLE)의 AC·DC 값을 읽는다.
+    # 출력 언어(한국어/영어)와 무관하게 별칭과 AC·DC 라벨, 0x 값만 본다. powercfg 는 경고를
+    # 표준오류로 내므로 Windows PowerShell 5.1 의 NativeCommandError 를 피하려고 호출부만
+    # 'Continue' 로 낮춘다(W-02).
+    # 2026-12-11 수정(집 PC 검증): 값이 '나온 순서'로 AC·DC 를 정하던 방식을 라벨 기준으로 바꿨다.
+    #   설정 블록은 별칭 바로 뒤에 '가능한 최소 설정: 0x00000000' · '가능한 최대 설정: 0xffffffff'
+    #   같은 0x 값이 먼저 나오고(한국어·영어 모두), AC·DC 두 줄의 순서도 판·로케일에 따라 다르다.
+    #   그래서 순서로 읽으면 최소값 0 을 AC 로 집어 '화면 10분'을 '안 함'으로 잘못 보고했고,
+    #   0xffffffff 는 Int32 변환에서 넘쳐 점검 전체를 멈출 수도 있었다.
+    #   → 라벨에 AC/DC 가 있는 줄의 값만 쓰고, 못 읽으면 Found=$false 로 두어 거짓 보고를 막는다.
     param([string]$Sub, [string]$Alias)
     $result = [pscustomobject]@{ Ac = $null; Dc = $null; Found = $false }
     $prevEap = $ErrorActionPreference
@@ -77,21 +89,32 @@ function Get-PowerIndex {
         $ErrorActionPreference = $prevEap
     }
     if ($lines.Count -eq 0) { return $result }
+    $headerPattern = $PowerAliasHeaderFormat -f [regex]::Escape($Alias)
     $start = -1
     for ($i = 0; $i -lt $lines.Count; $i++) {
-        if ($lines[$i] -match ("GUID[^:]*:\s*" + [regex]::Escape($Alias) + "\s*$")) { $start = $i; break }
+        if ($lines[$i] -match $headerPattern) { $start = $i; break }
     }
     if ($start -lt 0) { return $result }
-    $values = @()
+    $ac = $null
+    $dc = $null
     for ($j = $start + 1; $j -lt $lines.Count; $j++) {
-        if ($lines[$j] -match 'GUID[^:]*:') { break }
-        $m = [regex]::Match($lines[$j], '0x[0-9a-fA-F]{8}')
-        if ($m.Success) { $values += [Convert]::ToInt32($m.Value.Substring(2), 16) }
-        if ($values.Count -ge 2) { break }
+        if ($lines[$j] -match $PowerBlockEndPattern) { break }        # 다음 설정·하위 그룹 블록
+        $m = [regex]::Match($lines[$j], $PowerAcDcPattern)
+        if (-not $m.Success) { continue }                             # 최소·최대·증가 값 줄에는 AC/DC 라벨이 없다
+        $value = $null
+        try { $value = [Convert]::ToInt64($m.Groups[2].Value, 16) } catch { $value = $null }
+        if ($null -eq $value) { continue }
+        if ($m.Groups[1].Value.ToUpperInvariant() -eq "AC") {
+            if ($null -eq $ac) { $ac = $value }
+        }
+        else {
+            if ($null -eq $dc) { $dc = $value }
+        }
+        if ($null -ne $ac -and $null -ne $dc) { break }
     }
-    $result.Found = ($values.Count -ge 1)
-    if ($values.Count -ge 1) { $result.Ac = $values[0] }
-    if ($values.Count -ge 2) { $result.Dc = $values[1] }
+    $result.Found = ($null -ne $ac -or $null -ne $dc)
+    $result.Ac = $ac
+    $result.Dc = $dc
     return $result
 }
 
@@ -153,11 +176,18 @@ if ($disk.Found) {
     if ($disk.Ac -eq 0) { Add-Pass "AC 하드디스크 끄기: 안 함" }
     else { Add-Warn ("AC 하드디스크 끄기: " + $disk.Ac + "초 — 0(안 함)으로 바꾸세요") }
 }
+else { Add-Note "하드디스크 끄기 시간을 읽지 못했습니다(powercfg 출력 형식 확인)." }
 $video = Get-PowerIndex -Sub "SUB_VIDEO" -Alias "VIDEOIDLE"
 if ($video.Found) {
     if ($video.Ac -eq 0) { Add-Note "AC 화면 끄기: 안 함(모니터가 계속 켜짐 — 10분 권장)" }
-    else { Add-Pass ("AC 화면 끄기: " + [int]($video.Ac / 60) + "분 (실행은 계속)") }
+    else {
+        $videoText = ""
+        if ($video.Ac -lt 60) { $videoText = $video.Ac.ToString() + "초" }
+        else { $videoText = ([int]($video.Ac / 60)).ToString() + "분" }
+        Add-Pass ("AC 화면 끄기: " + $videoText + " (실행은 계속)")
+    }
 }
+else { Add-Note "화면 끄기 시간을 읽지 못했습니다(powercfg 출력 형식 확인)." }
 $wake = Get-PowerIndex -Sub "SUB_SLEEP" -Alias "RTCWAKE"
 if ($wake.Found) {
     if ($wake.Ac -eq 1) { Add-Pass "절전 해제 타이머: 허용" }
