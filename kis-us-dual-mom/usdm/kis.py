@@ -67,11 +67,30 @@ PATH = {
 
 
 class KISError(RuntimeError):
-    def __init__(self, msg: str, *, rt_cd: str = "", msg_cd: str = "", body: dict | None = None):
+    def __init__(self, msg: str, *, rt_cd: str = "", msg_cd: str = "", body: dict | None = None,
+                 transport: bool = False):
         super().__init__(msg)
         self.rt_cd = rt_cd
         self.msg_cd = msg_cd
         self.body = body or {}
+        # transport=True: 요청이 서버에 닿았는지 알 수 없는 실패(타임아웃·연결 끊김·DNS).
+        # '거부'와 구분해야 전송 루프가 남은 주문을 보내지 않고 멈출 수 있다(F-01).
+        self.transport = transport
+
+
+def _request(call, *args, **kwargs):
+    """requests 호출을 KISError 로 감싼다 — 네트워크 예외로 트레이스백을 내며 죽지 않게.
+
+    트레이스백으로 프로세스가 죽으면 이미 브로커에 접수된 주문이 락도 로그도 없이 남는다
+    (F-01). 여기서 transport=True 로 표시해, 전송 루프가 '거부 1건'이 아니라
+    '결과 미확인 — 전송 중단'으로 다룰 수 있게 한다.
+    """
+    import requests
+
+    try:
+        return call(*args, **kwargs)
+    except requests.RequestException as e:
+        raise KISError(f"네트워크 오류({type(e).__name__}): {e}", transport=True) from e
 
 
 # 매도 TR 교차 시도는 'TR 자체를 쓸 수 없다'는 성격의 응답에서만 한다.
@@ -299,7 +318,7 @@ class KISClient:
             "appkey": self.cfg.account.app_key,
             "appsecret": self.cfg.account.app_secret,
         }
-        r = requests.post(f"{self.host}/oauth2/tokenP", json=body, timeout=self.timeout)
+        r = _request(requests.post, f"{self.host}/oauth2/tokenP", json=body, timeout=self.timeout)
         if r.status_code != 200:
             raise KISError(f"토큰 발급 실패 HTTP {r.status_code}", body=_safe_json(r))
         self._token = r.json().get("access_token", "")
@@ -310,7 +329,8 @@ class KISClient:
         import requests
 
         self._throttle()
-        r = requests.get(f"{self.host}{path}", headers=self._headers(tr_id), params=params, timeout=self.timeout)
+        r = _request(requests.get, f"{self.host}{path}", headers=self._headers(tr_id),
+                     params=params, timeout=self.timeout)
         body = _safe_json(r)
         if r.status_code != 200:
             raise KISError(f"HTTP {r.status_code} {path}", body=body)
@@ -323,7 +343,8 @@ class KISClient:
         import requests
 
         self._throttle()
-        r = requests.post(f"{self.host}{path}", headers=self._headers(tr_id), json=body, timeout=self.timeout)
+        r = _request(requests.post, f"{self.host}{path}", headers=self._headers(tr_id),
+                     json=body, timeout=self.timeout)
         js = _safe_json(r)
         if r.status_code != 200:
             raise KISError(f"HTTP {r.status_code} {path}", body=js)
@@ -553,10 +574,16 @@ class KISClient:
         )
 
     def _order_call(self, tr_id: str, body: dict) -> dict:
-        """주문 1회 호출. HTTP 오류도 '거부' 응답으로 바꿔 호출부가 한 모양으로 판정하게 한다."""
+        """주문 1회 호출. HTTP 오류도 '거부' 응답으로 바꿔 호출부가 한 모양으로 판정하게 한다.
+
+        다만 **결과를 모르는** 네트워크 실패(transport)는 '거부'로 바꾸지 않고 그대로 올린다.
+        거부로 바꾸면 호출부가 다음 주문을 계속 보내, 접수됐을 수도 있는 주문 위에 또 주문한다.
+        """
         try:
             return self._post(PATH["order"], tr_id, body)
         except KISError as e:
+            if getattr(e, "transport", False):
+                raise
             return {"rt_cd": e.rt_cd or "1", "msg_cd": e.msg_cd, "msg1": str(e), "body": e.body}
 
 
