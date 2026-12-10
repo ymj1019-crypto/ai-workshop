@@ -35,7 +35,7 @@
 | `kis-trader-v3/sector.py` | `sector_momentum`(138~150, `min_members=3`), `relative_strength`(153~159), `detect_clusters`(170~184, `min_count=3`), `etf_tradable`/`etf_time_allowed`(86~124), `SECTOR_ETF_MAP_EXAMPLE`(194~198) |
 | `kis-trader-v3/risk.py` | `position_size`(38~72), `sector_cap_ok`(75), `daily_entry_gate`(90), `dd_multiplier`(127), `entry_gate`(171) |
 | `kis-trader-v3/README.md` | 실행기 연결 순서(L1 08:20 250콜 → 감시풀 200~300 → 09:05 B → 5분 L2 5~6콜), `DRY_RUN` 기본, 미확인 4항목 |
-| `kis-trader-v3/test_v3.py` | 2026-12-10 오프라인 실행 **`Ran 76 tests … OK`**(네트워크 0회) |
+| `kis-trader-v3/test_v3.py` | 2026-12-10 오프라인 실행 **`Ran 76 tests … OK`**(네트워크 0회). 섀도 준비 문서는 **96건**(76+20, C 신호 테스트 20건 포함)이라 적었는데 저장소는 76건이다 → **C 트랙 구현·테스트 20건은 집 PC에만 있다** |
 | `miniapp/stock-tracker/app.py` | 섀도 jsonl 파서. 트랙 라벨 `("A","B","B_arrival","C")`(1225), 집계 키 `entries·exits·wins·open·signals·cost_pct·net_pct·mdd_pct·blocked_total`(975~977), C 차단 표기 규칙(1317) |
 
 ### 1.2 저장소에 없어서 라인 인용이 불가능한 것 (지어내지 않음)
@@ -46,6 +46,7 @@
 | `data/sectors.json`(섹터·ETF 매핑 운영판) | **저장소에 없음.** 코드에는 예시 3섹터만(sector.py 194~198) | A 매핑 완비 여부는 검증 항목(§7 U-5) |
 | 12/7~12/10 브리지 원본 jsonl | **저장소에 없음.** 12/7은 `gptdot-kr-shadow-day1-20261207.md`(오전 10:35까지)만 있음 | 4일 연속 0건·`quote_count` 값은 **요청 측 보고값**으로 인용하고, 저장소에서 독립 확인된 12/7 수치와 구분 |
 | `B_arrival` 트랙 정의 | 라벨만 존재(app.py 1225, 12/7 리포트). 모듈·정의 문서 없음 | "B 후보 흐름에서만 발생 가능"까지만 추론으로 적고, 규칙은 단정하지 않음 |
+| C 트랙 구현(`strategy_c_signal`·`addon_regime`·`track_budget`) | `mugeuk-v3-sideways-addon-20261205.md` §7이 **추가 제안**으로만 적었고 저장소에는 없다(테스트 76건 = C 제외) | C 조건식은 설계 문서 기준으로 인용하고, 구현 라인은 러너 확인 항목으로 넘김 |
 
 ---
 
