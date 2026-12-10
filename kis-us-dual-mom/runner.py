@@ -34,12 +34,25 @@
     오늘 주문체결내역(ccnl)에 미체결(nccs_qty>0)이 있으면 보내지 않는다. 무인 스케줄러에서
     미체결 주문을 잔고 0주로 오인해 같은 종목을 또 사는 사고를 막는다. 당일 전송 락만
     --force-resend 로 우회한다(미체결 주문 조회·확인은 다시 보낼 때도 그대로 한다).
+  - 당일 락은 **전송 전에 원자적으로 점유**한다(open "x" = O_EXCL, state="sending"). 검사와
+    기록 사이에 틈이 없어, 창을 두 번 띄우거나 스케줄러와 루프가 겹쳐도 한 실행만 주문을
+    보낸다(다른 실행은 종료코드 12). 전송이 끝나면 같은 파일을 state="done"/"partial" 로
+    갱신하고, 접수·거부 내역은 finally 에서 orders.jsonl 에 먼저 남긴다. 전송 도중 창을 닫거나
+    네트워크가 끊겨도 state="sending"/"partial" 락이 남아 다음 실행을 막는다(사람이
+    --reconcile 로 확인한 뒤 --force-resend).
+  - 계좌 실제 보유가 --nav 와 어긋나면(전략 외 종목 보유 또는 보유 평가액 > NAV×1.05) --send
+    는 주문을 한 건도 보내지 않고 중단한다(종료코드 15). --plan 은 경고만 남긴다.
+  - 실전에서는 총 매도 대금도 상한(원화 상한×2 또는 NAV×1.2 중 큰 쪽)을 넘을 수 없다
+    (종료코드 10). 매도는 현금을 쓰지 않지만, --nav 와 계좌가 어긋난 계획의 폭주를 막는다.
+  - 전송 도중 네트워크 오류로 **결과를 확인하지 못한** 주문이 나오면 남은 주문을 보내지 않고
+    멈춘다(종료코드 16). 접수 여부를 모르는 주문 위에 또 주문하지 않기 위해서다.
   - 미체결 주문 조회 자체가 실패하면(네트워크·API 오류) 확인이 안 된 상태이므로 보내지 않고
     즉시 중단한다(종료코드 13, fail-closed). '모르면 보내지 않는다' — 조회 실패를 경고로 넘기면
     미체결 주문이 있는 채로 같은 종목을 또 사는 사고가 그대로 열린다. 사람이 --reconcile 로
     확인한 뒤 명시적으로 --skip-open-order-check 를 줘야만 이 검사를 건너뛴다.
-  - 검사 순서: ALLOW_LIVE(9) → DRY_RUN(3) → 원화 상한(10) → 당일 락(12) → 미체결 조회(13·12)
-    → 주문가능 조회 실패(14) → 주문가능 부족(11) → 전송.
+  - 검사 순서: ALLOW_LIVE(9) → DRY_RUN(3) → NAV·보유 불일치(15) → 원화 상한(10)
+    → 당일 락(12) → 미체결 조회(13·12) → 주문가능 조회 실패(14) → 주문가능 부족(11)
+    → 원자적 락 점유(12) → 전송(4·16).
   - 주문구분은 지정가(00) 고정, 소수점 없음, 매도 먼저 → 매수.
   - 매도 주문이 1건이라도 거부되면 남은 매수 주문은 보내지 않는다(종료코드 4).
     매도 대금을 전제로 잡힌 매수 예산이 없어진 상태라, 보내면 현금을 넘는 매수가 나간다.
@@ -52,12 +65,14 @@ import datetime as dt
 import json
 import os
 import sys
+import time
 from pathlib import Path
 from typing import NamedTuple
 
 from usdm import strategy
 from usdm.config import load_config
-from usdm.guard import LiveOrderLimitExceeded, buy_requirement_usd, check_live_buy_cap
+from usdm.guard import (LiveOrderLimitExceeded, buy_requirement_usd, check_live_buy_cap,
+                        check_live_sell_cap, nav_holdings_mismatch)
 from usdm.kis import KISClient, KISError, LiveTradingBlocked, parse_buying_power
 from usdm.plan import plan_orders
 
@@ -73,6 +88,8 @@ EXIT_INSUFFICIENT = 11  # 주문가능금액보다 매수 소요가 큼
 EXIT_DUPLICATE_SEND = 12  # 오늘 이미 전송했거나 미체결 주문이 있음
 EXIT_OPEN_ORDER_CHECK_FAILED = 13  # 미체결 주문 조회 실패 — 확인 불가라 fail-closed 중단
 EXIT_BUYING_POWER_CHECK_FAILED = 14  # 주문가능금액 조회 실패 — 확인 불가라 fail-closed 중단
+EXIT_NAV_MISMATCH = 15  # --nav 와 계좌 실제 보유 불일치 — 계획의 분모가 틀려 매도가 폭주한다
+EXIT_SEND_INCOMPLETE = 16  # 전송 중 네트워크 오류 — 일부 주문의 접수 여부 미확인
 
 
 def now_kst() -> dt.datetime:
@@ -200,15 +217,22 @@ def report_buying_power(client, cfg, res: dict, last: dict[str, float], *, out=p
     return BuyingPowerResult(bp, target, None)
 
 
-def send_orders(client, orders, *, out=print) -> list[dict]:
+def send_orders(client, orders, *, out=print, records: list[dict] | None = None) -> list[dict]:
     """매도 → 매수 순서로 전송하고 1건씩 기록한다.
 
     매도가 한 건이라도 거부되면 그 뒤의 매수는 보내지 않는다. 계획의 매수 예산은
     매도 정산대금을 포함해 잡히므로, 매도가 실패한 채 매수를 보내면 현금 범위를 넘는
     주문이 나가고 의도한 비중과 반대 방향의 포지션이 남는다. 매도 실패 시 남은 매수는
     'skipped' 로 기록만 하고, 사람이 --reconcile 로 매도 상태를 확인한 뒤 다시 계획한다.
+
+    records 는 호출부가 넘긴 리스트에 **1건씩 즉시 append** 한다(반환값도 같은 리스트).
+    전송 도중 예외·중단(Ctrl+C·창 닫기)이 나도 이미 접수·거부된 내역을 호출부의
+    finally 가 orders.jsonl 에 남기고 락을 갱신할 수 있게 하기 위해서다(F-01).
+
+    결과를 모르는 네트워크 실패(transport)는 '거부 1건'이 아니라 **전송 중단**이다.
+    접수됐을 수도 있는 주문 위에 다음 주문을 겹쳐 보내지 않도록 즉시 멈춘다.
     """
-    sent: list[dict] = []
+    sent: list[dict] = [] if records is None else records
     sell_failed = False
     for o in orders:
         if o.side == "buy" and sell_failed:
@@ -221,6 +245,12 @@ def send_orders(client, orders, *, out=print) -> list[dict]:
         except LiveTradingBlocked:
             raise
         except KISError as e:
+            if getattr(e, "transport", False):
+                sent.append({"order": o.as_dict(), "ok": False, "transport": True, "odno": "",
+                             "msg": str(e), "resp": {}})
+                out(f"  중단: {o.side} {o.ticker} {o.qty}주 — 네트워크 오류로 접수 여부를"
+                    f" 확인하지 못했습니다({e}). 남은 주문은 보내지 않습니다.")
+                break
             body = {"rt_cd": "1", "msg_cd": e.msg_cd, "msg1": str(e), "body": e.body}
         ok = str(body.get("rt_cd")) == "0"
         sent.append({"order": o.as_dict(), "ok": ok, "odno": (body.get("output") or {}).get("ODNO", ""),
@@ -266,18 +296,118 @@ def read_send_lock(state_dir, day: str) -> dict | None:
     return data if isinstance(data, dict) else {"at": "", "note": "락 파일 형식이 다릅니다"}
 
 
-def write_send_lock(state_dir, day: str, *, sent: list[dict], order_count: int) -> Path:
-    """접수(rt_cd=0) 1건 이상일 때만 당일 락을 남긴다. 호출부가 그 조건을 지킨다."""
+def _order_summary(orders) -> list[dict]:
+    """락 파일에 남길 주문 요약 — Order 객체와 dict 를 모두 받는다."""
+    if isinstance(orders, int):
+        return []
+    out = []
+    for o in orders:
+        get = (lambda k, d=None: o.get(k, d)) if isinstance(o, dict) else (lambda k, d=None: getattr(o, k, d))
+        out.append({"side": get("side", ""), "ticker": get("ticker", ""),
+                    "qty": get("qty", 0), "limit_price": get("limit_price", 0.0)})
+    return out
+
+
+def acquire_send_lock(state_dir, day: str, *, orders, force: bool = False) -> Path | None:
+    """전송 **전에** 당일 락을 원자적으로 점유한다. 이겼을 때만 주문을 보낸다.
+
+    open(..., "x") 는 O_EXCL 이라, 두 프로세스가 같은 순간에 들어와도 하나만 파일을 만든다.
+    이미 파일이 있으면 FileExistsError → None(호출부는 종료코드 12). 검사와 기록 사이에
+    틈이 없어 '창 두 개'나 '스케줄러 + 루프'가 겹쳐도 주문이 두 배로 나가지 않는다.
+
+    force=True(--force-resend)는 사람이 --reconcile 로 확인한 경우다 — 기존 락을 지우고
+    한 번 더 O_EXCL 로 잡는다(그마저 실패하면 다른 실행이 먼저 잡은 것이므로 None).
+    """
     p = send_lock_path(state_dir, day)
     p.parent.mkdir(parents=True, exist_ok=True)
-    ok = [s for s in sent if s.get("ok")]
+    summary = _order_summary(orders)
     payload = {
         "at": now_kst().isoformat(timespec="seconds"),
         "day": day,
+        "state": "sending",
+        "pid": os.getpid(),
+        "orders": len(summary) if summary else (int(orders) if isinstance(orders, int) else 0),
+        "order_list": summary,
+    }
+    text = json.dumps(payload, ensure_ascii=False, indent=2)
+    attempts = 2 if force else 1
+    for i in range(attempts):
+        try:
+            with open(p, "x", encoding="utf-8") as f:
+                f.write(text)
+            return p
+        except FileExistsError:
+            if force and i + 1 < attempts:
+                try:
+                    p.unlink()
+                except FileNotFoundError:
+                    pass
+                except OSError:
+                    return None
+                continue
+            return None
+    return None
+
+
+def release_send_lock(state_dir, day: str) -> bool:
+    """우리가 점유한 'sending' 락을 지운다(아무 주문도 접수·미확인되지 않았을 때만).
+
+    다른 실행이 만든 락은 건드리지 않는다 — pid 와 state 를 확인한 뒤에만 지운다.
+    """
+    p = send_lock_path(state_dir, day)
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if not isinstance(data, dict):
+        return False
+    if data.get("pid") != os.getpid() or data.get("state") != "sending":
+        return False
+    try:
+        p.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _replace_with_retry(tmp: Path, p: Path, *, attempts: int = 3, delay: float = 0.05) -> None:
+    """tmp → p 교체. Windows·OneDrive 동기화에서 잠김(PermissionError)이 나면 짧게 재시도한다.
+
+    같은 저장소 계열에서 이미 겪은 문제(2b2efac)라 락 갱신에도 같은 방어를 둔다.
+    """
+    last: Exception | None = None
+    for i in range(attempts):
+        try:
+            tmp.replace(p)
+            return
+        except PermissionError as e:      # Windows 에서 다른 프로세스가 읽는 중
+            last = e
+            time.sleep(delay * (i + 1))
+    raise last if last is not None else OSError("락 파일 교체 실패")
+
+
+def write_send_lock(state_dir, day: str, *, sent: list[dict], order_count: int,
+                    state: str | None = None) -> Path:
+    """당일 락 파일을 갱신한다(state=sending/done/partial).
+
+    호출부는 (a) 접수 1건 이상이거나 (b) 결과 미확인(transport)이 있을 때만 부른다.
+    그 둘 다 아니면 release_send_lock 으로 점유를 푼다 — 전부 거부된 날은 락을 남기지 않는다.
+    """
+    p = send_lock_path(state_dir, day)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    ok = [s for s in sent if s.get("ok")]
+    unknown = [s for s in sent if s.get("transport")]
+    if state is None:
+        state = "done" if (sent and len(ok) == order_count and not unknown) else "partial"
+    payload = {
+        "at": now_kst().isoformat(timespec="seconds"),
+        "day": day,
+        "state": state,
         "pid": os.getpid(),
         "orders": order_count,
         "accepted": len(ok),
         "rejected": len(sent) - len(ok),
+        "unknown": len(unknown),
         "accepted_orders": [
             {"side": s["order"]["side"], "ticker": s["order"]["ticker"],
              "qty": s["order"]["qty"], "limit_price": s["order"]["limit_price"],
@@ -287,8 +417,36 @@ def write_send_lock(state_dir, day: str, *, sent: list[dict], order_count: int) 
     }
     tmp = p.with_name(p.name + ".tmp")
     tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(p)        # 같은 볼륨 안 교체(Windows 포함)
+    _replace_with_retry(tmp, p)        # 같은 볼륨 안 교체(Windows 포함)
     return p
+
+
+def record_send_results(order_file: Path, sent: list[dict]) -> None:
+    """접수·거부·미확인 내역을 주문 로그에 남긴다. 전송 중 예외가 나도 finally 가 부른다."""
+    if not sent:
+        return
+    order_file.parent.mkdir(parents=True, exist_ok=True)
+    with order_file.open("a", encoding="utf-8") as f:
+        for s in sent:
+            f.write(json.dumps({"at": now_kst().isoformat(), **s}, ensure_ascii=False) + "\n")
+
+
+def finish_send_lock(state_dir, day: str, *, sent: list[dict], order_count: int) -> dict:
+    """전송 후 락 상태를 done/partial 로 확정한다. 아무것도 안 남았으면 점유를 푼다."""
+    ok = [s for s in sent if s.get("ok")]
+    unknown = [s for s in sent if s.get("transport")]
+    if ok or unknown:
+        state = "done" if (len(ok) == order_count and not unknown) else "partial"
+        p = write_send_lock(state_dir, day, sent=sent, order_count=order_count, state=state)
+        tail = f", 미확인 {len(unknown)}건" if unknown else ""
+        print(f"  당일 전송 락: {p} (state={state}, 접수 {len(ok)}건{tail})")
+        return {"path": p, "state": state}
+    if release_send_lock(state_dir, day):
+        if sent:
+            print("  모든 주문이 거부되어 당일 전송 락을 남기지 않았습니다.", file=sys.stderr)
+        else:
+            print("  전송 결과가 0건이라 당일 전송 락을 남기지 않았습니다.", file=sys.stderr)
+    return {"path": None, "state": "none"}
 
 
 def unfilled_orders(client, day: str) -> list[dict]:
@@ -404,6 +562,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{tk} 현재가가 없습니다(가격 파일에 마지막 종가 포함 필요).", file=sys.stderr)
             return EXIT_DATA
 
+    # F-02. 계획의 분모(--nav)와 계좌 실제 보유가 맞는지 — 어긋나면 '목표−현재' 음수가
+    # 커져 그대로 상한 밖 매도가 된다. --plan 은 경고만, --send 는 전송 전에 15로 멈춘다.
+    mismatch = nav_holdings_mismatch(holdings, last, float(nav), set(aliased))
+
     current_w = {tk: (holdings.get(tk, 0) * last[tk]) / nav for tk in set(holdings) | set(aliased)}
     banded = strategy.apply_band(aliased, current_w, band=float(sig["band"]))
 
@@ -429,6 +591,15 @@ def main(argv: list[str] | None = None) -> int:
     }
     print_plan(res, ctx)
 
+    if mismatch is not None:
+        stray = (", 전략 외 " + ", ".join(sorted(mismatch["stray"]))) if mismatch["stray"] else ""
+        print(f"  ⚠ 계좌 보유가 --nav와 맞지 않습니다: 보유 평가 ${mismatch['held_usd']:,.2f}"
+              f" / NAV ${mismatch['nav_usd']:,.2f} ({mismatch['ratio']*100:.0f}%"
+              f", 허용 {100 + mismatch['tolerance']*100:.0f}%{stray})")
+        if not args.send:
+            print(f"  이 상태로 --send 하면 주문을 한 건도 보내지 않고 종료코드 {EXIT_NAV_MISMATCH}"
+                  " 로 멈춥니다.")
+
     # 주문가능금액(표시·경고용). 계획·가드는 --nav 와 원화 상한 그대로다.
     # 결과에는 '조회 실패'가 함께 담겨 --send 단계가 fail-closed(14)로 판단한다.
     bp_result = None
@@ -439,6 +610,7 @@ def main(argv: list[str] | None = None) -> int:
     # 실전이면 계획 단계에서부터 상한을 계산해 보여 준다(--send 전에 미리 알 수 있게).
     # 여기서 넘으면 --send 에서 전송 전에 차단한다(매도 포함 계획 전체).
     cap_info, cap_error = None, None
+    sell_cap_info, sell_cap_error = None, None
     if cfg.env == "live" and res["orders"]:
         try:
             cap_info = check_live_buy_cap(cfg, res["orders"])
@@ -451,6 +623,21 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  실전 상한: 매수 소요 ${cap_info['usd']:,.2f} × {cap_info['rate']:,.2f}원/달러"
                   f" = {cap_info['krw']:,.0f}원 / 상한 {cap_info['limit_krw']:,.0f}원 — 통과"
                   f" (매수 {cap_info['buy_orders']}건 / 전체 {cap_info['orders']}건)")
+        # 매도 대금도 상한을 본다 — 이번 실행이 계좌에 가하는 변화의 크기.
+        try:
+            sell_cap_info = check_live_sell_cap(cfg, res["orders"], nav_usd=nav)
+        except LiveOrderLimitExceeded as e:
+            sell_cap_error = e
+            if not args.send:
+                print(f"  ⚠ 실전 매도 상한 초과: {e}")
+                print(f"  이 계획은 --send 에서 전송 전 차단됩니다(종료코드 {EXIT_LIVE_CAP}).")
+        else:
+            if sell_cap_info["sell_orders"]:
+                print(f"  실전 매도 상한: 매도 대금 ${sell_cap_info['usd']:,.2f}"
+                      f" / 상한 ${sell_cap_info['cap_usd']:,.2f}"
+                      f"(원화×2 ${sell_cap_info['by_krw_usd']:,.2f} · NAV×1.2"
+                      f" ${sell_cap_info['by_nav_usd']:,.2f}) — 통과"
+                      f" (매도 {sell_cap_info['sell_orders']}건)")
 
     record = {
         "at": stamp, "env": cfg.env, "dry_run": cfg.dry_run, "nav": nav,
@@ -459,6 +646,7 @@ def main(argv: list[str] | None = None) -> int:
         "orders": [o.as_dict() for o in res["orders"]],
         "est": {k: res[k] for k in ("sell_proceeds", "buy_spend", "est_fees", "cash_after")},
         "projected_weights": res["projected_weights"],
+        "nav_mismatch": mismatch,
         "buying_power": None if bp is None else {
             "foreign_usd": bp.foreign_usd, "integrated_usd": bp.integrated_usd,
             "applied_usd": bp.applied_usd, "basis": bp.basis, "source": bp.source,
@@ -483,16 +671,33 @@ def main(argv: list[str] | None = None) -> int:
     if cfg.dry_run:
         print("--send 를 받았지만 DRY_RUN=true 입니다. DRY_RUN=false 로 실행해야 전송합니다.", file=sys.stderr)
         return EXIT_DRY_RUN
+    # F-02. --nav 와 계좌 실제 보유의 불일치 — 계획의 분모가 틀렸으므로 매도가 폭주한다.
+    # 보유가 비어 있으면(신규·--holdings 미지정) 판단할 것이 없으므로 통과.
+    if mismatch is not None:
+        stray = (", 전략 외 " + ", ".join(sorted(mismatch["stray"]))) if mismatch["stray"] else ""
+        print(f"차단: 계좌 보유가 --nav와 맞지 않습니다(보유 평가 ${mismatch['held_usd']:,.2f}"
+              f" / NAV ${mismatch['nav_usd']:,.2f}{stray})", file=sys.stderr)
+        print("  목표−현재의 음수가 그대로 매도가 되어, 계좌 규모를 넘는 매도가 나갈 수 있습니다.",
+              file=sys.stderr)
+        print("  전용 계좌가 아니면 --nav 대신 실제 평가액을 쓰고, 전략 종목만 남긴 계좌에서 실행하세요.",
+              file=sys.stderr)
+        print(f"  주문을 한 건도 보내지 않았습니다. (종료코드 {EXIT_NAV_MISMATCH})", file=sys.stderr)
+        return EXIT_NAV_MISMATCH
+
     if cfg.env == "live":
         # 100만 원 상한 — 주문을 한 건도 보내기 전에 계획 전체를 본다.
         for note in cfg.notes:
             print(f"설정 안내: {note}", file=sys.stderr)
         if cap_error is not None:
             raise cap_error
+        if sell_cap_error is not None:
+            raise sell_cap_error
 
     # ---- 전송 전 중복 방지 (ALLOW_LIVE·원화 상한을 통과한 뒤, 주문가능 검사 앞) ----
     # 무인 스케줄러가 하루에 두 번 돌거나, 미체결 주문이 잔고 0주로 보이는 상태에서 같은
-    # 종목을 또 사는 사고를 막는다. 락 파일은 '실제 접수 1건 이상'인 경우에만 남긴다.
+    # 종목을 또 사는 사고를 막는다. 여기서는 '이미 있는 락'을 읽어 막고, 실제 점유는
+    # 모든 검사를 통과한 뒤(전송 직전) acquire_send_lock 의 O_EXCL 로 원자적으로 한다.
+    # 접수 1건이 없으면 finish_send_lock 이 그 점유를 풀어 락을 남기지 않는다.
     #
     # 우회 범위는 둘로 나뉜다(섞지 않는다):
     #   --force-resend          → 당일 전송 락만. 미체결 조회·확인은 그대로 한다(조회 실패는 13).
@@ -505,9 +710,20 @@ def main(argv: list[str] | None = None) -> int:
     else:
         lock = read_send_lock(state_dir, day)
         if lock is not None:
-            print(f"차단: 오늘({day}) 이미 전송한 기록이 있습니다 — {lock_path}"
-                  f" ({lock.get('at', '시각 미상')}, 접수 {lock.get('accepted', '?')}건)."
-                  f" 재전송하려면 --force-resend 를 붙이세요. (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
+            state = str(lock.get("state") or "")
+            if state == "sending":
+                print(f"차단: 오늘({day}) 전송이 진행 중이거나 중단된 기록이 있습니다 — {lock_path}"
+                      f" ({lock.get('at', '시각 미상')}, 점유 pid {lock.get('pid', '?')}).",
+                      file=sys.stderr)
+                print("  이전 실행이 전송 도중 끝났다면 주문이 일부 살아 있을 수 있습니다."
+                      " --reconcile 로 접수·체결을 확인한 뒤 --force-resend 로 다시 보내세요.",
+                      file=sys.stderr)
+            else:
+                print(f"차단: 오늘({day}) 이미 전송한 기록이 있습니다 — {lock_path}"
+                      f" ({lock.get('at', '시각 미상')}, 상태 {state or '?'}"
+                      f", 접수 {lock.get('accepted', '?')}건)."
+                      f" 재전송하려면 --force-resend 를 붙이세요."
+                      f" (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
             return EXIT_DUPLICATE_SEND
 
     if args.skip_open_order_check:
@@ -542,9 +758,11 @@ def main(argv: list[str] | None = None) -> int:
 
     # 마지막 관문 1: 주문가능금액 조회 자체가 실패했으면 한 건도 보내지 않는다(fail-closed).
     # - ALLOW_LIVE(9)·DRY_RUN(3)·원화 상한(10)·당일 중복(12·13)을 통과한 뒤에만 본다(그것들을 대체하지 않는다).
-    # - 보낼 주문이 0건이면 막을 것도 없다(밴드 안이라 사고팔 것이 없는 달).
+    # - 매수 주문이 0건이면 막을 것도 없다(순수 매도 계획의 디리스킹 매도를 주문가능
+    #   조회 실패로 막지 않는다 — W-07. 매도는 현금을 쓰지 않는다).
     # - 조회 대상이 없어 조회하지 않은 경우(target 없음)·조회는 됐는데 0/빈값인 경우는 막지 않는다.
-    if res["orders"] and bp_result is not None and bp_result.error is not None:
+    has_buy = any(o.side == "buy" for o in res["orders"])
+    if has_buy and bp_result is not None and bp_result.error is not None:
         ticker = bp_result.target[0] if bp_result.target else "?"
         print(f"차단: 주문가능금액 조회 실패({ticker}) — {bp_result.error}", file=sys.stderr)
         print("  주문가능금액을 확인하지 못한 상태이므로 주문을 한 건도 보내지 않았습니다(fail-closed).",
@@ -563,24 +781,71 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  NAV·목표비중 또는 주문가능금액을 확인한 뒤 다시 --plan 으로 계획하세요."
                   f" (종료코드 {EXIT_INSUFFICIENT})", file=sys.stderr)
             return EXIT_INSUFFICIENT
+    if not res["orders"]:
+        print("보낼 주문이 없습니다 — 전송하지 않았습니다.")
+        return 0
     if client is None:
         client = KISClient(cfg)
-    sent = send_orders(client, res["orders"])
-    accepted = [s for s in sent if s["ok"]]
-    if accepted:
-        try:
-            written = write_send_lock(state_dir, day, sent=sent, order_count=len(res["orders"]))
-            print(f"  당일 전송 락: {written}")
-        except OSError as e:           # 락을 못 남겨도 주문은 이미 나갔다 — 다음 실행 전에 사람이 본다
-            print(f"  ⚠ 당일 전송 락을 남기지 못했습니다: {e} — 다음 실행 전에 확인하세요.", file=sys.stderr)
-    elif sent:
-        print("  모든 주문이 거부되어 당일 전송 락을 남기지 않았습니다.", file=sys.stderr)
+
+    # ---- 원자적 점유 (전송 전) -------------------------------------------
+    # 검사(위)와 기록(아래) 사이에 원자적 점유가 없으면, 두 프로세스가 같은 순간에
+    # 통과해 주문이 두 배로 나간다. open(..., "x") 로 이긴 실행만 보낸다(F-01).
+    try:
+        lock_path = acquire_send_lock(state_dir, day, orders=res["orders"],
+                                      force=args.force_resend)
+    except OSError as e:
+        # 락을 만들지 못하면 '점유 없이 보내는' 상태가 된다 — fail-closed 로 멈춘다.
+        print(f"차단: 당일 전송 락을 만들지 못했습니다({e}) — {send_lock_path(state_dir, day)}",
+              file=sys.stderr)
+        print("  락 없이 보내면 동시 실행에서 중복 주문이 나갑니다. 주문을 한 건도 보내지 않았습니다."
+              f" (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
+        return EXIT_DUPLICATE_SEND
+    if lock_path is None:
+        print(f"차단: 다른 실행이 오늘({day}) 전송을 점유하고 있습니다 — {lock_path}",
+              file=sys.stderr)
+        print("  창을 두 개 띄웠거나 스케줄러와 루프가 겹쳤을 수 있습니다 — 주문은 한 번만 나가야 합니다.",
+              file=sys.stderr)
+        print("  이전 실행이 남긴 락이면 --reconcile 로 접수·체결을 확인한 뒤 --force-resend 를 쓰세요.",
+              file=sys.stderr)
+        print(f"  (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
+        return EXIT_DUPLICATE_SEND
+    print(f"  당일 전송 점유: {lock_path} (state=sending)")
+
+    # ---- 전송 + 기록 -----------------------------------------------------
+    # send_orders 는 결과를 1건씩 sent 에 append 한다. 도중에 예외·중단(Ctrl+C·창 닫기)이
+    # 나도 finally 가 이미 접수·거부된 내역을 orders.jsonl 에 남기고 락을 done/partial 로
+    # 확정한다 — '주문은 나갔는데 락도 로그도 없는' 상태를 만들지 않는다(F-01).
+    sent: list[dict] = []
     order_file = logdir / f"{now_kst():%Y-%m-%d}-orders.jsonl"
-    with order_file.open("a", encoding="utf-8") as f:
-        for s in sent:
-            f.write(json.dumps({"at": now_kst().isoformat(), **s}, ensure_ascii=False) + "\n")
+    try:
+        returned = send_orders(client, res["orders"], records=sent)
+        if isinstance(returned, list) and returned is not sent:
+            sent = returned          # records 를 무시하는 대체 구현·테스트 호환
+    finally:
+        try:
+            record_send_results(order_file, sent)
+        except OSError as e:          # 로그를 못 남겨도 락 확정과 종료코드는 잃지 않는다
+            print(f"  ⚠ 주문 로그를 남기지 못했습니다: {e} — {order_file}", file=sys.stderr)
+        finally:
+            try:
+                finish_send_lock(state_dir, day, sent=sent, order_count=len(res["orders"]))
+            except OSError as e:     # 락을 못 남겨도 주문은 이미 나갔다 — 다음 실행 전에 사람이 본다
+                print(f"  ⚠ 당일 전송 락을 남기지 못했습니다: {e} — 다음 실행 전에 확인하세요.",
+                      file=sys.stderr)
+
     print(f"주문 로그: {order_file}")
     print("접수(rt_cd=0)는 체결이 아닙니다. --reconcile 로 체결을 확인하세요.")
+    unknown = [s for s in sent if s.get("transport")]
+    if unknown:
+        print(f"\n⚠ 전송 중 네트워크 오류로 접수 여부를 확인하지 못한 주문이 {len(unknown)}건 있습니다."
+              " 남은 주문은 보내지 않았습니다.", file=sys.stderr)
+        for s in unknown:
+            print(f"  미확인: {s['order']['side']} {s['order']['ticker']} {s['order']['qty']}주"
+                  f" — {s.get('msg', '')}", file=sys.stderr)
+        print("  브로커에 접수되었을 수 있습니다. --reconcile 로 접수·체결을 확인하세요."
+              " 당일 락은 partial 로 남겨 두었습니다.", file=sys.stderr)
+        print(f"  (종료코드 {EXIT_SEND_INCOMPLETE})", file=sys.stderr)
+        return EXIT_SEND_INCOMPLETE
     failed_sells = [s for s in sent if s["order"]["side"] == "sell" and not s["ok"]]
     skipped_buys = [s for s in sent if s.get("skipped")]
     if failed_sells:

@@ -19,7 +19,9 @@
     - 종료코드는 runner.py 것을 그대로 돌려준다(작업 스케줄러가 실패를 볼 수 있게).
       runner 종료코드: 0 정상 · 2 데이터 없음 · 3 DRY_RUN=true · 4 매도 거부 ·
       9 실전 잠금 · 10 원화 상한 초과 · 11 주문가능금액 부족 · 12 당일 중복 전송 차단 ·
-      13 미체결 주문 조회 실패(확인 불가, fail-closed — 주문 나가지 않음).
+      13 미체결 주문 조회 실패(확인 불가, fail-closed — 주문 나가지 않음) ·
+      14 주문가능금액 조회 실패(fail-closed) · 15 --nav 와 계좌 보유 불일치(주문 나가지 않음) ·
+      16 전송 중 네트워크 오류(접수 여부 미확인, 락은 partial).
 
 .PARAMETER Plan
   전송 없이 --plan --fetch 로만 실행한다(수동 점검용).
@@ -75,14 +77,24 @@ if (Test-Path -LiteralPath $envFile) {
         if ($t.StartsWith("#")) { continue }
         if ($t -match '^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
             $name = $Matches[1].Trim()
-            $value = $Matches[2].Trim()
-            if ($value.Length -ge 2) {
-                $first = $value.Substring(0, 1)
-                $last = $value.Substring($value.Length - 1, 1)
-                if (($first -eq '"' -and $last -eq '"') -or ($first -eq "'" -and $last -eq "'")) {
-                    $value = $value.Substring(1, $value.Length - 2)
+            $raw = $Matches[2].Trim()
+            # 따옴표 밖 '#' 이후는 주석으로 자른다 — README 예시처럼 'ALLOW_LIVE=true   # ...'
+            # 처럼 값 뒤에 붙은 주석이 값에 섞이면 ALLOW_LIVE 가 조용히 거짓이 된다(W-01).
+            # 따옴표 안의 '#'(예: 비밀번호)은 값의 일부로 남긴다. 따옴표 자체는 구분자라 뺀다.
+            $value = ""
+            $quote = ""
+            for ($i = 0; $i -lt $raw.Length; $i++) {
+                $c = $raw.Substring($i, 1)
+                if ($quote -eq "") {
+                    if ($c -eq '"' -or $c -eq "'") { $quote = $c }
+                    elseif ($c -eq '#') { break }
+                    else { $value += $c }
+                }
+                else {
+                    if ($c -eq $quote) { $quote = "" } else { $value += $c }
                 }
             }
+            $value = $value.Trim()
             Set-Item -Path ("Env:" + $name) -Value $value
         }
     }
@@ -137,15 +149,22 @@ Write-RunLog ("명령: {0} {1}" -f $Python, ($runnerArgs -join " "))
 # ---- 실행 ----------------------------------------------------------------
 $exitCode = 1
 $stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+$prevEap = $ErrorActionPreference
+# native 명령(python)의 stderr 를 2>&1 로 받을 때 $ErrorActionPreference='Stop' 이면
+# NativeCommandError 로 끊겨 종료코드가 1 로 뭉개진다(PS 5.1). runner 는 차단 사유를 모두
+# stderr 로 내므로, 호출부만 'Continue' 로 낮추고 finally 에서 원래 값으로 되돌린다(W-02,
+# run_loop.ps1 과 같은 패턴). 이 가드가 없으면 12·13·15 같은 '주문 안 나감' 코드가 1(실행 오류)로 보인다.
+$ErrorActionPreference = "Continue"
 try {
     & $Python @runnerArgs 2>&1 | ForEach-Object { Write-RunLog ([string]$_) }
-    $exitCode = $LASTEXITCODE
+    if ($null -ne $LASTEXITCODE) { $exitCode = [int]$LASTEXITCODE } else { $exitCode = 0 }
 }
 catch {
     Write-RunLog ("실행 오류: " + $_.Exception.Message)
     $exitCode = 1
 }
 finally {
+    $ErrorActionPreference = $prevEap
     $stopwatch.Stop()
 }
 

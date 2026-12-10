@@ -163,14 +163,24 @@ function Read-DotEnv {
         if ($t.StartsWith("#")) { continue }
         if ($t -match '^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$') {
             $name = $Matches[1].Trim()
-            $value = $Matches[2].Trim()
-            if ($value.Length -ge 2) {
-                $first = $value.Substring(0, 1)
-                $last = $value.Substring($value.Length - 1, 1)
-                if (($first -eq '"' -and $last -eq '"') -or ($first -eq "'" -and $last -eq "'")) {
-                    $value = $value.Substring(1, $value.Length - 2)
+            $raw = $Matches[2].Trim()
+            # 따옴표 밖 '#' 이후는 주석으로 자른다 — 'ALLOW_LIVE=true   # ...' 처럼 값 뒤에
+            # 붙은 주석이 값에 섞이면 ALLOW_LIVE 가 조용히 거짓이 된다(W-01).
+            # 따옴표 안의 '#'(예: 비밀번호)은 값의 일부로 남긴다. 따옴표 자체는 구분자라 뺀다.
+            $value = ""
+            $quote = ""
+            for ($i = 0; $i -lt $raw.Length; $i++) {
+                $c = $raw.Substring($i, 1)
+                if ($quote -eq "") {
+                    if ($c -eq '"' -or $c -eq "'") { $quote = $c }
+                    elseif ($c -eq '#') { break }
+                    else { $value += $c }
+                }
+                else {
+                    if ($c -eq $quote) { $quote = "" } else { $value += $c }
                 }
             }
+            $value = $value.Trim()
             $map[$name] = $value
         }
     }
@@ -199,11 +209,13 @@ function Get-ExitText {
         "3" { return "드라이런 — DRY_RUN=true 라 전송하지 않았습니다 (주문 나가지 않음)" }
         "4" { return "매도 거부 — 남은 매수를 보내지 않았습니다. --reconcile 로 매도 상태를 확인하세요" }
         "9" { return "실전 잠금 — ALLOW_LIVE 가 없거나 거짓이라 주문이 나가지 않았습니다" }
-        "10" { return "원화 상한 초과 — 매수 소요가 100만 원을 넘어 주문을 하나도 보내지 않았습니다" }
+        "10" { return "원화 상한 초과 — 실전 주문 대금(매수 소요 또는 매도 대금)이 상한을 넘어 주문을 하나도 보내지 않았습니다" }
         "11" { return "주문가능금액 부족 — 계획 매수 소요가 주문가능을 넘어 보내지 않았습니다" }
         "12" { return "당일 중복 차단 — 오늘 이미 전송했거나 미체결 주문이 있어 보내지 않았습니다" }
         "13" { return "미체결 조회 실패 — 확인할 수 없어 fail-closed 로 멈췄습니다 (주문 나가지 않음)" }
         "14" { return "주문가능 조회 실패 — 확인할 수 없어 fail-closed 로 멈췄습니다 (주문 나가지 않음)" }
+        "15" { return "NAV·보유 불일치 — --nav 와 계좌 실제 보유가 맞지 않아 주문을 보내지 않았습니다" }
+        "16" { return "전송 중 중단 — 네트워크 오류로 일부 주문의 접수 여부를 확인하지 못했습니다. --reconcile 로 확인하세요" }
         default { return "알 수 없는 종료코드 — logs\YYYY-MM-DD.log 를 확인하세요" }
     }
 }
