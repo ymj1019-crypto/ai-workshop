@@ -24,17 +24,22 @@
   - 실전 매수 소요(매수대금+수수료) × 환율이 원화 상한(기본·절대 1,000,000원)을 넘으면
     주문을 한 건도 보내지 않고 중단한다(종료코드 10). 매도 포함 계획 전체가 멈춘다.
   - --fetch 로 주문가능금액(psamount)을 읽었고 그 금액이 계획의 매수 소요보다 작으면,
-    전송 직전에 한 건도 보내지 않고 중단한다(종료코드 11). 조회 실패·0/빈값은 막지 않고
-    경고만 남긴다(외화 $0은 통합증거금 계좌에서 정상). 이 검사는 ALLOW_LIVE·원화 상한
-    **다음**에 오며 그 둘을 대체하지 않는다. 계획의 기준 자본은 여전히 --nav(또는 잔고)다.
+    전송 직전에 한 건도 보내지 않고 중단한다(종료코드 11). 조회는 성공했는데 0/빈값이면
+    막지 않고 경고만 남긴다(외화 $0은 통합증거금 계좌에서 정상). 이 검사는 ALLOW_LIVE·원화
+    상한 **다음**에 오며 그 둘을 대체하지 않는다. 계획의 기준 자본은 여전히 --nav(또는 잔고)다.
+  - 주문가능금액 조회 자체가 예외로 실패하면(네트워크·API 오류) --send 는 보내지 않고 즉시
+    중단한다(종료코드 14, fail-closed). --plan 은 기존처럼 경고만 남기고 --nav 기준 미리보기를
+    이어간다. 조회 대상 자체가 없는 경우(buying_power_target 이 빈 문자열)는 이 검사에서 뺀다.
   - 같은 날 두 번 전송하지 않는다(종료코드 12). state/live-send-YYYY-MM-DD.lock 이 있거나,
     오늘 주문체결내역(ccnl)에 미체결(nccs_qty>0)이 있으면 보내지 않는다. 무인 스케줄러에서
-    미체결 주문을 잔고 0주로 오인해 같은 종목을 또 사는 사고를 막는다. --force-resend 로만
-    우회한다.
+    미체결 주문을 잔고 0주로 오인해 같은 종목을 또 사는 사고를 막는다. 당일 전송 락만
+    --force-resend 로 우회한다(미체결 주문 조회·확인은 다시 보낼 때도 그대로 한다).
   - 미체결 주문 조회 자체가 실패하면(네트워크·API 오류) 확인이 안 된 상태이므로 보내지 않고
     즉시 중단한다(종료코드 13, fail-closed). '모르면 보내지 않는다' — 조회 실패를 경고로 넘기면
-    미체결 주문이 있는 채로 같은 종목을 또 사는 사고가 그대로 열린다.
-  - 검사 순서: ALLOW_LIVE(9) → 원화 상한(10) → 당일 중복(12, 조회 실패는 13) → 주문가능(11) → 전송.
+    미체결 주문이 있는 채로 같은 종목을 또 사는 사고가 그대로 열린다. 사람이 --reconcile 로
+    확인한 뒤 명시적으로 --skip-open-order-check 를 줘야만 이 검사를 건너뛴다.
+  - 검사 순서: ALLOW_LIVE(9) → DRY_RUN(3) → 원화 상한(10) → 당일 락(12) → 미체결 조회(13·12)
+    → 주문가능 조회 실패(14) → 주문가능 부족(11) → 전송.
   - 주문구분은 지정가(00) 고정, 소수점 없음, 매도 먼저 → 매수.
   - 매도 주문이 1건이라도 거부되면 남은 매수 주문은 보내지 않는다(종료코드 4).
     매도 대금을 전제로 잡힌 매수 예산이 없어진 상태라, 보내면 현금을 넘는 매수가 나간다.
@@ -48,6 +53,7 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from usdm import strategy
 from usdm.config import load_config
@@ -66,6 +72,7 @@ EXIT_LIVE_CAP = 10   # 실전 매수 소요가 원화 상한 초과
 EXIT_INSUFFICIENT = 11  # 주문가능금액보다 매수 소요가 큼
 EXIT_DUPLICATE_SEND = 12  # 오늘 이미 전송했거나 미체결 주문이 있음
 EXIT_OPEN_ORDER_CHECK_FAILED = 13  # 미체결 주문 조회 실패 — 확인 불가라 fail-closed 중단
+EXIT_BUYING_POWER_CHECK_FAILED = 14  # 주문가능금액 조회 실패 — 확인 불가라 fail-closed 중단
 
 
 def now_kst() -> dt.datetime:
@@ -148,22 +155,41 @@ def buying_power_line(bp) -> str:
     return f"주문가능: 외화 {usd(bp.foreign_usd)} / 통합 {usd(bp.integrated_usd)} → {tail}"
 
 
-def report_buying_power(client, cfg, res: dict, last: dict[str, float], *, out=print):
+class BuyingPowerResult(NamedTuple):
+    """주문가능금액 조회 결과 — 값과 함께 '조회했는지 / 실패했는지'를 나른다.
+
+    bp     : 파싱된 주문가능금액(조회 성공 시). 실패·미조회면 None.
+    target : 실제로 조회한 (종목, 단가, 거래소). 조회 대상이 없어 조회하지 않았으면 None.
+    error  : 조회가 예외로 끝났으면 그 사유. 성공·미조회면 None.
+
+    `bp is None` 만으로는 '조회 실패'와 '조회 대상 없음'·'전부 0/빈값'을 구별할 수 없다.
+    --send 의 fail-closed(종료코드 14)는 error 로만 판단한다 — 대상이 없어 조회하지 않은
+    경우와, 조회는 됐지만 0/빈값인 경우는 막지 않는다(기존 동작 유지).
+    """
+    bp: object | None
+    target: tuple[str, float, str] | None
+    error: str | None
+
+
+def report_buying_power(client, cfg, res: dict, last: dict[str, float], *, out=print) -> BuyingPowerResult:
     """주문가능금액을 한 줄로 보여 주고, 계획 매수 소요가 넘으면 경고만 한다(중단 없음).
 
     이 값은 **표시·경고용**이다. 계획의 기준 자본(--nav/잔고)과 실전 가드
     (ALLOW_LIVE·원화 상한)는 그대로 두며, 이 값이 상한을 대체하거나 우회하지 않는다.
-    조회에 실패해도 계획을 죽이지 않는다 — 조용히 넘어가지 않고 한 줄만 남긴다.
+    조회에 실패해도 이 함수는 계획을 죽이지 않는다 — 조용히 넘어가지 않고 한 줄만 남기고,
+    실패 사실은 결과(error)에 담아 --send 단계가 fail-closed(종료코드 14)로 판단하게 한다.
     """
     ticker, price, excg = buying_power_target(cfg, res, last)
     if not ticker:
-        return None
+        return BuyingPowerResult(None, None, None)   # 조회 대상 자체가 없음 — 검사 대상 아님
+    target = (ticker, price, excg)
     try:
         output = client.psamount(ticker, price, excg)
         bp = parse_buying_power(output, price=price)
     except Exception as e:      # 조회 실패로 자동매매가 통째로 죽으면 안 된다
-        out(f"  주문가능 조회 실패({ticker}): {e} — 계획은 --nav 기준으로 계속합니다.")
-        return None
+        out(f"  주문가능 조회 실패({ticker}): {e} — 계획은 --nav 기준으로 계속합니다."
+            f" (--send 는 종료코드 {EXIT_BUYING_POWER_CHECK_FAILED} 로 중단)")
+        return BuyingPowerResult(None, target, str(e))
     out("  " + buying_power_line(bp))
     need = buy_requirement_usd(res["orders"])
     if bp.applied_usd <= 0:
@@ -171,7 +197,7 @@ def report_buying_power(client, cfg, res: dict, last: dict[str, float], *, out=p
     elif need > bp.applied_usd:
         out(f"  ⚠ 계획 매수 소요 ${need:,.2f}(수수료 포함) > 주문가능 ${bp.applied_usd:,.2f}"
             f" — 주문이 거부될 수 있습니다(전송 시 종료코드 {EXIT_INSUFFICIENT}로 차단, 계획 자체는 그대로).")
-    return bp
+    return BuyingPowerResult(bp, target, None)
 
 
 def send_orders(client, orders, *, out=print) -> list[dict]:
@@ -301,7 +327,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--state-dir", default=str(ROOT / "state"),
                    help="당일 전송 락 파일(state/live-send-YYYY-MM-DD.lock) 위치")
     p.add_argument("--force-resend", action="store_true",
-                   help="당일 전송 락·미체결 검사를 무시하고 다시 보낸다(기본은 차단, 미체결 조회 실패 13 도 건너뜀)")
+                   help="당일 전송 락(state/live-send-YYYY-MM-DD.lock)만 건너뛴다"
+                        " — 미체결 주문 조회·확인(및 조회 실패 13)은 그대로 한다")
+    p.add_argument("--skip-open-order-check", action="store_true",
+                   help="미체결 주문 확인(조회·미체결 유무, 조회 실패 13)까지 건너뛴다"
+                        " — 사람이 --reconcile 로 확인한 뒤에만 쓰세요(위험, 당일 락은 그대로 적용)")
     args = p.parse_args(argv)
 
     cfg = load_config(args.config, env=args.env)
@@ -400,9 +430,11 @@ def main(argv: list[str] | None = None) -> int:
     print_plan(res, ctx)
 
     # 주문가능금액(표시·경고용). 계획·가드는 --nav 와 원화 상한 그대로다.
-    bp = None
+    # 결과에는 '조회 실패'가 함께 담겨 --send 단계가 fail-closed(14)로 판단한다.
+    bp_result = None
     if client is not None:
-        bp = report_buying_power(client, cfg, res, last)
+        bp_result = report_buying_power(client, cfg, res, last)
+    bp = None if bp_result is None else bp_result.bp
 
     # 실전이면 계획 단계에서부터 상한을 계산해 보여 준다(--send 전에 미리 알 수 있게).
     # 여기서 넘으면 --send 에서 전송 전에 차단한다(매도 포함 계획 전체).
@@ -461,10 +493,15 @@ def main(argv: list[str] | None = None) -> int:
     # ---- 전송 전 중복 방지 (ALLOW_LIVE·원화 상한을 통과한 뒤, 주문가능 검사 앞) ----
     # 무인 스케줄러가 하루에 두 번 돌거나, 미체결 주문이 잔고 0주로 보이는 상태에서 같은
     # 종목을 또 사는 사고를 막는다. 락 파일은 '실제 접수 1건 이상'인 경우에만 남긴다.
+    #
+    # 우회 범위는 둘로 나뉜다(섞지 않는다):
+    #   --force-resend          → 당일 전송 락만. 미체결 조회·확인은 그대로 한다(조회 실패는 13).
+    #   --skip-open-order-check → 미체결 조회·확인만. 락은 그대로 본다(사람이 확인한 뒤 명시적으로).
     day = now_kst().strftime("%Y%m%d")
     lock_path = send_lock_path(state_dir, day)
     if args.force_resend:
-        print(f"  --force-resend: 당일 전송 락·미체결 검사를 건너뜁니다(락 {lock_path}).", file=sys.stderr)
+        print(f"  --force-resend: 당일 전송 락만 건너뜁니다(락 {lock_path}) — 미체결 확인은 그대로 합니다.",
+              file=sys.stderr)
     else:
         lock = read_send_lock(state_dir, day)
         if lock is not None:
@@ -472,10 +509,16 @@ def main(argv: list[str] | None = None) -> int:
                   f" ({lock.get('at', '시각 미상')}, 접수 {lock.get('accepted', '?')}건)."
                   f" 재전송하려면 --force-resend 를 붙이세요. (종료코드 {EXIT_DUPLICATE_SEND})", file=sys.stderr)
             return EXIT_DUPLICATE_SEND
+
+    if args.skip_open_order_check:
+        print("  --skip-open-order-check: 미체결 주문 확인을 건너뜁니다"
+              " — --reconcile 로 확인한 경우에만 쓰세요(당일 락은 그대로 적용).", file=sys.stderr)
+    else:
         if client is None:
             client = KISClient(cfg)
         # fail-closed: 미체결을 확인하지 못하면 보내지 않는다. 경고만 남기고 진행하면
         # 미체결 주문이 잔고 0주로 보이는 상태에서 같은 종목을 또 사는 사고가 열린다.
+        # --force-resend(재전송)도 이 검사를 건너뛰지 않는다 — 락만 우회한다.
         try:
             pending = unfilled_orders(client, day)
         except Exception as e:
@@ -483,7 +526,7 @@ def main(argv: list[str] | None = None) -> int:
             print("  오늘 주문 중 미체결이 있는지 확인하지 못했습니다"
                   " — 주문을 한 건도 보내지 않았습니다.", file=sys.stderr)
             print("  --reconcile 로 체결·미체결을 확인한 뒤 다시 --plan 으로 계획하세요."
-                  " 확인 없이 정말 보내려면 --force-resend.", file=sys.stderr)
+                  " 확인 없이 정말 보내려면 --skip-open-order-check.", file=sys.stderr)
             print(f"  (종료코드 {EXIT_OPEN_ORDER_CHECK_FAILED})", file=sys.stderr)
             return EXIT_OPEN_ORDER_CHECK_FAILED
         if pending:
@@ -493,12 +536,25 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  미체결: {r['ticker']} {r['side']} 주문 {r['ordered']} / 미체결 {r['unfilled']}"
                       f" (주문번호 {r['odno']}, {r['status']})", file=sys.stderr)
             print("  --reconcile 로 체결·미체결을 확인한 뒤 다시 계획하세요."
-                  " 정말 다시 보내려면 --force-resend.", file=sys.stderr)
+                  " 확인한 미체결이 문제없다고 판단되면 --skip-open-order-check 로 이 검사만 건너뛸 수 있습니다.",
+                  file=sys.stderr)
             return EXIT_DUPLICATE_SEND
 
-    # 마지막 관문: 조회된 주문가능금액보다 매수 소요가 크면 한 건도 보내지 않는다.
-    # - ALLOW_LIVE(9)·원화 상한(10)·당일 중복(12·13)을 통과한 뒤에만 본다(그 셋을 대체하지 않는다).
-    # - 조회 실패·0/빈값(외화 $0 은 통합증거금 계좌에서 정상)은 막지 않는다.
+    # 마지막 관문 1: 주문가능금액 조회 자체가 실패했으면 한 건도 보내지 않는다(fail-closed).
+    # - ALLOW_LIVE(9)·DRY_RUN(3)·원화 상한(10)·당일 중복(12·13)을 통과한 뒤에만 본다(그것들을 대체하지 않는다).
+    # - 보낼 주문이 0건이면 막을 것도 없다(밴드 안이라 사고팔 것이 없는 달).
+    # - 조회 대상이 없어 조회하지 않은 경우(target 없음)·조회는 됐는데 0/빈값인 경우는 막지 않는다.
+    if res["orders"] and bp_result is not None and bp_result.error is not None:
+        ticker = bp_result.target[0] if bp_result.target else "?"
+        print(f"차단: 주문가능금액 조회 실패({ticker}) — {bp_result.error}", file=sys.stderr)
+        print("  주문가능금액을 확인하지 못한 상태이므로 주문을 한 건도 보내지 않았습니다(fail-closed).",
+              file=sys.stderr)
+        print("  네트워크·API 상태를 확인한 뒤 다시 --plan 으로 주문가능금액을 조회하세요."
+              f" (종료코드 {EXIT_BUYING_POWER_CHECK_FAILED})", file=sys.stderr)
+        return EXIT_BUYING_POWER_CHECK_FAILED
+
+    # 마지막 관문 2: 조회된 주문가능금액보다 매수 소요가 크면 한 건도 보내지 않는다.
+    # - 조회 실패는 위에서 14 로 끝났고, 여기서는 0/빈값(외화 $0 은 통합증거금 계좌에서 정상)을 막지 않는다.
     if bp is not None and bp.applied_usd > 0:
         need = buy_requirement_usd(res["orders"])
         if need > bp.applied_usd:

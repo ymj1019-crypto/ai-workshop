@@ -6,7 +6,7 @@
   - KST 계산: Korea Standard Time 변환 API 사용(시스템 표준시간대 무관), 평일 판정, 23:40 목표
   - 실행 경로: run_daily.ps1 호출, --send 를 직접 부르지 않음(전송 판단은 runner 소관)
   - 안전 상태 표시: 당일 락(live-send-YYYY-MM-DD.lock) · .env(KIS_ENV/DRY_RUN/ALLOW_LIVE/USD_NAV)
-  - 종료코드 0/2/3/4/9/10/11/12/13 한글 설명 존재
+  - 종료코드 0/2/3/4/9/10/11/12/13/14 한글 설명 존재
   - 괄호 짝(문자열·주석 제거 후) 균형 — PS 파서 없이 잡을 수 있는 문법 사고
   - cmd: chcp 65001 · title · pause · %~dp0 · run_loop.ps1 호출 · 하드코딩 경로 없음
   - README: .cmd 사용법과 바탕화면 바로가기(WScript.Shell) 안내
@@ -217,7 +217,7 @@ class TestRunLoopSafety(unittest.TestCase):
 
 
 class TestExitCodeMapping(unittest.TestCase):
-    """종료코드 0/2/3/4/9/10/11/12/13 이 콘솔에 한글 설명으로 나와야 한다."""
+    """종료코드 0/2/3/4/9/10/11/12/13/14 이 콘솔에 한글 설명으로 나와야 한다."""
 
     def setUp(self):
         body = _text(LOOP)
@@ -225,13 +225,13 @@ class TestExitCodeMapping(unittest.TestCase):
         self.block = body[start:body.index("function Read-LastRun")]
 
     def test_all_codes_have_korean_text(self):
-        for code in ("0", "2", "3", "4", "9", "10", "11", "12", "13"):
+        for code in ("0", "2", "3", "4", "9", "10", "11", "12", "13", "14"):
             m = re.search(r'"%s"\s*\{\s*return\s*"([^"]+)"' % code, self.block)
             self.assertIsNotNone(m, f"종료코드 {code} 설명이 없음")
             self.assertTrue(re.search(r"[\uac00-\ud7a3]", m.group(1)), f"종료코드 {code} 설명에 한글이 없음")
 
     def test_safety_codes_say_no_order(self):
-        for code in ("9", "10", "11", "12", "13"):
+        for code in ("9", "10", "11", "12", "13", "14"):
             m = re.search(r'"%s"\s*\{\s*return\s*"([^"]+)"' % code, self.block)
             self.assertIn("주문", m.group(1), f"종료코드 {code} 설명에 주문 언급이 없음")
 
