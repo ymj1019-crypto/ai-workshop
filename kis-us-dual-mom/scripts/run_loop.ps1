@@ -16,7 +16,7 @@
     - -Plan 을 주면 ALLOW_LIVE 와 무관하게 --plan 으로만 돈다(점검용).
     - 전송 여부·안전 검사는 run_daily.ps1 과 runner.py 가 그대로 한다. 이 스크립트는 시각만 본다.
       ALLOW_LIVE 가 없으면 run_daily.ps1 이 --plan 으로 내려가고, 원화 상한(10)·주문가능(11)·
-      당일 중복(12)·미체결 조회 실패(13) 같은 안전 가드는 runner 가 그대로 판단한다.
+      당일 중복(12)·미체결 조회 실패(13)·주문가능 조회 실패(14) 같은 안전 가드는 runner 가 그대로 판단한다.
 
   시각 계산
     - Windows 시스템 표준시간대와 무관하게 Korea Standard Time(UTC+9)으로 변환해 KST 요일·시각을
@@ -203,6 +203,7 @@ function Get-ExitText {
         "11" { return "주문가능금액 부족 — 계획 매수 소요가 주문가능을 넘어 보내지 않았습니다" }
         "12" { return "당일 중복 차단 — 오늘 이미 전송했거나 미체결 주문이 있어 보내지 않았습니다" }
         "13" { return "미체결 조회 실패 — 확인할 수 없어 fail-closed 로 멈췄습니다 (주문 나가지 않음)" }
+        "14" { return "주문가능 조회 실패 — 확인할 수 없어 fail-closed 로 멈췄습니다 (주문 나가지 않음)" }
         default { return "알 수 없는 종료코드 — logs\YYYY-MM-DD.log 를 확인하세요" }
     }
 }

@@ -8,7 +8,9 @@
   - runner: --plan 주문가능 줄, 조회 실패 시 한 줄 경고, --send 전 주문가능 초과 차단(exit 11)
     및 기존 가드(ALLOW_LIVE 9 · 원화 상한 10) 뒤에 온다는 순서
   - runner: 당일 중복 전송 차단(exit 12)과 미체결 조회 실패 시 fail-closed 중단(exit 13)
-    — 정상 조회·미체결 있음·네트워크/API 예외·--force-resend 우회·검사 순서
+    — 정상 조회·미체결 있음·네트워크/API 예외·--force-resend 는 락만 우회·검사 순서
+  - runner: --send 에서 주문가능금액(psamount) 조회 실패 시 fail-closed 중단(exit 14)
+    — --plan 은 경고만, 0/빈값·조회 대상 없음은 막지 않음(0/빈값), 검사 순서
 
 실행: python3 -m unittest discover -s tests  (kis-us-dual-mom 폴더에서)
 네트워크·실 KIS 호출 없음.
@@ -417,12 +419,18 @@ class TestSendBuyingPowerGuard(RunnerHarness):
         self.assertEqual(code, 0)
         send.assert_called_once()
 
-    def test_send_proceeds_when_query_fails(self):
+    def test_send_blocked_when_query_fails(self):
+        # fail-closed(14): 주문가능금액을 확인하지 못했으면 보내지 않는다.
         fake, _ = fake_kis(error=KISError("HTTP 500 /inquire-psamount"))
-        with mock.patch.object(runner, "send_orders", return_value=[]) as send:
-            code, _, _ = self.run_main(["--send", "--nav", "7500"], fake, DRY_RUN="false")
-        self.assertEqual(code, 0)
-        send.assert_called_once()
+        with mock.patch.object(runner, "send_orders") as send:
+            code, _, err = self.run_main(["--send", "--nav", "7500"], fake, DRY_RUN="false")
+        self.assertEqual(code, runner.EXIT_BUYING_POWER_CHECK_FAILED)
+        self.assertEqual(code, 14)
+        send.assert_not_called()                                   # 한 건도 안 나간다
+        self.assertIn("주문가능금액 조회 실패", err)
+        self.assertIn("HTTP 500", err)
+        self.assertIn("주문을 한 건도 보내지 않았습니다", err)
+        self.assertIn("14", err)
 
     def test_live_lock_still_comes_first(self):
         # ALLOW_LIVE 없음(exit 9)은 주문가능 부족(exit 11)보다 먼저다.
@@ -567,7 +575,7 @@ class TestDuplicateSendGuard(RunnerHarness):
         self.assertIn("HTTP 500", err)
         self.assertIn("주문을 한 건도 보내지 않았습니다", err)
         self.assertIn("--reconcile", err)
-        self.assertIn("--force-resend", err)
+        self.assertIn("--skip-open-order-check", err)
         self.assertIn("13", err)
         self.assertNotIn("그대로 진행", err)                       # 예전 fail-open 문구가 남지 않는다
 
@@ -603,28 +611,41 @@ class TestDuplicateSendGuard(RunnerHarness):
         send.assert_called_once()
         self.assertEqual(made["client"].ccnl_calls, [self.day()])   # 오늘 날짜로 한 번 조회
 
-    def test_force_resend_skips_unfilled_query_failure(self):
-        # --force-resend 는 락과 함께 미체결 조회도 건너뛰므로 조회 실패가 막지 않는다(기존 의미 유지).
+    def test_force_resend_still_checks_unfilled_and_blocks_on_failure(self):
+        # --force-resend 는 당일 락만 우회한다 — 미체결 조회는 그대로 하고, 조회 실패는 13 으로 막는다.
         fake, made = fake_kis({"frcr_ord_psbl_amt1": "1000000"},
                               ccnl_error=KISError("HTTP 500 /inquire-ccnl"))
+        with mock.patch.object(runner, "send_orders") as send:
+            code, _, err = self.run_main(["--send", "--nav", "7500", "--force-resend"],
+                                         fake, DRY_RUN="false")
+        self.assertEqual(code, runner.EXIT_OPEN_ORDER_CHECK_FAILED)
+        self.assertEqual(code, 13)
+        send.assert_not_called()
+        self.assertEqual(made["client"].ccnl_calls, [self.day()])  # 조회를 건너뛰지 않는다
+        self.assertIn("미체결 주문 조회 실패", err)
+
+    def test_force_resend_still_blocks_on_unfilled_rows(self):
+        rows = [{"odno": "O7", "pdno": "SPYM", "nccs_qty": "6", "ft_ord_qty": "6",
+                 "prcs_stat_name": "접수", "sll_buy_dvsn_cd_name": "매수"}]
+        fake, made = fake_kis({"frcr_ord_psbl_amt1": "1000000"}, ccnl_rows=rows)
+        with mock.patch.object(runner, "send_orders") as send:
+            code, _, err = self.run_main(["--send", "--nav", "7500", "--force-resend"],
+                                         fake, DRY_RUN="false")
+        self.assertEqual(code, runner.EXIT_DUPLICATE_SEND)
+        self.assertEqual(code, 12)
+        send.assert_not_called()
+        self.assertEqual(made["client"].ccnl_calls, [self.day()])
+        self.assertIn("--skip-open-order-check", err)
+
+    def test_force_resend_without_pending_still_sends(self):
+        # 락은 우회하고, 미체결 0건 확인까지 마쳤으면 보낸다(재전송의 원래 쓰임새).
+        fake, made = fake_kis({"frcr_ord_psbl_amt1": "1000000"}, ccnl_rows=[])
         with mock.patch.object(runner, "send_orders", return_value=[accepted_order()]) as send:
             code, _, err = self.run_main(["--send", "--nav", "7500", "--force-resend"],
                                          fake, DRY_RUN="false")
         self.assertEqual(code, 0)
         send.assert_called_once()
-        self.assertEqual(made["client"].ccnl_calls, [])            # 조회 자체를 하지 않는다
-        self.assertIn("--force-resend", err)
-
-    def test_force_resend_skips_unfilled_rows(self):
-        rows = [{"odno": "O7", "pdno": "SPYM", "nccs_qty": "6", "ft_ord_qty": "6",
-                 "prcs_stat_name": "접수", "sll_buy_dvsn_cd_name": "매수"}]
-        fake, made = fake_kis({"frcr_ord_psbl_amt1": "1000000"}, ccnl_rows=rows)
-        with mock.patch.object(runner, "send_orders", return_value=[accepted_order()]) as send:
-            code, _, _ = self.run_main(["--send", "--nav", "7500", "--force-resend"],
-                                       fake, DRY_RUN="false")
-        self.assertEqual(code, 0)
-        send.assert_called_once()
-        self.assertEqual(made["client"].ccnl_calls, [])
+        self.assertEqual(made["client"].ccnl_calls, [self.day()])
 
     def test_plan_does_not_query_unfilled(self):
         # --plan 은 주문을 보내지 않으므로 미체결 조회도 하지 않는다(조회 실패가 계획을 막지 않음).
