@@ -1,0 +1,21 @@
+name = "sector-briefing-quote-proxy"
+main = "cloudflare-worker.js"
+compatibility_date = "2024-11-01"
+
+# 무료 플랜에서도 동작합니다. (Workers Free: 1일 10만 요청)
+# 배포:
+#   1) npm i -g wrangler   (또는 npx wrangler)
+#   2) wrangler login
+#   3) 이 폴더에서  wrangler deploy
+#   4) 발급된 https://sector-briefing-quote-proxy.<계정>.workers.dev 주소를
+#      웹앱 설정(⚙ 설정 → 실시간 시세 프록시)에 입력
+
+[vars]
+# 이 사이트만 프록시를 쓸 수 있게 제한한다. 자기 도메인을 쓰면 여기에 추가.
+# 로컬 개발(localhost:8080 등)은 기본값에 포함되어 있다.
+ALLOWED_ORIGINS = "https://ymj1019-crypto.github.io,http://localhost:8080,http://127.0.0.1:8080,http://localhost:5500,http://127.0.0.1:5500"
+QUOTE_TTL = "15"
+SEARCH_TTL = "300"
+
+[observability]
+enabled = true
