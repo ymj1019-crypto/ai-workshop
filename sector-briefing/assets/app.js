@@ -1,8 +1,8 @@
 /*!
  * 주도섹터 모닝 브리핑 — 독립 웹 버전 (GitHub Pages)
  * - 피클 미니앱 브리지 없이 일반 브라우저에서 완전 동작
- * - 가상잔고는 브라우저 localStorage(프로필별 분리) + JSON 백업
- * - 실시간 시세는 사용자가 연결한 Cloudflare Worker 프록시 사용, 미연결 시 기준가 fallback
+ * - 가상잔고는 브라우저 localStorage(계좌별 분리) + 내역 파일 백업
+ * - 실시간 시세는 사용자가 설정에서 연결한 시세 주소 사용, 미연결 시 기준가 fallback
  */
 (function () {
   "use strict";
@@ -69,7 +69,7 @@
     } catch (e) {
       try { LS.setItem(key + ".broken." + Date.now(), LS.getItem(key) || ""); } catch (e2) {}
       try { LS.removeItem(key); } catch (e3) {}
-      state.storageWarning = "저장된 데이터를 읽지 못해 새로 시작했습니다. (이전 값은 " + esc(key) + ".broken.* 로 보관)";
+      state.storageWarning = "저장된 데이터를 읽지 못해 새로 시작했습니다. (이전 값은 브라우저에 따로 보관)";
       return null;
     }
   }
@@ -84,7 +84,7 @@
       LS.setItem(key, JSON.stringify(value));
       return true;
     } catch (e) {
-      state.storageWarning = "저장 공간이 가득 찼습니다. 설정에서 계좌를 JSON으로 내보낸 뒤 정리해 주세요.";
+      state.storageWarning = "저장 공간이 가득 찼습니다. 설정에서 내역을 파일로 저장한 뒤 정리해 주세요.";
       renderBanner();
       return false;
     }
@@ -119,7 +119,7 @@
       lastDate: String(raw.lastDate || ""),
       lastTab: String(raw.lastTab || "")
     };
-    // URL 파라미터로 프록시를 넘길 수 있다: ?proxy=https://xxx.workers.dev
+    // 주소 파라미터(proxy)로 시세 연결 주소를 넘길 수도 있다
     var params = new URLSearchParams(window.location.search);
     var fromParam = params.get("proxy") || params.get("worker") || "";
     if (fromParam) {
@@ -248,7 +248,7 @@
     next(null);
   }
 
-  /* ---------------- 시세 프록시 ---------------- */
+  /* ---------------- 실시간 시세 연결 ---------------- */
 
   function quoteMode() {
     if (!state.settings.proxyUrl) return "offline";
@@ -290,7 +290,7 @@
     if (!state.settings.proxyUrl) {
       state.quoteStatus = "offline";
       renderQuoteStatus();
-      if (!options.silent) toast("시세 프록시가 연결되어 있지 않습니다. 설정에서 Worker URL을 넣어 주세요.");
+      if (!options.silent) toast("실시간 시세가 연결되어 있지 않아요. 설정의 고급 연결 설정에서 주소를 넣어 주세요.");
       return Promise.resolve(false);
     }
     if (!codes.length) return Promise.resolve(false);
@@ -302,7 +302,7 @@
     renderQuoteStatus();
     return fetchWithTimeout(url)
       .then(function (json) {
-        if (!json || json.ok === false) throw new Error((json && json.error) || "프록시 응답 오류");
+        if (!json || json.ok === false) throw new Error((json && json.error) || "시세 응답 오류");
         var savedAt = nowISO();
         var incoming = C.normalizeQuoteMap(json.quotes || {}, savedAt);
         var count = 0;
@@ -318,7 +318,7 @@
           saveQuotes();
         } else {
           state.quoteStatus = "failed";
-          state.quoteError = "프록시가 시세를 돌려주지 않았습니다.";
+          state.quoteError = "시세를 받지 못했습니다.";
         }
         renderAll();
         return count > 0;
@@ -335,7 +335,7 @@
   function describeFetchError(e) {
     var msg = String((e && e.message) || e || "");
     if (/abort/i.test(msg)) return "응답 시간 초과 (" + Math.round(REQUEST_TIMEOUT_MS / 1000) + "초)";
-    if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "프록시에 연결할 수 없습니다 (CORS 허용 도메인·URL 확인)";
+    if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return "실시간 시세에 연결할 수 없습니다 (주소와 연결 상태 확인)";
     return msg || "알 수 없는 오류";
   }
 
@@ -358,26 +358,26 @@
   function testProxy(url) {
     var norm = C.normalizeProxyUrl(url);
     if (!norm.ok) {
-      return Promise.resolve({ ok: false, message: norm.error === "insecure" ? "https 주소만 사용할 수 있습니다 (localhost는 http 허용)." : "URL 형식이 올바르지 않습니다." });
+      return Promise.resolve({ ok: false, message: norm.error === "insecure" ? "https로 시작하는 주소만 쓸 수 있어요." : "주소 형식이 올바르지 않습니다." });
     }
     var health = C.buildHealthUrl(norm.url);
     var started = Date.now();
     return fetchWithTimeout(health)
       .then(function (json) {
-        if (!json || json.ok !== true) throw new Error("health 응답이 ok가 아닙니다");
+        if (!json || json.ok !== true) throw new Error("연결 확인 응답이 올바르지 않습니다");
         var ms = Date.now() - started;
         return fetchWithTimeout(C.buildQuoteUrl(norm.url, ["005930"]))
           .then(function (q) {
             var quote = q && q.quotes && q.quotes["005930"];
-            if (!quote || !(quote.price > 0)) throw new Error("시세 응답이 비어 있습니다 (장 마감·업스트림 차단 가능)");
+            if (!quote || !(quote.price > 0)) throw new Error("시세가 비어 있습니다 (장 마감일 수 있어요)");
             return { ok: true, url: norm.url, ms: ms, sample: quote };
           })
           .catch(function (e) {
-            return { ok: false, message: "health는 응답했지만 시세 조회에 실패했습니다: " + describeFetchError(e) };
+            return { ok: false, message: "연결은 됐지만 시세를 받지 못했습니다: " + describeFetchError(e) };
           });
       })
       .catch(function (e) {
-        return { ok: false, message: "연결 실패: " + describeFetchError(e) };
+        return { ok: false, message: "연결하지 못했습니다: " + describeFetchError(e) };
       });
   }
 
@@ -503,8 +503,8 @@
 
     if (mode === "offline") {
       badge.className = "badge badge-warn";
-      badge.textContent = "프록시 미연결 — 기준가 표시 중";
-      label.textContent = "브리핑 기준가로 표시하고 있어요. 시세를 실시간으로 보려면 Worker 프록시를 연결하세요.";
+      badge.textContent = "실시간 시세 연결 안 됨 · 기준가 표시";
+      label.textContent = "브리핑 기준가로 표시하고 있어요. 실시간 시세는 설정의 고급 연결 설정에서 연결할 수 있어요.";
     } else if (mode === "live") {
       badge.className = "badge badge-pos";
       badge.textContent = "실시간 시세";
@@ -515,16 +515,21 @@
       label.textContent = "저장된 시세 " + C.formatDateTime(state.quotesSavedAt) + " (" + C.ageText(state.quotesSavedAt) + ") · 새로고침을 눌러 갱신하세요.";
     } else if (mode === "idle") {
       badge.className = "badge badge-neu";
-      badge.textContent = "프록시 연결 확인 중";
+      badge.textContent = "시세 연결 확인 중";
       label.textContent = "실시간 시세를 불러오는 중입니다...";
     } else {
       badge.className = "badge badge-warn";
-      badge.textContent = "시세 연결 실패 — 기준가 표시 중";
-      label.textContent = (state.quoteError || "프록시 응답을 받지 못했습니다.") + " 설정에서 URL을 확인하세요.";
+      badge.textContent = "시세 연결 실패 · 기준가 표시";
+      label.textContent = (state.quoteError || "시세를 받지 못했습니다.") + " 설정의 고급 연결 설정에서 주소를 확인해 주세요.";
     }
     if (detail) {
-      detail.textContent = state.settings.proxyUrl ? "프록시: " + state.settings.proxyUrl : "프록시: 연결 안 됨";
+      detail.textContent = state.settings.proxyUrl ? "실시간 시세 연결됨" : "실시간 시세 연결 안 됨";
     }
+  }
+
+  function accountColor(profile) {
+    if (profile && C.isHexColor(profile.color)) return profile.color;
+    return C.profileColor(state.store, profile && profile.id);
   }
 
   function renderProfileBar() {
@@ -535,8 +540,67 @@
     }).join("");
     el.innerHTML =
       '<span class="profile-label">가상계좌</span>' +
+      '<span class="account-dot" style="background:' + esc(accountColor(state.profile)) + '" aria-hidden="true"></span>' +
       '<select id="profileSelect" class="profile-select" aria-label="가상계좌 선택">' + opts + "</select>" +
       '<button type="button" class="mini-btn" data-open-settings="profile">계좌 관리</button>';
+  }
+
+  /* 현재 계좌를 한눈에: 이름·배지 색·시드·보유 종목 수·평가손익 */
+  function accountNowHTML(acc) {
+    var pnlCls = acc.totalPnl > 0 ? "pos" : acc.totalPnl < 0 ? "neg" : "neu";
+    return (
+      '<div class="account-now">' +
+      '<span class="account-dot big" style="background:' + esc(accountColor(state.profile)) + '" aria-hidden="true"></span>' +
+      '<div class="account-now-info">' +
+      '<div class="account-now-top">' +
+      '<span class="account-now-name">' + esc(state.profile.name) + "</span>" +
+      '<span class="account-seed-pill">시드 ' + C.won(acc.cfg.initialCash) + "</span>" +
+      "</div>" +
+      '<div class="account-now-metrics">보유 <strong class="mono">' + acc.openList.length + "종목</strong>" +
+      ' · 평가손익 <strong class="mono ' + pnlCls + '">' + (acc.totalPnl >= 0 ? "+" : "") + C.won(acc.totalPnl) + "</strong>" +
+      (acc.closedList.length ? ' · 청산 <strong class="mono">' + acc.closedList.length + "건</strong>" : "") +
+      "</div></div>" +
+      '<button type="button" class="mini-btn" data-open-settings="profile">계좌 관리</button>' +
+      "</div>"
+    );
+  }
+
+  function accountChipHTML(p) {
+    var active = state.profile && p.id === state.profile.id;
+    return (
+      '<button type="button" class="account-chip' + (active ? " active" : "") + '"' +
+      ' data-account-chip="' + esc(p.id) + '" style="--acc:' + esc(accountColor(p)) + '"' +
+      ' aria-pressed="' + (active ? "true" : "false") + '">' +
+      '<span class="account-chip-dot" aria-hidden="true"></span>' +
+      '<span class="account-chip-name">' + esc(p.name) + "</span>" +
+      "</button>"
+    );
+  }
+
+  function accountSwitcherHTML(acc) {
+    return (
+      '<div class="card account-switch" style="--acc:' + esc(accountColor(state.profile)) + '">' +
+      '<div class="account-switch-head"><span class="account-switch-label">계좌 전환</span>' +
+      '<span class="account-switch-hint">계좌마다 잔고가 따로 기록됩니다</span></div>' +
+      accountNowHTML(acc) +
+      '<div class="account-chips" role="group" aria-label="계좌 전환">' +
+      state.store.profiles.map(accountChipHTML).join("") +
+      '<button type="button" class="account-chip add" data-account-add>＋ 새 계좌</button>' +
+      "</div></div>"
+    );
+  }
+
+  function seedConfigHTML(acc) {
+    var isPreset = C.SEED_OPTIONS.indexOf(acc.cfg.initialCash) >= 0;
+    var opts = C.SEED_OPTIONS.map(function (v) {
+      return '<option value="' + v + '"' + (isPreset && acc.cfg.initialCash === v ? " selected" : "") + ">" + C.won(v) + "</option>";
+    }).join("") + '<option value="custom"' + (isPreset ? "" : " selected") + ">직접 입력</option>";
+    return (
+      "<span>기초 시드</span>" +
+      '<select id="seedSelect" aria-label="기초 시드">' + opts + "</select>" +
+      '<input id="seedCustomInput" data-seed-custom class="seed-input mono' + (isPreset ? " hidden" : "") + '" type="text" inputmode="numeric"' +
+      ' value="' + esc(C.fmtNum(acc.cfg.initialCash)) + '" placeholder="예: 20,000,000" aria-label="기초 시드 직접 입력" />'
+    );
   }
 
   function renderDateStrip() {
@@ -664,15 +728,19 @@
       ? "실시간 시세 " + C.formatClock(state.quotesSavedAt) + " 기준"
       : hasStoredQuotes()
         ? "마지막 저장 시세 " + C.formatDateTime(state.quotesSavedAt) + " 기준"
-        : "브리핑 기준가 · 수동 입력가 기준 (프록시 미연결)";
+        : "브리핑 기준가 · 수동 입력가 기준 (실시간 시세 연결 안 됨)";
 
-    var seedOpts = C.SEED_OPTIONS.concat([acc.cfg.initialCash]).filter(function (v, i, arr) { return arr.indexOf(v) === i; });
     var sizeOpts = C.ORDER_SIZE_OPTIONS.concat([acc.cfg.orderSize]).filter(function (v, i, arr) { return arr.indexOf(v) === i; });
 
     el.innerHTML =
-      '<div class="card">' +
+      accountSwitcherHTML(acc) +
+      '<div class="card account-detail" style="--acc:' + esc(accountColor(state.profile)) + '">' +
       '<div class="card-head"><h3 class="card-title">가상잔고 · 투자실적</h3>' +
       '<span class="card-sub">보유 ' + acc.openList.length + " · 청산 " + acc.closedList.length + "</span></div>" +
+
+      '<div class="account-tag-row"><span class="account-tag" style="--acc:' + esc(accountColor(state.profile)) + '">' +
+      '<span class="account-chip-dot" aria-hidden="true"></span>' + esc(state.profile.name) + "</span>" +
+      '<span class="account-seed-inline mono">기초 시드 ' + C.won(acc.cfg.initialCash) + "</span></div>" +
 
       '<div class="stat-grid">' +
       '<div class="stat-box"><div class="stat-label">총 평가자산</div><div class="stat-num mono">' + C.won(acc.totalAsset) + "</div></div>" +
@@ -686,10 +754,7 @@
       '<div class="mode-note">' + esc(modeNote) + "</div>" +
 
       '<div class="config-bar">' +
-      "<span>기초 시드</span>" +
-      '<select id="seedSelect" aria-label="기초 시드">' +
-      seedOpts.map(function (v) { return '<option value="' + v + '"' + (acc.cfg.initialCash === v ? " selected" : "") + ">" + C.won(v) + "</option>"; }).join("") +
-      "</select>" +
+      seedConfigHTML(acc) +
       "<span>기본 매수금</span>" +
       '<select id="orderSizeSelect" aria-label="기본 매수금">' +
       sizeOpts.map(function (v) { return '<option value="' + v + '"' + (acc.cfg.orderSize === v ? " selected" : "") + ">" + C.won(v) + "</option>"; }).join("") +
@@ -719,8 +784,8 @@
         : "") +
 
       '<div class="action-bar">' +
-      '<button type="button" class="btn-secondary" data-export>JSON 내보내기</button>' +
-      '<button type="button" class="btn-secondary" data-import>JSON 불러오기</button>' +
+      '<button type="button" class="btn-secondary" data-export>내역 파일로 저장</button>' +
+      '<button type="button" class="btn-secondary" data-import>내역 파일 불러오기</button>' +
       '<button type="button" class="btn-secondary danger" data-reset-account>이 계좌 초기화</button>' +
       "</div>" +
       "</div>";
@@ -789,7 +854,7 @@
     for (var i = 0; i < presets.length; i += 1) presets[i].classList.remove("active");
 
     $("mHint").textContent = !hasPrice
-      ? "시세가 없어 지정가를 직접 입력해야 합니다. (프록시 미연결 또는 기준가 미제공 종목)"
+      ? "시세가 없어 지정가를 직접 입력해야 합니다. (실시간 시세 연결 전이거나 기준가가 없는 종목)"
       : quoteMode() === "live"
         ? "실시간 시세를 기준으로 지정가를 채웠습니다. 호가단위 ± 버튼으로 조정하세요."
         : "실시간 시세가 아니라 " + (info.source === "manual" ? "직접 입력한" : "브리핑 기준") + " 가격입니다. 지정가를 확인하세요.";
@@ -923,6 +988,34 @@
     renderAll();
   }
 
+  function switchAccount(id) {
+    if (!state.store || !state.profile) return;
+    if (String(id) === String(state.profile.id)) return;
+    if (!C.selectProfile(state.store, id)) return;
+    state.profile = C.activeProfile(state.store);
+    persistStore();
+    renderAll();
+    var acc = C.summary(state.profile, state.quotes);
+    toast("'" + state.profile.name + "' 계좌로 전환 · 시드 " + C.won(acc.cfg.initialCash) + " · 보유 " + acc.openList.length + "종목");
+  }
+
+  function applyCustomSeed() {
+    var el = document.querySelector("[data-seed-custom]");
+    if (!el) return;
+    var v = C.parseMoneyInput(el.value);
+    if (v < 100000) {
+      toast("기초 시드는 10만 원 이상으로 입력해 주세요.");
+      el.value = C.fmtNum(C.summary(state.profile, state.quotes).cfg.initialCash);
+      return;
+    }
+    if (v > 10000000000) {
+      toast("기초 시드는 최대 100억 원까지 입력할 수 있어요.");
+      v = 10000000000;
+    }
+    setSeed(v);
+    toast("기초 시드를 " + C.won(v) + "으로 바꿨습니다.");
+  }
+
   function resetAccount() {
     var acc = C.summary(state.profile, state.quotes);
     if (!acc.openList.length && !acc.closedList.length) {
@@ -948,7 +1041,7 @@
     a.click();
     document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-    toast("가상계좌를 JSON으로 내보냈습니다.");
+    toast("내역을 파일로 저장했습니다.");
   }
 
   function importAccountFile(file) {
@@ -1015,9 +1108,13 @@
     $("settingsProxyResult").textContent = "";
     $("settingsProxyResult").className = "test-result";
     $("settingsProfileName").value = state.profile.name;
+    var colorDot = $("settingsColorDot");
+    if (colorDot) colorDot.style.background = accountColor(state.profile);
     $("proxyStateNote").textContent = state.settings.proxyUrl
-      ? "현재 연결됨: " + state.settings.proxyUrl
-      : "현재 연결된 프록시가 없습니다. 기준가·수동 입력 모드로 동작합니다.";
+      ? "실시간 시세가 연결되어 있습니다. 입력한 주소로 시세를 받아옵니다."
+      : "실시간 시세가 연결되어 있지 않습니다. 기준가·수동 입력 모드로 동작합니다.";
+    var advanced = $("advancedSettings");
+    if (advanced) advanced.open = section === "proxy";
     $("settingsModal").classList.remove("hidden");
     var target = section === "proxy" ? $("settingsProxyInput") : $("settingsProfileName");
     setTimeout(function () { try { target.focus(); } catch (e) {} }, 30);
@@ -1034,22 +1131,22 @@
       state.settings.proxyUrl = "";
       state.quoteStatus = "offline";
       saveSettings();
-      $("proxyStateNote").textContent = "프록시 연결을 해제했습니다. 기준가·수동 입력 모드로 동작합니다.";
-      out.textContent = "프록시를 해제했습니다.";
+      $("proxyStateNote").textContent = "실시간 시세 연결을 해제했습니다. 기준가·수동 입력 모드로 동작합니다.";
+      out.textContent = "실시간 시세 연결을 해제했습니다.";
       out.className = "test-result ok";
       renderAll();
       return;
     }
     var norm = C.normalizeProxyUrl(raw);
     if (!norm.ok) {
-      out.textContent = norm.error === "insecure" ? "https 주소만 사용할 수 있습니다. (localhost는 http 허용)" : "URL 형식이 올바르지 않습니다.";
+      out.textContent = norm.error === "insecure" ? "https로 시작하는 주소만 쓸 수 있어요." : "주소 형식이 올바르지 않습니다.";
       out.className = "test-result bad";
       return;
     }
     state.settings.proxyUrl = norm.url;
     saveSettings();
     $("settingsProxyInput").value = norm.url;
-    $("proxyStateNote").textContent = "현재 연결됨: " + norm.url;
+    $("proxyStateNote").textContent = "실시간 시세가 연결되어 있습니다. 입력한 주소로 시세를 받아옵니다.";
     out.textContent = "저장했습니다. 연결을 확인합니다...";
     out.className = "test-result";
     testProxy(norm.url).then(function (r) {
@@ -1080,7 +1177,7 @@
 
   function bindStaticEvents() {
     document.addEventListener("click", function (e) {
-      var t = e.target.closest ? e.target.closest("[data-action],[data-date],[data-tab],[data-open-settings],[data-export],[data-import],[data-reset-account],[data-set-price],[data-sell-id],[data-dismiss-banner],[data-preset],[data-open-proxy]") : null;
+      var t = e.target.closest ? e.target.closest("[data-action],[data-date],[data-tab],[data-open-settings],[data-export],[data-import],[data-reset-account],[data-set-price],[data-sell-id],[data-dismiss-banner],[data-preset],[data-open-proxy],[data-account-chip],[data-account-add]") : null;
 
       if (!t) return;
 
@@ -1109,6 +1206,14 @@
       }
       if (t.hasAttribute("data-open-proxy")) {
         openSettings("proxy");
+        return;
+      }
+      if (t.hasAttribute("data-account-chip")) {
+        switchAccount(t.getAttribute("data-account-chip"));
+        return;
+      }
+      if (t.hasAttribute("data-account-add")) {
+        addProfileFlow();
         return;
       }
       if (t.hasAttribute("data-action") && t.getAttribute("data-action") === "buy") {
@@ -1164,21 +1269,42 @@
     document.addEventListener("change", function (e) {
       var t = e.target;
       if (!t) return;
+      if (t.hasAttribute && t.hasAttribute("data-seed-custom")) { applyCustomSeed(); return; }
       if (t.id === "profileSelect") {
-        C.selectProfile(state.store, t.value);
-        state.profile = C.activeProfile(state.store);
-        persistStore();
-        renderAll();
+        switchAccount(t.value);
         return;
       }
-      if (t.id === "seedSelect") { setSeed(t.value); return; }
+      if (t.id === "seedSelect") {
+        if (t.value === "custom") {
+          var seedInput = document.querySelector("[data-seed-custom]");
+          if (seedInput) {
+            seedInput.classList.remove("hidden");
+            try { seedInput.focus(); seedInput.select(); } catch (e) { /* 무시 */ }
+          }
+          return;
+        }
+        setSeed(t.value);
+        return;
+      }
       if (t.id === "orderSizeSelect") { setOrderSize(t.value); return; }
       if (t.id === "importFile") { importAccountFile(t.files && t.files[0]); return; }
       if (t.id === "stockSearchInput") return;
     });
 
+    // 직접 입력한 시드는 입력 중 천자리 쉼표로 보여 준다
+    document.addEventListener("input", function (e) {
+      var t = e.target;
+      if (!t || !t.hasAttribute || !t.hasAttribute("data-seed-custom")) return;
+      t.value = C.fmtNum(t.value);
+    });
+    document.addEventListener("keydown", function (e) {
+      var t = e.target;
+      if (!t || !t.hasAttribute || !t.hasAttribute("data-seed-custom")) return;
+      if (e.key === "Enter") { e.preventDefault(); applyCustomSeed(); }
+    });
+
     $("refreshQuotesBtn").addEventListener("click", function () { refreshQuotes({ force: true }); });
-    $("settingsBtn").addEventListener("click", function () { openSettings("proxy"); });
+    $("settingsBtn").addEventListener("click", function () { openSettings("account"); });
 
     $("stockSearchBtn").addEventListener("click", runStockSearch);
     $("stockSearchInput").addEventListener("keydown", function (e) {
@@ -1284,8 +1410,8 @@
           '</span><span class="stock-code">직접 입력</span></div><span class="buy-btn picked" style="font-size:11.5px;padding:4px 8px;">가상매수</span></div>'
         : "";
       resBox.innerHTML =
-        '<div class="search-hint">프록시 미연결 — 종목 검색은 Cloudflare Worker 연결 후 사용할 수 있어요. ' +
-        '종목 코드 6자리를 입력하면 바로 가상매수할 수 있습니다. <button type="button" class="link-btn" data-open-proxy>프록시 연결</button></div>' + direct;
+        '<div class="search-hint">실시간 시세를 연결하면 종목명으로 검색할 수 있어요. ' +
+        '종목 코드 6자리를 입력하면 바로 가상매수할 수 있습니다. <button type="button" class="link-btn" data-open-proxy>실시간 시세 연결</button></div>' + direct;
       return;
     }
 

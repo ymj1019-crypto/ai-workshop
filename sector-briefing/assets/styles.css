@@ -829,3 +829,140 @@
   text-align: center;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
 }
+
+/* ===== 계좌 전환 · 시드 직접 입력 (UX 개선) ===== */
+.account-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  display: inline-block;
+  background: var(--acc, var(--accent));
+}
+.account-dot.big { width: 14px; height: 14px; }
+
+.account-switch {
+  border-left: 4px solid var(--acc, var(--accent));
+}
+.account-switch-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.account-switch-label { font-size: 12.5px; font-weight: 800; color: var(--text-2); }
+.account-switch-hint { font-size: 11px; color: var(--text-3); }
+
+.account-now {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.account-now-info { flex: 1; min-width: 0; }
+.account-now-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.account-now-name { font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.account-seed-pill {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--acc);
+  border: 1px solid var(--acc);
+  background: var(--surface);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.account-now-metrics { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+
+.account-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  margin-top: 12px;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.account-chips::-webkit-scrollbar { display: none; }
+
+.account-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.account-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--acc, var(--accent));
+  flex: 0 0 auto;
+}
+.account-chip.active {
+  border-color: var(--acc);
+  color: var(--acc);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--acc);
+}
+.account-chip.add { border-style: dashed; color: var(--text-3); }
+
+.account-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+.account-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--acc);
+  border: 1px solid var(--acc);
+  background: var(--surface);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.account-seed-inline { font-size: 11.5px; color: var(--text-3); }
+
+.seed-input {
+  width: 150px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 8px;
+  border-radius: 8px;
+  text-align: right;
+}
+
+.settings-account-now { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.settings-account-label { font-size: 11.5px; font-weight: 700; color: var(--text-3); }
+
+.advanced-summary {
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+  color: var(--text-2);
+}
+.advanced-summary::-webkit-details-marker { display: none; }
+.advanced-summary::before { content: "＋"; font-weight: 800; color: var(--text-3); }
+details[open] > .advanced-summary::before { content: "－"; }
+.advanced-settings[open] .advanced-summary { margin-bottom: 8px; }

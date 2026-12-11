@@ -15,8 +15,20 @@
   var SCHEMA_VERSION = 2;
   var APP_ID = "sector-briefing-web";
   var DEFAULT_CONFIG = { initialCash: 10000000, orderSize: 1000000 };
-  var SEED_OPTIONS = [5000000, 10000000, 30000000, 50000000];
-  var ORDER_SIZE_OPTIONS = [400000, 1000000, 2000000];
+  var SEED_OPTIONS = [10000000, 30000000, 50000000, 100000000];
+  var ORDER_SIZE_OPTIONS = [1000000, 3000000, 5000000, 10000000];
+
+  /* 계좌별 포인트 색상 — 새 계좌는 아직 쓰지 않은 색을 먼저 받는다 */
+  var PROFILE_COLORS = [
+    "#2563eb", // 파랑
+    "#0d9488", // 청록
+    "#7c3aed", // 보라
+    "#ea580c", // 주황
+    "#db2777", // 자주
+    "#0891b2", // 하늘
+    "#65a30d", // 연두
+    "#b45309"  // 갈색
+  ];
 
   /* ---------- 숫자·표시 ---------- */
 
@@ -39,6 +51,16 @@
   function fmtNum(v) {
     var n = num(v);
     return n > 0 ? n.toLocaleString("ko-KR") : "";
+  }
+
+  /* 사용자가 직접 입력한 금액("20,000,000" 등) → 숫자 */
+  function parseMoneyInput(v) {
+    return int(v);
+  }
+
+  /* 숫자 → 입력칸에 다시 넣을 천자리 쉼표 문자열 */
+  function formatMoneyInput(v) {
+    return fmtNum(v);
   }
 
   function pct(v, digits) {
@@ -165,11 +187,16 @@
     return prefix + "_" + t.toString(36) + r + Math.random().toString(36).slice(2, 5);
   }
 
+  function isHexColor(v) {
+    return /^#[0-9a-fA-F]{6}$/.test(String(v || ""));
+  }
+
   function emptyProfile(name, nowMs, rand) {
     var now = new Date(Number(nowMs) || Date.now()).toISOString();
     return {
       id: makeId("p", nowMs, rand),
       name: String(name || "내 가상계좌").slice(0, 40),
+      color: "",
       createdAt: now,
       updatedAt: now,
       config: sanitizeConfig(DEFAULT_CONFIG),
@@ -180,12 +207,60 @@
 
   function emptyStore(name, nowMs, rand) {
     var p = emptyProfile(name, nowMs, rand);
-    return {
+    var store = {
       app: APP_ID,
       schemaVersion: SCHEMA_VERSION,
       activeProfileId: p.id,
       profiles: [p]
     };
+    ensureProfileColors(store);
+    return store;
+  }
+
+  function nextProfileColor(store) {
+    var used = {};
+    ((store && store.profiles) || []).forEach(function (p) {
+      if (isHexColor(p.color)) used[String(p.color).toLowerCase()] = 1;
+    });
+    for (var i = 0; i < PROFILE_COLORS.length; i += 1) {
+      if (!used[PROFILE_COLORS[i].toLowerCase()]) return PROFILE_COLORS[i];
+    }
+    var count = ((store && store.profiles) || []).length;
+    return PROFILE_COLORS[count % PROFILE_COLORS.length];
+  }
+
+  /* 색이 없는 계좌(구 데이터 포함)에 겹치지 않는 포인트 색을 채운다 */
+  function ensureProfileColors(store) {
+    if (!store || !Array.isArray(store.profiles)) return store;
+    var used = {};
+    store.profiles.forEach(function (p) {
+      if (isHexColor(p.color)) used[String(p.color).toLowerCase()] = 1;
+    });
+    store.profiles.forEach(function (p, i) {
+      if (isHexColor(p.color)) {
+        p.color = String(p.color).toLowerCase();
+        return;
+      }
+      var pick = "";
+      for (var k = 0; k < PROFILE_COLORS.length; k += 1) {
+        var c = PROFILE_COLORS[(i + k) % PROFILE_COLORS.length];
+        if (!used[c.toLowerCase()]) { pick = c; break; }
+      }
+      if (!pick) pick = PROFILE_COLORS[i % PROFILE_COLORS.length];
+      p.color = pick;
+      used[pick.toLowerCase()] = 1;
+    });
+    return store;
+  }
+
+  function profileColor(store, id) {
+    var list = (store && store.profiles) || [];
+    for (var i = 0; i < list.length; i += 1) {
+      if (String(list[i].id) === String(id)) {
+        return isHexColor(list[i].color) ? String(list[i].color).toLowerCase() : PROFILE_COLORS[i % PROFILE_COLORS.length];
+      }
+    }
+    return PROFILE_COLORS[0];
   }
 
   function normalizePosition(raw, fallbackId) {
@@ -234,6 +309,7 @@
     return {
       id: String(raw.id || base.id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 60) || base.id,
       name: String(raw.name || base.name).slice(0, 40),
+      color: isHexColor(raw.color) ? String(raw.color).toLowerCase() : "",
       createdAt: String(raw.createdAt || base.createdAt),
       updatedAt: String(raw.updatedAt || base.updatedAt),
       config: sanitizeConfig(raw.config),
@@ -292,6 +368,7 @@
       store = emptyStore("내 가상계좌", nowMs, rand);
       if (raw != null) warnings.push("empty_store_recovered");
     }
+    ensureProfileColors(store);
     return { store: store, warnings: warnings };
   }
 
@@ -311,6 +388,7 @@
 
   function addProfile(store, name, nowMs, rand) {
     var p = emptyProfile(name || "새 가상계좌", nowMs, rand);
+    p.color = nextProfileColor(store);
     store.profiles.push(p);
     store.activeProfileId = p.id;
     return p;
@@ -551,7 +629,7 @@
       try {
         raw = JSON.parse(input);
       } catch (e) {
-        return { ok: false, error: "invalid_json", message: "JSON 파일을 읽을 수 없습니다." };
+        return { ok: false, error: "invalid_json", message: "내역 파일을 읽을 수 없습니다." };
       }
     }
     if (!raw || typeof raw !== "object") {
@@ -693,8 +771,11 @@
     DEFAULT_CONFIG: DEFAULT_CONFIG,
     SEED_OPTIONS: SEED_OPTIONS,
     ORDER_SIZE_OPTIONS: ORDER_SIZE_OPTIONS,
+    PROFILE_COLORS: PROFILE_COLORS,
     num: num,
     int: int,
+    parseMoneyInput: parseMoneyInput,
+    formatMoneyInput: formatMoneyInput,
     won: won,
     fmtNum: fmtNum,
     pct: pct,
@@ -708,6 +789,10 @@
     sanitizeConfig: sanitizeConfig,
     emptyProfile: emptyProfile,
     emptyStore: emptyStore,
+    isHexColor: isHexColor,
+    ensureProfileColors: ensureProfileColors,
+    nextProfileColor: nextProfileColor,
+    profileColor: profileColor,
     normalizePosition: normalizePosition,
     migrateStore: migrateStore,
     activeProfile: activeProfile,
