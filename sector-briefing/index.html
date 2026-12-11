@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="description" content="주도섹터 모닝 브리핑 + 가상매수/가상잔고 — 독립 웹 버전" />
+  <title>주도섹터 모닝 브리핑</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div class="header-top">
+        <div>
+          <h1 class="title">주도섹터 모닝 브리핑</h1>
+          <div class="meta-line" id="briefMeta">브리핑을 불러오는 중...</div>
+        </div>
+        <div class="header-actions">
+          <span class="badge badge-warn" id="marketMood">시황</span>
+          <button type="button" class="mini-btn" id="settingsBtn" aria-label="시세 프록시·계좌 설정">설정</button>
+        </div>
+      </div>
+
+      <div class="sources-row">
+        <span class="source-chip">미국장 마감</span>
+        <span class="source-chip">장전 뉴스·공시</span>
+        <span class="source-chip">증권사 리포트</span>
+        <span class="source-chip">가상매수·가상잔고</span>
+      </div>
+
+      <div class="quote-status-row">
+        <span class="badge badge-warn" id="quoteModeBadge">프록시 미연결 — 기준가 표시 중</span>
+        <button type="button" class="buy-btn" id="refreshQuotesBtn">시세 새로고침</button>
+      </div>
+      <div class="quote-detail-line">
+        <span id="quoteSyncLabel">브리핑 기준가로 표시하고 있어요.</span>
+        <span id="quoteDetail" class="mono"></span>
+      </div>
+    </header>
+
+    <div class="banner hidden" id="storageBanner" role="status"></div>
+
+    <div class="profile-bar" id="profileBar"></div>
+
+    <div class="search-box">
+      <div class="search-row">
+        <input type="text" class="search-input" id="stockSearchInput" placeholder="종목명 또는 코드 검색 (예: 삼성전자, 468530)" autocomplete="off" />
+        <button type="button" class="buy-btn picked" id="stockSearchBtn">검색</button>
+      </div>
+      <div class="search-results hidden" id="stockSearchResults"></div>
+    </div>
+
+    <div class="strip" id="dateStrip"></div>
+
+    <nav class="nav-tabs" aria-label="보기 탭">
+      <button type="button" class="nav-tab active" data-tab="top5">상세 TOP 7</button>
+      <button type="button" class="nav-tab" data-tab="summary">한눈에 요약</button>
+      <button type="button" class="nav-tab" data-tab="news">뉴스·일정</button>
+      <button type="button" class="nav-tab" data-tab="picks">가상잔고</button>
+    </nav>
+
+    <main id="mainContent">
+      <section class="card" id="marketCard"></section>
+      <section id="tab-top5"></section>
+      <section id="tab-summary" class="hidden"></section>
+      <section id="tab-news" class="hidden"></section>
+      <section id="tab-picks" class="hidden"></section>
+    </main>
+
+    <footer class="page-foot">
+      <span>가상매수는 기록용이며 실제 주문이 아닙니다. 시세는 연결한 Worker 프록시를 통해 조회합니다.</span>
+      <span><a href="https://github.com/ymj1019-crypto/ai-workshop/tree/main/sector-briefing" target="_blank" rel="noopener noreferrer">소스·배포 안내</a></span>
+    </footer>
+  </div>
+
+  <!-- 가상매수 주문 모달 -->
+  <div class="modal-backdrop hidden" id="buyModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="mName">
+      <div class="modal-head">
+        <div>
+          <div class="stock-name-line">
+            <span class="stock-name" id="mName" style="font-size:17px;">종목명</span>
+            <span class="stock-code mono" id="mCode">000000</span>
+          </div>
+          <div class="stock-note" id="mSector">섹터명</div>
+        </div>
+        <a class="toss-link" id="mTossLink" href="#" target="_blank" rel="noopener noreferrer">토스 시세↗</a>
+      </div>
+
+      <div class="modal-quote">
+        <div class="quote-row">
+          <span style="font-size:12px;color:var(--text-2);font-weight:700;">현재 시세</span>
+          <div>
+            <span class="mono" id="mQuotePrice" style="font-size:16px;font-weight:800;">-</span>
+            <span class="mono" id="mQuoteChg" style="font-size:12.5px;font-weight:700;margin-left:6px;">-</span>
+          </div>
+        </div>
+        <div class="quote-row" style="margin-top:4px;">
+          <span id="mQuoteSrc"></span>
+        </div>
+        <div class="stock-note" id="mQuoteNote" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="field-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label class="field-label" for="mPriceInput" style="margin:0;">매수 지정가 (원)</label>
+          <span class="mono" id="mTickInfo" style="font-size:11.5px;color:var(--text-3);">1호가 -</span>
+        </div>
+        <div class="stepper-row">
+          <button type="button" class="step-btn" id="mPriceMinus" aria-label="호가 내리기">−</button>
+          <input class="field-input mono" type="text" inputmode="numeric" id="mPriceInput" placeholder="원하는 매수가 입력" style="text-align:right;" />
+          <button type="button" class="step-btn" id="mPricePlus" aria-label="호가 올리기">+</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="mQtyInput">매수 수량 (주)</label>
+        <div class="stepper-row">
+          <button type="button" class="step-btn" id="mQtyMinus" aria-label="1주 빼기">−</button>
+          <input class="field-input mono" type="text" inputmode="numeric" id="mQtyInput" placeholder="매수할 주수" style="text-align:right;" />
+          <button type="button" class="step-btn" id="mQtyPlus" aria-label="1주 더하기">+</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="mBudgetInput">매수 금액 (원)</label>
+        <input class="field-input mono" type="text" inputmode="numeric" id="mBudgetInput" value="1,000,000" style="text-align:right;" />
+        <div class="preset-row" id="mPresets">
+          <button type="button" class="preset-btn" data-preset="400000">40만 원</button>
+          <button type="button" class="preset-btn" data-preset="1000000">100만 원</button>
+          <button type="button" class="preset-btn" data-preset="2000000">200만 원</button>
+          <button type="button" class="preset-btn" data-preset="max">가용 전액</button>
+        </div>
+      </div>
+
+      <div class="hint-line" id="mHint"></div>
+      <div class="order-preview" id="mOrderPreview"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="mCancelBtn">닫기</button>
+        <button type="button" class="btn-primary" id="mConfirmBtn">가상매수 체결</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 설정 모달 -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal-sheet settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head">
+        <div>
+          <h2 class="settings-title" id="settingsTitle">설정</h2>
+          <div class="stock-note">시세 프록시 연결 · 가상계좌 관리 · 백업</div>
+        </div>
+        <button type="button" class="mini-btn" id="settingsCloseBtn" aria-label="설정 닫기">닫기</button>
+      </div>
+
+      <section class="settings-section">
+        <h3 class="settings-h">실시간 시세 프록시 (Cloudflare Worker)</h3>
+        <p class="settings-help">
+          저장소의 <code>sector-briefing/worker/cloudflare-worker.js</code>를 Cloudflare Workers에 배포한 뒤,
+          발급된 주소(예: <code>https://sector-quote.내계정.workers.dev</code>)를 넣어 주세요.
+          연결하지 않아도 브리핑 기준가와 직접 입력한 가격으로 모든 기능이 동작합니다.
+        </p>
+        <input class="field-input mono" type="url" id="settingsProxyInput" placeholder="https://sector-quote.example.workers.dev" autocomplete="off" spellcheck="false" />
+        <div class="settings-actions">
+          <button type="button" class="btn-secondary" id="settingsTestBtn">연결 테스트</button>
+          <button type="button" class="btn-primary" id="settingsSaveBtn">저장</button>
+          <button type="button" class="btn-secondary" id="settingsClearBtn">연결 해제</button>
+        </div>
+        <div class="test-result" id="settingsProxyResult"></div>
+        <div class="settings-note mono" id="proxyStateNote"></div>
+        <p class="settings-help">
+          Worker의 <code>ALLOWED_ORIGINS</code>에 현재 사이트 주소(<code>https://ymj1019-crypto.github.io</code>)가 포함되어야 합니다.
+          주소 뒤에 <code>?proxy=</code>를 붙여 접속하면 설정 없이 바로 연결됩니다.
+        </p>
+      </section>
+
+      <section class="settings-section">
+        <h3 class="settings-h">가상계좌</h3>
+        <div class="settings-grid">
+          <label class="field-label" for="settingsProfileName">현재 계좌 이름</label>
+          <input class="field-input" type="text" id="settingsProfileName" maxlength="40" />
+        </div>
+        <div class="settings-actions">
+          <button type="button" class="btn-secondary" id="profileRenameBtn">이름 변경</button>
+          <button type="button" class="btn-secondary" id="profileAddBtn">새 계좌 추가</button>
+          <button type="button" class="btn-secondary danger" id="profileDeleteBtn">이 계좌 삭제</button>
+        </div>
+        <p class="settings-help">
+          가상잔고는 이 브라우저에만 저장되며, 계좌별로 완전히 분리됩니다. 기기를 바꾸거나 백업하려면 JSON으로 내보내세요.
+        </p>
+        <div class="settings-actions">
+          <button type="button" class="btn-secondary" id="settingsExportBtn">JSON 내보내기</button>
+          <button type="button" class="btn-secondary" id="settingsImportBtn">JSON 불러오기</button>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <input type="file" id="importFile" accept="application/json,.json" class="hidden" />
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/core.js"></script>
+  <script src="data/briefing.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
