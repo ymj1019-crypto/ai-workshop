@@ -2,16 +2,20 @@
 # -*- coding: utf-8 -*-
 """kis-protina-curiox 실행기 — 프로티나(468530) + 큐리옥스바이오시스템즈(445680) 2종목 전용.
 
-이 실행기는 **섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)** 이다.
-기본 실행은 **계획만** 낸다(DRY_RUN=true, ALLOW_LIVE 미설정). KIS 를 호출하지 않고
-로컬 일봉 JSON 만 읽으므로, 테스트와 기본 CLI 실행에서 실호출·실주문은 0회다.
-전송 어댑터(HttpTransport)는 runner 가 주입하지 않으므로, 어떤 설정으로도 주문은 나가지 않고
-종료코드 16 으로 멈춘다(2중 잠금이 열려 있지 않으면 종료코드 9).
+두 가지 실행 모드
+  * **섀도/계획(기본)**: `DRY_RUN=true`(기본) · `ALLOW_LIVE` 없음 → 주문 0건.
+    KIS 전송 어댑터를 **만들지 않는다**(로컬 sample JSON 또는 읽기 전용 조회만).
+  * **실전 자동**: `KIS_ENV=live` + `DRY_RUN=false` + `ALLOW_LIVE=true` **셋 다**일 때만
+    `HttpTransport` 를 주입한다. 그때도 종목 화이트리스트·종목당 40만/합산 80만 하드캡·
+    당일 락(`O_CREAT|O_EXCL`)·일일 건수/금액·갭/슬리피지/유동성 가드가 그대로 앞에서 막는다.
+    실주문은 `--source live`(실시간 시세)에서만 나간다 — 샘플 데이터로는 주문하지 않는다.
 
-  python3 kis-protina-curiox/runner.py portfolio            # 두 종목 한 화면
+  python3 kis-protina-curiox/runner.py portfolio
   python3 kis-protina-curiox/runner.py plan --symbol 445680
   python3 kis-protina-curiox/runner.py eval --save
-  python3 kis-protina-curiox/runner.py send                 # 잠금 닫힘 → 종료코드 9
+  python3 kis-protina-curiox/runner.py send --source live        # 잠금 닫힘 → 종료코드 9
+  python3 kis-protina-curiox/runner.py watch --source live       # 장중 자동 감시
+  python3 kis-protina-curiox/runner.py watch --once --source live
 
 종료코드는 README 표 참고.
 """
@@ -20,13 +24,16 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
+from datetime import time as dtime
 from pathlib import Path
+from typing import Sequence
 
 _HERE = Path(__file__).resolve().parent
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from protina_curiox import guards, plan as planner, risk, signals, state as state_mod  # noqa: E402
+from protina_curiox import feed as feed_mod, guards, kis, plan as planner, risk, signals, state as state_mod  # noqa: E402
 from protina_curiox.config import (  # noqa: E402
     HARD_CAP_TOTAL_KRW,
     SYMBOLS,
@@ -35,58 +42,80 @@ from protina_curiox.config import (  # noqa: E402
     load_config,
     symbol_name,
 )
-from protina_curiox.indicators import Bar, BarError, atr_series, ma_series, snapshot  # noqa: E402
+from protina_curiox.indicators import Bar, BarError, atr_series, ma_series  # noqa: E402
 from protina_curiox.kis import KisClient, NoTransport  # noqa: E402
 
 DEFAULT_PRICES = [str(_HERE / "sample" / f"{code}_20261210.json") for code in SYMBOLS]
 DEFAULT_MARKET = str(_HERE / "sample" / "kosdaq_20261210.json")
 
 SHADOW_NOTICE = "섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)"
-UNWIRED_NOTICE = ("실주문 설정 감지 — 이 실행기는 전송 어댑터를 주입하지 않습니다 "
-                  "(주문 전송 미연결, 주문 0건·종료코드 16)")
+LIVE_NOTICE = "실전 자동매매 (KIS_ENV=live · DRY_RUN=false · ALLOW_LIVE=true · 지정가 00)"
+NO_CREDS_NOTICE = ("실전 잠금은 열렸지만 KIS 자격증명이 없습니다 — 주문 0건 "
+                   "(KIS_APP_KEY·KIS_APP_SECRET·KIS_CANO)")
+SOURCE_GUARD_NOTICE = "실주문은 실시간 데이터(--source live)에서만 가능합니다 — 주문 0건"
+
+SESSION_START = dtime(9, 5)
+SESSION_END = dtime(15, 20)
+
+
+class SetupError(RuntimeError):
+    """실행 준비 실패(자격증명·데이터 소스) — 주문 0건으로 멈춘다."""
+
+    def __init__(self, message: str, code: int = guards.EXIT_CONFIG):
+        super().__init__(message)
+        self.message = message
+        self.code = code
 
 
 def run_mode(cfg: Config) -> str:
-    """출력·JSON 에 실을 모드 이름. 기본은 shadow."""
-    return "live-unwired" if guards.live_gate(cfg).open else "shadow"
+    """출력·JSON 에 실을 모드 이름."""
+    return "live" if guards.live_gate(cfg).open else "shadow"
 
 
 def mode_notice(cfg: Config) -> str:
-    """모드 문구 — 기본은 섀도/계획 전용, 잠금이 열렸다면 '전송 미연결' 경고."""
-    return UNWIRED_NOTICE if guards.live_gate(cfg).open else SHADOW_NOTICE
+    return LIVE_NOTICE if guards.live_gate(cfg).open else SHADOW_NOTICE
 
 
 def print_mode(cfg: Config) -> None:
     print(f"[모드] {mode_notice(cfg)}")
 
 
+# ---------------------------------------------------------------- 시간
+def in_session(now=None) -> bool:
+    """평일 09:05~15:20(KST) 안인가. 공휴일은 달력으로 알 수 없어 데이터·주문 가드가 막는다."""
+    moment = now or kis.now_kst()
+    if moment.weekday() >= 5:
+        return False
+    return SESSION_START <= moment.timetz().replace(tzinfo=None) <= SESSION_END
+
+
 # ---------------------------------------------------------------- 입력
 def load_bars(path: str) -> tuple[str, list[Bar]]:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or "bars" not in data:
-        raise SystemExit(f"[오류] 일봉 파일 형식 오류: {path}")
-    bars = [Bar(date=str(r["date"]), open=float(r["open"]), high=float(r["high"]),
-                low=float(r["low"]), close=float(r["close"]), volume=float(r.get("volume", 0)))
-            for r in data["bars"]]
-    return str(data.get("symbol", "")), bars
+    return feed_mod.load_bars_file(path)
 
 
-def _trim(bars: list[Bar], as_of: str | None) -> list[Bar]:
-    return [b for b in bars if b.date <= as_of] if as_of else bars
+def build_feed(cfg: Config, args, *, client: KisClient | None = None):
+    """데이터 소스 선택 — `--source live` 면 KIS 조회(읽기 전용), 아니면 로컬 sample."""
+    source = getattr(args, "source", "sample")
+    if source == "live":
+        if client is None or client.transport is None:
+            creds = kis.Credentials.from_env()
+            if not creds.complete:
+                raise SetupError(
+                    "실시간 조회에는 KIS 자격증명이 필요합니다: "
+                    f"{creds.describe_missing()} (.env 또는 환경변수)"
+                )
+            transport = kis.build_transport(cfg, creds, state_dir=cfg.state_dir)
+            client = kis.build_client(cfg, creds, transport=transport)
+        if getattr(args, "as_of", None):
+            print("[안내] --as-of 는 실시간 모드에서 무시합니다(오늘 기준 조회).")
+        return feed_mod.LiveFeed(client, cfg, sessions=getattr(args, "sessions", 200) or 200)
+    return feed_mod.SampleFeed(list(args.prices), args.market, as_of=args.as_of)
 
 
-def load_sources(args) -> tuple[dict[str, list[Bar]], list[Bar]]:
-    prices: dict[str, list[Bar]] = {}
-    for path in args.prices:
-        code, bars = load_bars(path)
-        if code not in SYMBOLS:
-            raise SystemExit(f"[오류] 지원하지 않는 종목입니다: {code} ({path})")
-        prices[code] = _trim(bars, args.as_of)
-    market: list[Bar] = []
-    if args.market:
-        _sym, market = load_bars(args.market)
-        market = _trim(market, args.as_of)
-    return prices, market
+def load_sources(cfg: Config, args, feed_obj=None) -> tuple[dict[str, list[Bar]], list[Bar]]:
+    feed_obj = feed_obj or build_feed(cfg, args)
+    return feed_obj.load(cfg)
 
 
 def exposure_of(cfg: Config, prices: dict[str, list[Bar]]) -> tuple[dict[str, float], float]:
@@ -168,15 +197,167 @@ def print_position(cfg: Config, code: str, position, bars: list[Bar]) -> None:
         print(f"   예약 청산: {position.pending_exit} (다음 거래일 시가)")
 
 
+# ---------------------------------------------------------------- 주문 실행(공용)
+def _live_transport(cfg: Config, creds: kis.Credentials):
+    """잠금이 열렸을 때만 HttpTransport. 자격증명이 없으면 None(주문 0건)."""
+    if not creds.complete:
+        return None
+    return kis.build_transport(cfg, creds, state_dir=cfg.state_dir)
+
+
+def _quote_guards(cfg: Config, decision, entry_plan, quote: kis.Quote) -> None:
+    """실주문 직전 시세 대조 — 갭 취소·슬리피지·스프레드. 하나라도 어긋나면 주문하지 않는다."""
+    guards.check_gap(decision.signal_close, quote.last,
+                     up_pct=cfg.entry.gap_up_cancel_pct,
+                     down_pct=cfg.entry.gap_down_cancel_pct)
+    tick = planner.tick_size(max(1, entry_plan.tranches[0].limit_price))
+    allowed_spread = tick * cfg.orders.max_spread_ticks
+    if quote.spread > allowed_spread:
+        raise guards.PlanInvalid(
+            f"스프레드 {quote.spread:,}원 > {cfg.orders.max_spread_ticks}틱({allowed_spread:,}원) "
+            f"— 호가가 얇아 주문하지 않습니다({quote.bid1:,}/{quote.ask1:,})."
+        )
+
+
+def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
+               plans: Sequence[tuple], total_exposure: float, feed_obj) -> int:
+    """계획 목록을 분할 주문으로 전송한다. 락·중복·상한·시세 가드를 모두 통과해야 나간다."""
+    daily = store.daily_totals(day)
+    guards.check_daily_count(cfg, today_count=daily.count,
+                             adding=sum(len(p.tranches) for _c, _d, p in plans))
+    guards.check_cap(daily.amount_krw + sum(p.total_amount for _c, _d, p in plans),
+                     cap_krw=cfg.effective_total_cap, what="당일 누적 주문금액",
+                     hard_cap=HARD_CAP_TOTAL_KRW)
+    sent_total = 0.0
+    # total_exposure 는 **모든 계획**이 반영된 값이다. 주문 1건의 합산 확인에는
+    # "이미 보낸 계획 + 보유"만 넣어야 한다(아니면 같은 계획을 두 번 세어 정상 주문을 막는다).
+    committed = max(0.0, float(total_exposure) - sum(p.total_amount for _c, _d, p in plans))
+    for code, decision, entry_plan in plans:
+        key = f"{code}-{entry_plan.signal_date}-{entry_plan.total_qty}"
+        if store.has_order_key(day, key):
+            print(f"  {symbol_name(code)}({code}): 오늘 같은 계획({key})이 이미 전송됐습니다 — 건너뜀.")
+            continue
+        quote = feed_obj.quote(code)
+        _quote_guards(cfg, decision, entry_plan, quote)
+        lock = store.acquire_lock(day, f"send-{code}",
+                                  note=f"{code} 분할매수 {entry_plan.total_qty}주")
+        try:
+            for tranche in entry_plan.tranches:
+                guards.check_slippage(decision.signal_close, tranche.limit_price,
+                                      max_pct=cfg.orders.max_slippage_pct)
+                guards.check_liquidity_order(tranche.amount,
+                                             avg_turnover_krw=decision.snapshot.avg_turnover_20,
+                                             share=cfg.entry.liquidity_order_share)
+                try:
+                    response = client.place_order(
+                        symbol=code, side="buy", qty=tranche.qty,
+                        price=tranche.limit_price, amount_krw=tranche.amount,
+                        dry_run=False, used_total_krw=committed)
+                except NoTransport:
+                    store.record_order(day, {"key": key, "symbol": code, "label": tranche.label,
+                                             "amount_krw": tranche.amount, "dry_run": True,
+                                             "state": "blocked_no_transport"})
+                    store.release_lock(lock)
+                    print("[차단] 전송 어댑터가 없습니다 — 주문 0건. "
+                          "KIS 자격증명과 실시간 데이터(--source live)를 확인하세요.")
+                    return guards.EXIT_TRANSPORT_UNKNOWN
+                store.record_order(day, {"key": key, "symbol": code, "label": tranche.label,
+                                         "side": "buy", "amount_krw": tranche.amount,
+                                         "price_krw": tranche.limit_price, "qty": tranche.qty,
+                                         "dry_run": False, "state": "sent",
+                                         "odno": str((response or {}).get("output", {}).get("ODNO", ""))})
+                sent_total += tranche.amount
+                print(f"  전송 {symbol_name(code)}({code}) {tranche.label} "
+                      f"{tranche.qty}주 @{tranche.limit_price:,}원")
+            store.mark_lock(lock, "sent", f"{entry_plan.total_qty}주")
+            committed += entry_plan.total_amount      # 실제로 보낸 계획만 누적
+        except kis.OrderRejected as exc:
+            store.record_order(day, {"key": key, "symbol": code, "state": "rejected",
+                                     "reason": str(exc)})
+            store.release_lock(lock)
+            print(f"[거부] {symbol_name(code)}({code}) {exc} — 남은 주문을 보내지 않습니다.")
+            return exc.code
+        except kis.KISError as exc:
+            if exc.transport:
+                store.record_order(day, {"key": key, "symbol": code, "state": "unknown",
+                                         "reason": str(exc)})
+                store.mark_lock(lock, "partial", str(exc))
+                print(f"[미확인] {symbol_name(code)}({code}) 전송 결과 미확인: {exc} — "
+                      "락을 남기고 멈춥니다(다시 보내지 않습니다).")
+                return guards.EXIT_TRANSPORT_UNKNOWN
+            store.record_order(day, {"key": key, "symbol": code, "state": "rejected",
+                                     "reason": str(exc)})
+            store.release_lock(lock)
+            print(f"[거부] {symbol_name(code)}({code}) {exc}")
+            return guards.EXIT_PLAN_INVALID
+        except guards.GuardBlocked:
+            store.release_lock(lock)
+            raise
+        except Exception as exc:  # 결과 미확인 — 락을 남겨 다음 실행을 막는다
+            store.mark_lock(lock, "partial", str(exc))
+            raise
+    print(f"완료 — 보낸 금액 {sent_total:,.0f}원")
+    return guards.EXIT_OK
+
+
+def _send_exit(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
+               code: str, position, *, qty: int, reason: str, quote: kis.Quote) -> int:
+    """리스크 청산 1건. 종목당 하루 1회(락) — 같은 청산을 반복 전송하지 않는다."""
+    if qty <= 0:
+        return guards.EXIT_OK
+    key = f"exit-{code}-{reason}-{day}"
+    if store.has_order_key(day, key):
+        print(f"  {symbol_name(code)}({code}): 오늘 {reason} 청산 주문이 이미 전송됐습니다 — 건너뜀.")
+        return guards.EXIT_OK
+    price = planner.round_to_tick(max(1, quote.bid1 or quote.last), "down")
+    lock = store.acquire_lock(day, f"exit-{code}-{reason}", note=f"{code} 청산 {qty}주 ({reason})")
+    try:
+        response = client.place_order(symbol=code, side="sell", qty=qty, price=price,
+                                      dry_run=False)
+        store.record_order(day, {"key": key, "symbol": code, "side": "sell", "label": reason,
+                                 "qty": qty, "price_krw": price,
+                                 "amount_krw": qty * price, "dry_run": False, "state": "sent",
+                                 "odno": str((response or {}).get("output", {}).get("ODNO", ""))})
+        store.mark_lock(lock, "sent", f"{qty}주")
+        # 손절·추세·시간 청산은 '전송됨'으로 표시해 같은 청산을 반복 전송하지 않는다.
+        # 절반 익절은 남은 수량을 계속 관리해야 하므로 표시하지 않는다(당일 키로 중복만 막음).
+        if reason != "take_profit":
+            position.pending_exit = f"watch_{reason}_sent"
+            store.save_position(position)
+        print(f"  청산 전송 {symbol_name(code)}({code}) {reason} {qty}주 @{price:,}원 "
+              f"(체결은 증권사 앱에서 확인)")
+        return guards.EXIT_OK
+    except kis.OrderRejected as exc:
+        store.record_order(day, {"key": key, "symbol": code, "side": "sell",
+                                 "state": "rejected", "reason": str(exc)})
+        store.release_lock(lock)
+        print(f"[거부] {symbol_name(code)}({code}) 청산 {exc}")
+        return exc.code
+    except kis.KISError as exc:
+        if exc.transport:
+            store.record_order(day, {"key": key, "symbol": code, "side": "sell",
+                                     "state": "unknown", "reason": str(exc)})
+            store.mark_lock(lock, "partial", str(exc))
+            print(f"[미확인] {symbol_name(code)}({code}) 청산 전송 결과 미확인: {exc}")
+            return guards.EXIT_TRANSPORT_UNKNOWN
+        store.record_order(day, {"key": key, "symbol": code, "side": "sell",
+                                 "state": "rejected", "reason": str(exc)})
+        store.release_lock(lock)
+        print(f"[거부] {symbol_name(code)}({code}) 청산 {exc}")
+        return guards.EXIT_PLAN_INVALID
+    except guards.GuardBlocked:
+        store.release_lock(lock)
+        raise
+
+
 # ---------------------------------------------------------------- 명령
 def cmd_plan(cfg: Config, args) -> int:
     print_mode(cfg)
-    prices, market = load_sources(args)
+    prices, market = load_sources(cfg, args)
     if cfg.entry.require_market_filter and not market:
         print("[안내] 지수 파일이 없으면 시장 필터를 켤 수 없습니다(--no-market-filter).", file=sys.stderr)
         return guards.EXIT_CONFIG
     exposure, total_exposure = exposure_of(cfg, prices)
-    positions = state_mod.Store(cfg.state_dir).load_positions(cfg.symbols)
     worst = guards.EXIT_OK
     targets = [args.symbol] if getattr(args, "symbol", None) else list(cfg.symbols)
     for code in targets:
@@ -205,13 +386,12 @@ def cmd_plan(cfg: Config, args) -> int:
                      "BLOCKED_LIQUIDITY": guards.EXIT_CAP_EXCEEDED,
                      "BLOCKED_OVERHEAT": guards.EXIT_PLAN_INVALID}.get(decision.status, guards.EXIT_OK)
         print()
-    _ = positions
     return worst if args.strict else guards.EXIT_OK
 
 
 def cmd_portfolio(cfg: Config, args) -> int:
     print_mode(cfg)
-    prices, market = load_sources(args)
+    prices, market = load_sources(cfg, args)
     decisions = {code: signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout)
                  for code in cfg.symbols if prices.get(code)}
     store = state_mod.Store(cfg.state_dir)
@@ -227,7 +407,7 @@ def cmd_portfolio(cfg: Config, args) -> int:
 
 def cmd_status(cfg: Config, args) -> int:
     print_mode(cfg)
-    prices, _market = load_sources(args)
+    prices, _market = load_sources(cfg, args)
     store = state_mod.Store(cfg.state_dir)
     positions = store.load_positions(cfg.symbols)
     if not positions:
@@ -242,7 +422,7 @@ def cmd_status(cfg: Config, args) -> int:
 
 def cmd_eval(cfg: Config, args) -> int:
     print_mode(cfg)
-    prices, _market = load_sources(args)
+    prices, _market = load_sources(cfg, args)
     store = state_mod.Store(cfg.state_dir)
     for code in cfg.symbols:
         position = store.load_position(code)
@@ -271,7 +451,13 @@ def cmd_eval(cfg: Config, args) -> int:
 
 
 def cmd_send(cfg: Config, args) -> int:
-    prices, market = load_sources(args)
+    creds = kis.Credentials.from_env()
+    transport = None
+    if guards.live_gate(cfg).open:
+        transport = _live_transport(cfg, creds)
+    client = kis.build_client(cfg, creds, transport=transport)
+    feed_obj = build_feed(cfg, args, client=client if args.source == "live" else None)
+    prices, market = feed_obj.load(cfg)
     exposure, total_exposure = exposure_of(cfg, prices)
     store = state_mod.Store(cfg.state_dir)
     day = args.day or state_mod.today_kst()
@@ -284,7 +470,7 @@ def cmd_send(cfg: Config, args) -> int:
           f"합산 노출 {total_exposure:,.0f}/{cfg.effective_total_cap:,.0f}원 ===")
     print_mode(cfg)
 
-    plans: list[tuple[str, object]] = []
+    plans: list[tuple[str, object, object]] = []
     for code in targets:
         decision = signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout)
         if not decision.enter:
@@ -299,15 +485,14 @@ def cmd_send(cfg: Config, args) -> int:
                             used_total_krw=total_exposure)
         total_exposure += entry_plan.total_amount      # 다음 종목은 이 금액을 빼고 본다
         print_plan(cfg, decision, entry_plan, budget=budget)
-        plans.append((code, entry_plan))
+        plans.append((code, decision, entry_plan))
 
     if not plans:
         print("오늘 계획이 없습니다(주문 0건).")
         return guards.EXIT_OK
 
-    client = KisClient(cfg)
     if not gate.open:
-        for code, entry_plan in plans:
+        for code, _decision, entry_plan in plans:
             for tranche in entry_plan.tranches:
                 payload = client.place_order(symbol=code, side="buy", qty=tranche.qty,
                                              price=tranche.limit_price, amount_krw=tranche.amount,
@@ -319,57 +504,181 @@ def cmd_send(cfg: Config, args) -> int:
               "KIS_ENV=live · DRY_RUN=false · ALLOW_LIVE=true 를 모두 갖춰야 전송합니다.")
         return guards.EXIT_LIVE_BLOCKED
 
-    # ---- 실주문 경로
-    daily = store.daily_totals(day)
-    guards.check_daily_count(cfg, today_count=daily.count,
-                             adding=sum(len(p.tranches) for _c, p in plans))
-    guards.check_cap(daily.amount_krw + sum(p.total_amount for _c, p in plans),
-                     cap_krw=cfg.effective_total_cap, what="당일 누적 주문금액",
-                     hard_cap=HARD_CAP_TOTAL_KRW)
-    sent_total = 0.0
-    for code, entry_plan in plans:
-        key = f"{code}-{entry_plan.signal_date}-{entry_plan.total_qty}"
-        if store.has_order_key(day, key):
-            raise guards.DuplicateBlocked(f"오늘 같은 계획({key})이 이미 전송됐습니다(종료코드 12).")
-        lock = store.acquire_lock(day, f"send-{code}",
-                                  note=f"{code} 분할매수 {entry_plan.total_qty}주")
-        try:
+    # ---- 실주문 경로: 잠금은 열렸다. 데이터가 실시간인지·자격증명이 있는지 먼저 본다.
+    if args.source != "live":
+        print(f"[차단] {SOURCE_GUARD_NOTICE} (--source {args.source} 는 계획/샘플 데이터)")
+        return guards.EXIT_QUOTE_FAILED
+    if transport is None:
+        for code, _decision, entry_plan in plans:
             for tranche in entry_plan.tranches:
-                try:
-                    client.place_order(symbol=code, side="buy", qty=tranche.qty,
-                                       price=tranche.limit_price, amount_krw=tranche.amount,
-                                       dry_run=False, used_total_krw=total_exposure)
-                except NoTransport:
-                    store.record_order(day, {"key": key, "symbol": code, "label": tranche.label,
-                                             "amount_krw": tranche.amount, "dry_run": True,
-                                             "state": "blocked_no_transport"})
-                    store.release_lock(lock)
-                    print("[차단] 전송 어댑터가 없습니다 — 주문 0건. "
-                          "집 PC 실행기에서 HttpTransport 를 주입해야 전송됩니다.")
-                    return guards.EXIT_TRANSPORT_UNKNOWN
-                store.record_order(day, {"key": key, "symbol": code, "label": tranche.label,
-                                         "amount_krw": tranche.amount, "dry_run": False,
-                                         "state": "sent"})
-                sent_total += tranche.amount
-                print(f"  전송 {code} {tranche.label} {tranche.qty}주 @{tranche.limit_price:,}원")
-            store.mark_lock(lock, "sent", f"{entry_plan.total_qty}주")
-        except guards.GuardBlocked:
-            store.release_lock(lock)
-            raise
-        except Exception as exc:  # 결과 미확인 — 락을 남겨 다음 실행을 막는다
-            store.mark_lock(lock, "partial", str(exc))
-            raise
-    print(f"완료 — 보낸 금액 {sent_total:,.0f}원")
-    return guards.EXIT_OK
+                payload = client.place_order(symbol=code, side="buy", qty=tranche.qty,
+                                             price=tranche.limit_price, amount_krw=tranche.amount,
+                                             dry_run=True)
+                print(f"  payload {payload['tr_id']} {payload['body']}")
+        print(f"[차단] {NO_CREDS_NOTICE}")
+        return guards.EXIT_TRANSPORT_UNKNOWN
+    return _send_buys(cfg, store, day, client, plans, total_exposure, feed_obj)
+
+
+# ---------------------------------------------------------------- 장중 자동 감시
+def _advance_risk(cfg: Config, position, bars: list[Bar]):
+    """확정 일봉으로 손절·본절·추적·절반익절·추세/시간청산 상태를 전진시킨다."""
+    ma20 = ma_series(bars, cfg.risk.trend_exit_ma)
+    atr = atr_series(bars, 14)
+    return risk.evaluate_series(position, bars, ma20, atr, cfg)
+
+
+def watch_once(cfg: Config, args, feed_obj, *, client: KisClient, now=None) -> int:
+    """감시 1주기 — 보유 종목은 청산/리스크, 미보유 종목은 진입 신호를 본다."""
+    moment = now or kis.now_kst()
+    gate = guards.live_gate(cfg)
+    day = args.day or state_mod.today_kst()
+    store = state_mod.Store(cfg.state_dir)
+    print(f"=== 감시 {moment:%Y-%m-%d %H:%M:%S} · 잠금 {gate.reason()} · source={args.source} ===")
+    if hasattr(feed_obj, "refresh"):
+        feed_obj.refresh()                 # 시세는 주기마다 다시 읽는다(봉은 하루 1회)
+    prices, market = feed_obj.load(cfg)
+    positions = store.load_positions(cfg.symbols)
+    live = gate.open and transport_ready(client, cfg) and args.source == "live"
+    worst = guards.EXIT_OK
+
+    # 1) 보유 종목 — 확정 봉으로 상태 전진 + 장중 손절·예약 청산
+    for code in cfg.symbols:
+        position = positions.get(code)
+        bars = prices.get(code) or []
+        if position is None or not bars:
+            continue
+        actions, updated = _advance_risk(cfg, position, bars)
+        if updated.qty <= 0:
+            store.clear_position(code)
+            print(f"{symbol_name(code)}({code}): 청산 완료 — 포지션 파일 삭제")
+            continue
+        position = updated
+        store.save_position(position)          # 손절가·추적·절반익절 상태 저장
+        if str(position.pending_exit or "").startswith("watch_"):
+            print(f"{symbol_name(code)}({code}): 청산 주문 전송됨({position.pending_exit}) — "
+                  "체결 확인 후 다음 실행에서 정리됩니다.")
+            continue
+        quote = feed_obj.quote(code)
+        reason, qty = None, 0
+        if quote.last <= position.stop_price:
+            reason, qty = "stop", position.qty
+        elif position.pending_exit in ("trend_exit", "time_exit"):
+            reason, qty = position.pending_exit, position.qty
+        else:
+            for action in actions:
+                if action.kind == "take_profit" and action.qty > 0:
+                    reason, qty = "take_profit", action.qty
+                    break
+        if reason is None:
+            print(f"{symbol_name(code)}({code}): 보유 {position.qty}주 · 현재 {quote.last:,}원 · "
+                  f"손절 {position.stop_price:,.0f}원 — 유지")
+            continue
+        print(f"{symbol_name(code)}({code}): 청산 신호 {reason} {qty}주 "
+              f"(현재 {quote.last:,}원 / 손절 {position.stop_price:,.0f}원)")
+        if not live:
+            print("  잠금 닫힘 또는 실시간 아님 — 주문 0건(계획만 표시).")
+            worst = guards.EXIT_LIVE_BLOCKED if worst == guards.EXIT_OK else worst
+            continue
+        code_result = _send_exit(cfg, store, day, client, code, position, qty=qty,
+                                 reason=reason, quote=quote)
+        if code_result != guards.EXIT_OK and worst == guards.EXIT_OK:
+            worst = code_result
+
+    # 2) 미보유 종목 — 진입 신호
+    plans: list[tuple] = []
+    exposure, total_exposure = exposure_of(cfg, prices)
+    for code in cfg.symbols:
+        if store.load_position(code) is not None:
+            continue                       # 보유 중이면 추가 매수 없음(1종목 1포지션)
+        bars = prices.get(code) or []
+        if not bars:
+            continue
+        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout)
+        if not decision.enter:
+            print(f"{symbol_name(code)}({code}): {decision.status} — 신호 대기")
+            continue
+        budget = min(max(0.0, cfg.effective_per_symbol_cap - exposure.get(code, 0.0)),
+                     guards.remaining_total_budget(cfg, total_exposure))
+        entry_plan = planner.build_entry_plan(cfg, decision.snapshot, mode=args.mode, symbol=code,
+                                              available_krw=budget,
+                                              reference_price=decision.signal_close)
+        guards.require_caps(cfg, symbol=code, plan_amount_krw=entry_plan.total_amount,
+                            used_total_krw=total_exposure)
+        total_exposure += entry_plan.total_amount
+        print_plan(cfg, decision, entry_plan, budget=budget)
+        plans.append((code, decision, entry_plan))
+
+    if not plans:
+        return worst
+    if not live:
+        print(f"청산/진입 계획 {len(plans)}건 — 잠금 닫힘 또는 샘플 데이터: 주문 0건.")
+        return guards.EXIT_LIVE_BLOCKED if worst == guards.EXIT_OK else worst
+    code_result = _send_buys(cfg, store, day, client, plans, total_exposure, feed_obj)
+    return code_result if worst == guards.EXIT_OK else worst
+
+
+def transport_ready(client: KisClient, cfg: Config) -> bool:
+    """실주문 가능한 클라이언트인가 — 전송 어댑터 + 잠금. (watch 판정용)"""
+    return client.transport is not None and guards.live_gate(cfg).open
+
+
+def cmd_watch(cfg: Config, args) -> int:
+    print_mode(cfg)
+    creds = kis.Credentials.from_env()
+    transport = None
+    if guards.live_gate(cfg).open:
+        transport = _live_transport(cfg, creds)
+        if transport is None:
+            print(f"[안내] {NO_CREDS_NOTICE} — 감시만 하고 주문은 보내지 않습니다.")
+    client = kis.build_client(cfg, creds, transport=transport)
+    if guards.live_gate(cfg).open and args.source != "live":
+        print(f"[안내] {SOURCE_GUARD_NOTICE} — 감시만 합니다.")
+    feed_obj = build_feed(cfg, args, client=client)
+
+    interval = max(10, int(args.interval))
+    limit = int(args.iterations or 0)
+    cycles = 0
+    last_code = guards.EXIT_OK
+    while True:
+        moment = kis.now_kst()
+        if not args.force and not in_session(moment):
+            if moment.timetz().replace(tzinfo=None) > SESSION_END:
+                print(f"[종료] {moment:%H:%M} 장 마감(15:20) 이후 — 감시를 끝냅니다.")
+                return last_code if args.once else guards.EXIT_OK
+            wait = min(interval, 300)
+            print(f"[대기] {moment:%H:%M} 장중(09:05~15:20) 아님 — {wait}초 후 재확인")
+            if args.once:
+                return guards.EXIT_OK
+            time.sleep(wait)
+            continue
+        cycles += 1
+        try:
+            result = watch_once(cfg, args, feed_obj, client=client, now=moment)
+            if result != guards.EXIT_OK:
+                last_code = result
+        except guards.GuardBlocked as exc:
+            print(f"[차단] {exc.message}")
+            last_code = exc.code
+        except (kis.KISError, BarError) as exc:
+            print(f"[오류] {exc}")
+            last_code = guards.EXIT_QUOTE_FAILED
+        if args.once or (limit and cycles >= limit):
+            return last_code if args.once else guards.EXIT_OK
+        try:
+            time.sleep(interval)
+        except KeyboardInterrupt:
+            print("[종료] 사용자 중단(Ctrl+C)")
+            return guards.EXIT_OK
 
 
 # ---------------------------------------------------------------- CLI
-COMMANDS = ("plan", "portfolio", "status", "eval", "send")
+COMMANDS = ("plan", "portfolio", "status", "eval", "send", "watch")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kis-protina-curiox",
-                                     description="프로티나·큐리옥스 2종목 전용 계획기")
+                                     description="프로티나·큐리옥스 2종목 전용 계획기/실행기")
     parser.add_argument("--config", default=str(_HERE / "config.json"), help="config.json 경로")
     sub = parser.add_subparsers(dest="command")
 
@@ -377,7 +686,10 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument("--prices", action="append", default=None,
                        help="일봉 JSON 경로(여러 번 지정 가능, 기본: sample 2종목)")
         p.add_argument("--market", default=DEFAULT_MARKET, help="코스닥 지수 일봉 JSON")
-        p.add_argument("--as-of", default=None, help="이 날짜까지만 사용(YYYY-MM-DD)")
+        p.add_argument("--source", default="sample", choices=["sample", "live"],
+                       help="데이터 소스 — sample(기본, 오프라인) 또는 live(KIS 조회)")
+        p.add_argument("--sessions", type=int, default=200, help="실시간 일봉 조회 목표 봉 수")
+        p.add_argument("--as-of", default=None, help="이 날짜까지만 사용(YYYY-MM-DD, 샘플 전용)")
         p.add_argument("--mode", default="ladder", choices=["ladder", "confirm"])
         p.add_argument("--allow-breakout", action="store_true", help="20일 돌파 진입도 허용(기본 OFF)")
         p.add_argument("--no-market-filter", action="store_true", help="B안 시장 필터 끔")
@@ -407,6 +719,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_send.add_argument("--symbol", default=None, help="이 종목만 전송")
     p_send.add_argument("--day", default=None, help="영업일(기본: KST 오늘)")
     p_send.set_defaults(func=cmd_send)
+
+    p_watch = sub.add_parser("watch", help="장중 자동 감시(진입·청산) + 실주문")
+    common(p_watch)
+    p_watch.add_argument("--interval", type=int, default=60, help="주기 초(기본 60, 최소 10)")
+    p_watch.add_argument("--iterations", type=int, default=0, help="주기 횟수(0=장 마감까지)")
+    p_watch.add_argument("--once", action="store_true", help="1주기만 실행(수동 점검)")
+    p_watch.add_argument("--force", action="store_true", help="장 시간 밖이어도 1주기 실행")
+    p_watch.add_argument("--day", default=None, help="영업일(기본: KST 오늘)")
+    p_watch.set_defaults(func=cmd_watch)
     return parser
 
 
@@ -440,9 +761,18 @@ def main(argv: list[str] | None = None) -> int:
         cfg.entry.require_market_filter = False
     try:
         return args.func(cfg, args)
+    except SetupError as exc:
+        print(f"[오류] {exc.message}", file=sys.stderr)
+        return exc.code
     except guards.GuardBlocked as exc:
         print(f"[차단] {exc.message}", file=sys.stderr)
         return exc.code
+    except kis.OrderRejected as exc:
+        print(f"[거부] {exc}", file=sys.stderr)
+        return exc.code
+    except kis.KISError as exc:
+        print(f"[오류] {exc}", file=sys.stderr)
+        return guards.EXIT_TRANSPORT_UNKNOWN if exc.transport else guards.EXIT_QUOTE_FAILED
     except (BarError, NoTransport) as exc:
         print(f"[오류] {exc}", file=sys.stderr)
         return guards.EXIT_QUOTE_FAILED

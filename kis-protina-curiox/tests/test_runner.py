@@ -102,15 +102,65 @@ class SendCliTest(unittest.TestCase):
             self.assertIn("섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)", out)
             self.assertEqual(list(Path(tmp).glob("orders-*.jsonl")), [])
 
-    def test_send_with_open_gate_but_no_transport_still_sends_nothing(self):
+    def test_send_with_open_gate_and_sample_data_never_sends(self):
+        """잠금이 열려도 샘플 데이터로는 주문하지 않는다 — 실시간 데이터가 필수다."""
         with tempfile.TemporaryDirectory() as tmp:
             env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"}
             code, out, _err = run(["--config", self._config(tmp), "send", "--symbol", "468530",
                                    "--as-of", "2026-12-09", "--no-market-filter"], env=env)
-            self.assertEqual(code, guards.EXIT_TRANSPORT_UNKNOWN)
-            self.assertIn("전송 어댑터가 없습니다", out)
-            self.assertIn("주문 전송 미연결", out, "잠금이 열려도 전송 미연결 문구는 유지된다")
+            self.assertEqual(code, guards.EXIT_QUOTE_FAILED)
+            self.assertIn("--source live", out)
+            self.assertIn("주문 0건", out)
+            self.assertEqual(list(Path(tmp).glob("orders-*.jsonl")), [])
             self.assertEqual(list(Path(tmp).glob("*.lock")), [])
+
+    def test_send_with_live_source_requires_credentials(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"}
+            code, _out, err = run(["--config", self._config(tmp), "send", "--source", "live",
+                                   "--symbol", "468530"], env=env)
+            self.assertEqual(code, guards.EXIT_CONFIG)
+            self.assertIn("KIS_APP_KEY", err)
+            self.assertEqual(list(Path(tmp).glob("orders-*.jsonl")), [])
+
+    def test_live_send_reaches_transport_only_with_all_locks(self):
+        """게이트 3조건 + 자격증명 + 실시간 데이터가 모두 갖춰졌을 때만 전송된다(mock)."""
+        class Spy:
+            def __init__(self):
+                self.calls = []
+
+            def __call__(self, base_url, path, tr_id, params, body):
+                self.calls.append((path, tr_id, dict(body or {})))
+                return {"rt_cd": "0", "output": {"ODNO": "0001"}}
+
+        spy = Spy()
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true",
+                   "KIS_APP_KEY": "k", "KIS_APP_SECRET": "s", "KIS_CANO": "1"}
+            sample = lambda cfg, args, client=None: _sample_feed()   # noqa: E731
+            with mock.patch.object(runner, "build_feed", sample), \
+                    mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
+                code, out, _err = run(["--config", self._config(tmp), "send", "--source", "live",
+                                       "--symbol", "468530", "--as-of", "2026-12-09",
+                                       "--no-market-filter"], env=env)
+                self.assertEqual(code, 0, out)
+                self.assertEqual(len(spy.calls), 2)
+                self.assertEqual(spy.calls[0][1], "TTTC0802U")
+                rows = [json.loads(line) for line in
+                        (Path(tmp) / f"orders-{runner.state_mod.today_kst()}.jsonl")
+                        .read_text(encoding="utf-8").splitlines() if line]
+                self.assertEqual(len(rows), 2)
+                self.assertTrue(all(r["state"] == "sent" for r in rows))
+                self.assertLessEqual(sum(r["amount_krw"] for r in rows), 400_000)
+
+            # 같은 조건으로 다시 돌려도 당일 락·장부 때문에 두 번 나가지 않는다
+            with mock.patch.object(runner, "build_feed", sample), \
+                    mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
+                code, out, _err = run(["--config", self._config(tmp), "send", "--source", "live",
+                                       "--symbol", "468530", "--as-of", "2026-12-09",
+                                       "--no-market-filter"], env=env)
+                self.assertEqual(code, guards.EXIT_OK)
+                self.assertEqual(len(spy.calls), 2, "재실행에서 중복 주문 없음")
 
     def test_send_blocked_by_market_filter(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -206,9 +256,16 @@ class StatusEvalCliTest(unittest.TestCase):
 
 
 class NoNetworkGuaranteeTest(unittest.TestCase):
-    def test_runner_has_no_http_transport_instance(self):
-        source = Path(runner.__file__).read_text(encoding="utf-8")
-        self.assertNotIn("HttpTransport(", source)
+    def test_default_run_never_builds_http_transport(self):
+        """기본(잠금 닫힘) 실행은 HttpTransport 를 **만들지도 않는다**."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            path.write_text(json.dumps({"state_dir": tmp}), encoding="utf-8")
+            with mock.patch.object(runner.kis, "build_transport") as builder:
+                code, _out, _err = run(["--config", str(path), "send", "--symbol", "468530",
+                                       "--as-of", "2026-12-09", "--no-market-filter"], env={})
+            self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
+            builder.assert_not_called()
 
     def test_kis_module_has_no_top_level_network_import(self):
         import protina_curiox.kis as kis_module
@@ -216,6 +273,11 @@ class NoNetworkGuaranteeTest(unittest.TestCase):
         for line in source.splitlines():
             if line.startswith(("import urllib", "from urllib", "import socket", "import http")):
                 self.fail(f"모듈 최상위에서 네트워크 라이브러리를 import 합니다: {line!r}")
+
+
+def _sample_feed():
+    from protina_curiox import feed as feed_mod
+    return feed_mod.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
 
 
 if __name__ == "__main__":
