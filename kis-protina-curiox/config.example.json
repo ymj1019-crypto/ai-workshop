@@ -1,0 +1,46 @@
+{
+  "market_symbol": "^KQ11",
+  "max_per_symbol_krw": 2000000,
+  "max_total_krw": 4000000,
+  "state_dir": "state",
+  "log_dir": "logs",
+  "risk": {
+    "stop_atr_mult": 2.0,
+    "stop_min_pct": 0.08,
+    "stop_max_pct": 0.22,
+    "breakeven_r": 1.0,
+    "trail_start_r": 1.5,
+    "trail_atr_mult": 2.5,
+    "take_profit_r": 2.0,
+    "take_profit_fraction": 0.5,
+    "time_exit_days": 20,
+    "trend_exit_ma": 20,
+    "trend_exit_days": 2
+  },
+  "entry": {
+    "require_market_filter": true,
+    "market_ma": 60,
+    "pullback_ma_fast": 5,
+    "pullback_ma_slow": 20,
+    "pullback_lookback_days": 2,
+    "max_change_pct": 12.0,
+    "min_change_pct": -3.0,
+    "overheat_max_change_pct": 15.0,
+    "overheat_max_5d_pct": 35.0,
+    "overheat_max_ma20_gap_pct": 45.0,
+    "overheat_max_rsi": 80.0,
+    "gap_up_cancel_pct": 6.0,
+    "gap_down_cancel_pct": 5.0,
+    "liquidity_min_eok": 30.0,
+    "liquidity_order_share": 0.005
+  },
+  "orders": {
+    "ord_dvsn": "00",
+    "price_cushion_pct": 0.005,
+    "max_slippage_pct": 0.006,
+    "max_spread_ticks": 3,
+    "tranche_weights": [0.6, 0.4],
+    "max_daily_orders": 6
+  },
+  "_note": "기본값은 '종목당 200만 원 / 합산 400만 원'입니다. 합산 200만 원 모드로 조이려면 max_total_krw 를 2000000 으로 낮추세요. 종목당 상한은 2,000,000원, 합산 상한은 4,000,000원을 넘을 수 없습니다(하드캡). dry_run·KIS_ENV·ALLOW_LIVE 는 이 파일에서 읽지 않습니다(환경변수만)."
+}

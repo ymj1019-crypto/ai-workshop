@@ -1,0 +1,148 @@
+"""KIS 어댑터 테스트 — payload 정확성과 '전송 0회' 보장.
+
+핵심: `transport` 를 주지 않으면 어떤 경로로도 네트워크가 일어나지 않고, 실주문 잠금이
+닫힌 상태에서는 transport 가 있다 해도 호출되지 않는다.
+"""
+from __future__ import annotations
+
+import unittest
+
+import _support
+
+from protina_curiox import kis
+from protina_curiox.config import Config
+from protina_curiox.guards import CapExceeded, LiveBlocked
+
+
+class SpyTransport:
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, base_url, path, tr_id, params, body):
+        self.calls.append((base_url, path, tr_id, params, body))
+        return {"rt_cd": "0", "output": {"stck_prpr": "71700", "askp1": "71800",
+                                         "bidp1": "71700", "acml_vol": "285999"}}
+
+
+class PayloadTest(unittest.TestCase):
+    def test_price_params(self):
+        self.assertEqual(kis.price_params("468530"),
+                         {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": "468530"})
+
+    def test_daily_params(self):
+        params = kis.daily_params("468530", "20260101", "20261210")
+        self.assertEqual(params["FID_PERIOD_DIV_CODE"], "D")
+        self.assertEqual(params["FID_ORG_ADJ_PRC"], "0")
+        self.assertEqual(params["FID_INPUT_DATE_1"], "20260101")
+
+    def test_daily_params_reject_bad_date(self):
+        with self.assertRaises(ValueError):
+            kis.daily_params("468530", "2026-01-01", "20261210")
+
+    def test_order_body_uses_domestic_fields(self):
+        body = kis.order_body(cano="12345678", acnt_prdt_cd="01", symbol="468530",
+                              qty=18, price=64_100)
+        self.assertEqual(body, {"CANO": "12345678", "ACNT_PRDT_CD": "01", "PDNO": "468530",
+                                "ORD_DVSN": "00", "ORD_QTY": "18", "ORD_UNPR": "64100"})
+
+    def test_market_order_body_rejected(self):
+        with self.assertRaises(ValueError):
+            kis.order_body(cano="1", acnt_prdt_cd="01", symbol="468530", qty=1,
+                           price=0, ord_dvsn="01")
+
+    def test_zero_quantity_rejected(self):
+        with self.assertRaises(ValueError):
+            kis.order_body(cano="1", acnt_prdt_cd="01", symbol="468530", qty=0, price=1_000)
+
+    def test_tr_ids(self):
+        self.assertEqual(kis.order_tr_id("buy"), "TTTC0802U")
+        self.assertEqual(kis.order_tr_id("sell"), "TTTC0801U")
+        with self.assertRaises(ValueError):
+            kis.order_tr_id("short")
+
+    def test_headers_require_credentials(self):
+        with self.assertRaises(ValueError):
+            kis.auth_headers(app_key="", app_secret="s", access_token="t", tr_id="X")
+        headers = kis.auth_headers(app_key="k", app_secret="s", access_token="t", tr_id="X")
+        self.assertEqual(headers["tr_id"], "X")
+        self.assertEqual(headers["authorization"], "Bearer t")
+
+    def test_base_url_by_env(self):
+        self.assertIn("openapivts", kis.KisClient(Config()).base_url)
+        self.assertIn("openapi.koreainvestment", kis.KisClient(Config(env="live")).base_url)
+
+
+class NoNetworkTest(unittest.TestCase):
+    def test_quote_without_transport_raises_and_touches_nothing(self):
+        client = kis.KisClient(Config())
+        with self.assertRaises(kis.NoTransport):
+            client.quote("468530")
+
+    def test_place_order_dry_run_never_calls_transport(self):
+        spy = SpyTransport()
+        client = kis.KisClient(Config(env="live", dry_run=False, allow_live=True), transport=spy)
+        payload = client.place_order(symbol="468530", side="buy", qty=18, price=64_100, dry_run=True)
+        self.assertTrue(payload["dry_run"])
+        self.assertEqual(spy.calls, [])
+
+    def test_place_order_locked_never_calls_transport_even_without_dry_run_flag(self):
+        spy = SpyTransport()
+        cfg = Config(env="paper", dry_run=True, allow_live=False)
+        client = kis.KisClient(cfg, transport=spy)
+        payload = client.place_order(symbol="468530", side="buy", qty=18, price=64_100, dry_run=False)
+        self.assertTrue(payload["dry_run"])
+        self.assertIn("미충족", payload["blocked_reason"])
+        self.assertEqual(spy.calls, [])
+
+    def test_place_order_open_calls_transport_once(self):
+        spy = SpyTransport()
+        cfg = Config(env="live", dry_run=False, allow_live=True)
+        client = kis.KisClient(cfg, transport=spy, cano="1", acnt_prdt_cd="01",
+                               app_key="k", app_secret="s", access_token="t")
+        client.place_order(symbol="468530", side="buy", qty=1, price=71_700, dry_run=False)
+        self.assertEqual(len(spy.calls), 1)
+        base, path, tr_id, params, body = spy.calls[0]
+        self.assertEqual(path, kis.PATH_ORDER)
+        self.assertEqual(tr_id, kis.TR_ORDER_BUY)
+        self.assertEqual(body["ORD_UNPR"], "71700")
+
+    def test_cap_blocks_before_transport(self):
+        spy = SpyTransport()
+        cfg = Config(env="live", dry_run=False, allow_live=True)
+        client = kis.KisClient(cfg, transport=spy, cano="1", acnt_prdt_cd="01",
+                               app_key="k", app_secret="s", access_token="t")
+        with self.assertRaises(CapExceeded):
+            client.place_order(symbol="468530", side="buy", qty=100, price=71_700, amount_krw=7_170_000,
+                               dry_run=False)
+        self.assertEqual(spy.calls, [], "상한 초과면 transport 를 부르지 않는다")
+
+    def test_symbol_guard_blocks(self):
+        from protina_curiox.guards import SymbolGuardBlocked
+        client = kis.KisClient(Config(), transport=SpyTransport())
+        with self.assertRaises(SymbolGuardBlocked):
+            client.quote("005930")
+
+    def test_live_client_requires_open_gate(self):
+        with self.assertRaises(LiveBlocked):
+            kis.live_client(Config())
+        with self.assertRaises(kis.NoTransport):
+            kis.live_client(Config(env="live", dry_run=False, allow_live=True))
+
+
+class ParseTest(unittest.TestCase):
+    def test_parse_price(self):
+        quote = kis.parse_price("468530", {"rt_cd": "0", "output": {
+            "stck_prpr": "71700", "askp1": "71800", "bidp1": "71700", "acml_vol": "1000"}})
+        self.assertEqual(quote.last, 71_700)
+        self.assertEqual(quote.spread, 100)
+
+    def test_parse_price_failure(self):
+        from protina_curiox.guards import QuoteFailed
+        with self.assertRaises(QuoteFailed):
+            kis.parse_price("468530", {"rt_cd": "1", "msg1": "error"})
+        with self.assertRaises(QuoteFailed):
+            kis.parse_price("468530", {"rt_cd": "0", "output": {}})
+
+
+if __name__ == "__main__":
+    unittest.main()
