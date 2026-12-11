@@ -33,7 +33,8 @@ SYMBOLS: dict[str, str] = {
 }
 MARKET_INDEX_SYMBOL = "^KQ11"
 TRUTHY = {"1", "true", "yes", "y", "on"}
-FALSY = {"0", "false", "no", "n", "off", ""}
+# 빈 문자열("")은 여기에 넣지 않는다 — 빈 값은 '거짓'이 아니라 설정 오류다(아래 _as_bool).
+FALSY = {"0", "false", "no", "n", "off"}
 
 _MIN_CAP_KRW = 100_000                   # 이보다 작으면 정수주 1주도 못 사는 설정 오류로 본다.
 
@@ -47,11 +48,22 @@ def symbol_name(code: str) -> str:
 
 
 def _as_bool(value: Any, *, name: str, default: bool) -> bool:
+    """참/거짓 해석 — **빈 값은 거짓이 아니라 설정 오류**로 거부한다.
+
+    `DRY_RUN=`(빈 값)을 거짓(=실전)으로 읽으면 잠금이 뜻하지 않게 열린다. shell 에서
+    `DRY_RUN=$SOMETHING` 이 빈 값으로 풀리는 사고가 정확히 그 경로이므로, 모호한 값은
+    실전/섀도 어느 쪽으로도 해석하지 않고 실행을 멈춘다.
+    """
     if value is None:
         return default
     if isinstance(value, bool):
         return value
     text = str(value).strip().lower()
+    if not text:
+        raise ConfigError(
+            f"{name} 이 빈 값입니다 — 참/거짓을 명시하세요(1/0, true/false). "
+            "빈 값을 거짓으로 해석하면 DRY_RUN= 이 실전으로 열립니다."
+        )
     if text in TRUTHY:
         return True
     if text in FALSY:
@@ -191,6 +203,43 @@ def _risk_from(raw: Mapping[str, Any], base: RiskConfig) -> RiskConfig:
     return risk
 
 
+# 진입 조건 값의 허용 범위[높음 4]. 단위 착각(6% → 0.06)·오타(600)·음수로 진입 조건과
+# 과열 필터가 뒤집히는 것을 설정 단계에서 막는다. 퍼센트는 '6.0 = 6%' 로 적는다.
+_ENTRY_RANGES: dict[str, tuple[float, float]] = {
+    "max_change_pct": (-50.0, 50.0),
+    "min_change_pct": (-50.0, 50.0),
+    "overheat_max_change_pct": (0.0, 100.0),
+    "overheat_max_5d_pct": (0.0, 300.0),
+    "overheat_max_ma20_gap_pct": (0.0, 300.0),
+    "overheat_max_rsi": (0.0, 100.0),
+    "gap_up_cancel_pct": (0.0, 30.0),
+    "gap_down_cancel_pct": (0.0, 30.0),
+    "liquidity_min_eok": (0.0, 100_000.0),
+}
+_ENTRY_POSITIVE_INTS = ("market_ma", "pullback_ma_fast", "pullback_ma_slow",
+                        "pullback_lookback_days")
+
+
+def _validate_entry(entry: EntryConfig) -> None:
+    """진입 조건의 범위·순서 검증. 설정 오류는 조용히 보정하지 않고 거부한다."""
+    for key, (low, high) in _ENTRY_RANGES.items():
+        value = float(getattr(entry, key))
+        if not low <= value <= high:
+            hint = "(퍼센트 단위로 적으세요: 6% → 6.0)" if key.endswith("_pct") else ""
+            raise ConfigError(
+                f"entry.{key} = {value:g} — 허용 범위 {low:g}~{high:g} 를 벗어났습니다{hint}"
+            )
+    for key in _ENTRY_POSITIVE_INTS:
+        if int(getattr(entry, key)) < 1:
+            raise ConfigError(f"entry.{key} 는 1 이상이어야 합니다: {getattr(entry, key)!r}")
+    if entry.min_change_pct >= entry.max_change_pct:
+        raise ConfigError("entry.min_change_pct 는 entry.max_change_pct 보다 작아야 합니다.")
+    if entry.pullback_ma_fast >= entry.pullback_ma_slow:
+        raise ConfigError("entry.pullback_ma_fast 는 entry.pullback_ma_slow 보다 작아야 합니다.")
+    if not 0 < entry.liquidity_order_share <= 0.01:
+        raise ConfigError("entry.liquidity_order_share 는 0보다 크고 0.01 이하여야 합니다.")
+
+
 def _entry_from(raw: Mapping[str, Any], base: EntryConfig) -> EntryConfig:
     data = asdict(base)
     for key in data:
@@ -209,8 +258,7 @@ def _entry_from(raw: Mapping[str, Any], base: EntryConfig) -> EntryConfig:
                 except (TypeError, ValueError) as exc:
                     raise ConfigError(f"entry.{key} 값이 숫자가 아닙니다: {value!r}") from exc
     entry = EntryConfig(**data)
-    if not 0 < entry.liquidity_order_share <= 0.01:
-        raise ConfigError("entry.liquidity_order_share 는 0보다 크고 0.01 이하여야 합니다.")
+    _validate_entry(entry)
     return entry
 
 
@@ -249,7 +297,9 @@ def load_config(path: str | os.PathLike | None = None,
                 env: Mapping[str, str] | None = None) -> Config:
     """config.json + 환경변수를 합쳐 Config 를 만든다(환경변수가 우선).
 
-    `ALLOW_LIVE`·`DRY_RUN`·`KIS_ENV` 는 **환경변수에서만** 읽는다(파일 값 무시).
+    3중 잠금(`KIS_ENV`·`DRY_RUN`·`ALLOW_LIVE`)은 **환경변수에서만** 읽는다[높음 7].
+    파일의 `env`·`allow_live` 는 무시하고, 파일이 `dry_run=false` 로 잠금을 열려 하면
+    조용히 넘기지 않고 설정 오류로 멈춘다(섀도로 떨어져 조용히 도는 것보다 낫다).
     """
     environ = os.environ if env is None else env
     cfg = Config()
@@ -272,7 +322,13 @@ def load_config(path: str | os.PathLike | None = None,
                 default=cfg.max_total_krw, hard_cap=HARD_CAP_TOTAL_KRW)
             cfg.state_dir = str(raw.get("state_dir", cfg.state_dir))
             cfg.log_dir = str(raw.get("log_dir", cfg.log_dir))
-            cfg.dry_run = _as_bool(raw.get("dry_run"), name="dry_run", default=True)
+            # 잠금은 파일에서 열 수 없다[높음 7]. 섀도쪽(dry_run=true)은 허용하되,
+            # 실전쪽(dry_run=false)은 환경변수(DRY_RUN)로만 열 수 있다.
+            if "dry_run" in raw and _as_bool(raw.get("dry_run"), name="dry_run", default=True) is False:
+                raise ConfigError(
+                    "config.json 의 dry_run=false 는 잠금을 열지 못합니다 — 실전은 환경변수로만: "
+                    "KIS_ENV=live · DRY_RUN=false · ALLOW_LIVE=true (셋 다)."
+                )
             cfg.risk = _risk_from(raw.get("risk", {}) or {}, cfg.risk)
             cfg.entry = _entry_from(raw.get("entry", {}) or {}, cfg.entry)
             cfg.orders = _orders_from(raw.get("orders", {}) or {}, cfg.orders)
