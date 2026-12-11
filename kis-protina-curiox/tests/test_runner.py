@@ -1,0 +1,200 @@
+"""CLI 테스트 — 2종목 명령, 종료코드, '기본 실행은 KIS 를 부르지 않는다'."""
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import _support
+
+import runner
+from protina_curiox import guards
+
+SAMPLE = Path(__file__).resolve().parents[1] / "sample"
+PROTINA = str(SAMPLE / "468530_20261210.json")
+CURIOX = str(SAMPLE / "445680_20261210.json")
+MARKET = str(SAMPLE / "kosdaq_20261210.json")
+
+
+def run(argv, env=None):
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.dict(os.environ, env or {}, clear=True):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = runner.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+class PortfolioCliTest(unittest.TestCase):
+    def test_default_shows_both_symbols_and_caps(self):
+        code, out, _err = run([])
+        self.assertEqual(code, 0)
+        self.assertIn("프로티나(468530)", out)
+        self.assertIn("큐리옥스바이오시스템즈(445680)", out)
+        self.assertIn("종목당 상한 2,000,000원", out)
+        self.assertIn("합산 상한 4,000,000원", out)
+        self.assertIn("여유 4,000,000원", out)
+
+
+class PlanCliTest(unittest.TestCase):
+    def test_market_filter_blocks_both_on_december_10(self):
+        code, out, _err = run(["plan"])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count("BLOCKED_MARKET"), 2)
+
+    def test_curiox_is_no_signal_even_without_market_filter(self):
+        code, out, _err = run(["plan", "--symbol", "445680", "--no-market-filter"])
+        self.assertEqual(code, 0)
+        self.assertIn("큐리옥스바이오시스템즈(445680)", out)
+        self.assertIn("NO_SIGNAL", out, "MA20(43,990) < MA60(51,091) 이므로 추세 조건 미충족")
+
+    def test_protina_signal_date_prints_two_tranches(self):
+        code, out, _err = run(["plan", "--symbol", "468530", "--as-of", "2026-12-09",
+                               "--no-market-filter"])
+        self.assertEqual(code, 0)
+        self.assertIn("1차 눌림", out)
+        self.assertIn("2차", out)
+        self.assertIn("합계", out)
+
+    def test_plan_json_contains_budget(self):
+        code, out, _err = run(["plan", "--symbol", "468530", "--as-of", "2026-12-09",
+                               "--no-market-filter", "--json"])
+        self.assertEqual(code, 0)
+        data = json.loads(out[out.index("{"):])
+        self.assertEqual(data["decision"]["status"], "ENTER")
+        self.assertLessEqual(data["plan"]["total_amount"], data["budget_krw"])
+        self.assertLessEqual(data["budget_krw"], 2_000_000)
+
+    def test_strict_mode_returns_market_code(self):
+        code, _out, _err = run(["plan", "--strict"])
+        self.assertEqual(code, guards.EXIT_MARKET_FILTER)
+
+    def test_unknown_symbol_rejected(self):
+        code, _out, err = run(["plan", "--symbol", "005930"])
+        self.assertEqual(code, guards.EXIT_SYMBOL_GUARD)
+        self.assertIn("종목 가드", err)
+
+
+class SendCliTest(unittest.TestCase):
+    def _config(self, tmp):
+        path = Path(tmp) / "config.json"
+        path.write_text(json.dumps({"state_dir": tmp}), encoding="utf-8")
+        return str(path)
+
+    def test_send_without_locks_exits_nine_and_sends_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, _err = run(["--config", self._config(tmp), "send", "--symbol", "468530",
+                                   "--as-of", "2026-12-09", "--no-market-filter"], env={})
+            self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
+            self.assertIn("payload", out)
+            self.assertIn("주문 0건", out)
+            self.assertEqual(list(Path(tmp).glob("orders-*.jsonl")), [])
+
+    def test_send_with_open_gate_but_no_transport_still_sends_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"}
+            code, out, _err = run(["--config", self._config(tmp), "send", "--symbol", "468530",
+                                   "--as-of", "2026-12-09", "--no-market-filter"], env=env)
+            self.assertEqual(code, guards.EXIT_TRANSPORT_UNKNOWN)
+            self.assertIn("전송 어댑터가 없습니다", out)
+            self.assertEqual(list(Path(tmp).glob("*.lock")), [])
+
+    def test_send_blocked_by_market_filter(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, _out, _err = run(["--config", self._config(tmp), "send"], env={})
+        self.assertEqual(code, guards.EXIT_OK, "오늘은 두 종목 다 신호가 없어 주문 0건으로 정상 종료")
+
+    def test_send_two_symbols_share_total_cap(self):
+        """합산 200만 원 모드에서 한 종목이 150만 원이면 다른 종목 예산은 50만 원."""
+        with tempfile.TemporaryDirectory() as tmp:
+            from protina_curiox import risk, state as state_mod
+            from protina_curiox.config import Config
+            store = state_mod.Store(tmp)
+            cfg = Config()
+            pos = risk.new_position(symbol="468530", entry_date="2026-12-01", entry_price=70_000,
+                                    qty=21, atr14=6_000, cfg=cfg)   # 21 × 71,700 ≈ 1,505,700
+            store.save_position(pos)
+            code, out, _err = run(["--config", self._config(tmp), "portfolio"],
+                                  env={"MAX_TOTAL_KRW": "2000000"})
+            self.assertEqual(code, 0)
+            self.assertIn("합산 노출 1,505,700원", out)
+            self.assertIn("여유 494,300원", out)
+
+
+class StatusEvalCliTest(unittest.TestCase):
+    def _config(self, tmp):
+        path = Path(tmp) / "config.json"
+        path.write_text(json.dumps({"state_dir": tmp}), encoding="utf-8")
+        return str(path)
+
+    def test_status_without_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            code, out, _err = run(["--config", self._config(tmp), "status"])
+            self.assertEqual(code, 0)
+            self.assertIn("보유 포지션 없음", out)
+
+    def test_status_lists_two_positions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from protina_curiox import risk, state as state_mod
+            from protina_curiox.config import Config
+            store = state_mod.Store(tmp)
+            cfg = Config()
+            store.save_position(risk.new_position(symbol="468530", entry_date="2026-12-01",
+                                                  entry_price=70_000, qty=10, atr14=6_000, cfg=cfg))
+            store.save_position(risk.new_position(symbol="445680", entry_date="2026-12-01",
+                                                  entry_price=44_000, qty=20, atr14=5_000, cfg=cfg))
+            code, out, _err = run(["--config", self._config(tmp), "status"])
+            self.assertEqual(code, 0)
+            self.assertIn("프로티나(468530)", out)
+            self.assertIn("큐리옥스바이오시스템즈(445680)", out)
+            self.assertIn("합산 노출", out)
+
+    def test_eval_dry_run_does_not_save(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from protina_curiox import risk, state as state_mod
+            from protina_curiox.config import Config
+            store = state_mod.Store(tmp)
+            cfg = Config()
+            pos = risk.new_position(symbol="468530", entry_date="2026-11-09", entry_price=57_186,
+                                    qty=27, atr14=6_000, cfg=cfg)
+            store.save_position(pos)
+            code, out, _err = run(["--config", self._config(tmp), "eval"])
+            self.assertEqual(code, 0)
+            self.assertIn("드라이런", out)
+            self.assertEqual(store.load_position("468530").to_dict(), pos.to_dict())
+
+    def test_eval_save_clears_closed_position(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            from protina_curiox import risk, state as state_mod
+            from protina_curiox.config import Config
+            store = state_mod.Store(tmp)
+            cfg = Config()
+            pos = risk.new_position(symbol="468530", entry_date="2026-11-09", entry_price=57_186,
+                                    qty=27, atr14=6_000, cfg=cfg)
+            store.save_position(pos)
+            code, out, _err = run(["--config", self._config(tmp), "eval", "--save"])
+            self.assertEqual(code, 0)
+            self.assertIn("[저장]", out)
+            # 12/8 시간청산으로 청산 완료 → 파일 삭제
+            self.assertIsNone(store.load_position("468530"))
+
+
+class NoNetworkGuaranteeTest(unittest.TestCase):
+    def test_runner_has_no_http_transport_instance(self):
+        source = Path(runner.__file__).read_text(encoding="utf-8")
+        self.assertNotIn("HttpTransport(", source)
+
+    def test_kis_module_has_no_top_level_network_import(self):
+        import protina_curiox.kis as kis_module
+        source = Path(kis_module.__file__).read_text(encoding="utf-8")
+        for line in source.splitlines():
+            if line.startswith(("import urllib", "from urllib", "import socket", "import http")):
+                self.fail(f"모듈 최상위에서 네트워크 라이브러리를 import 합니다: {line!r}")
+
+
+if __name__ == "__main__":
+    unittest.main()

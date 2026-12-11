@@ -1,0 +1,301 @@
+"""설정 로딩과 2중 잠금 판정 — 프로티나(468530) + 큐리옥스바이오시스템즈(445680) 2종목 전용.
+
+안전선의 정의는 이 파일 하나에 모은다.
+
+  * `HARD_CAP_PER_SYMBOL_KRW` = 2,000,000 — **종목당 절대 상한**.
+  * `HARD_CAP_TOTAL_KRW` = 4,000,000 — **2종목 합산 절대 상한**.
+    설정·환경변수로 올릴 수 없고 내릴 수만 있다. 넘는 설정은 조용히 깎지 않고 거부한다.
+  * `MAX_PER_SYMBOL_KRW`·`MAX_TOTAL_KRW` 는 서로 독립이다.
+      - 합산 200만 원 모드: `per=2,000,000, total=2,000,000`
+      - 종목당 200만 원 모드: `per=2,000,000, total=4,000,000`
+  * `dry_run` 기본 True, `ALLOW_LIVE` 는 **환경변수로만**.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field, asdict
+from pathlib import Path
+from typing import Any, Mapping
+
+# ---------------------------------------------------------------- 상수
+HARD_CAP_PER_SYMBOL_KRW = 2_000_000      # 종목당 절대 상한. 올릴 수 없다.
+HARD_CAP_TOTAL_KRW = 4_000_000           # 2종목 합산 절대 상한. 올릴 수 없다.
+DEFAULT_MAX_PER_SYMBOL_KRW = 2_000_000
+DEFAULT_MAX_TOTAL_KRW = 4_000_000        # 기본은 '종목당 200만 원 × 2종목 = 합산 400만 원'
+SYMBOLS: dict[str, str] = {
+    "468530": "프로티나",
+    "445680": "큐리옥스바이오시스템즈",
+}
+MARKET_INDEX_SYMBOL = "^KQ11"
+TRUTHY = {"1", "true", "yes", "y", "on"}
+FALSY = {"0", "false", "no", "n", "off", ""}
+
+_MIN_CAP_KRW = 100_000                   # 이보다 작으면 정수주 1주도 못 사는 설정 오류로 본다.
+
+
+class ConfigError(ValueError):
+    """설정이 안전선을 넘었거나 형식이 틀렸다 — 실행하지 않는다(종료코드 2)."""
+
+
+def symbol_name(code: str) -> str:
+    return SYMBOLS.get(str(code), str(code))
+
+
+def _as_bool(value: Any, *, name: str, default: bool) -> bool:
+    if value is None:
+        return default
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in TRUTHY:
+        return True
+    if text in FALSY:
+        return False
+    raise ConfigError(f"{name} 값이 참/거짓이 아닙니다: {value!r}")
+
+
+def _as_krw(value: Any, *, name: str, default: float, hard_cap: float) -> float:
+    if value is None:
+        return float(default)
+    try:
+        amount = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"{name} 값이 숫자가 아닙니다: {value!r}") from exc
+    if amount != amount or amount in (float("inf"), float("-inf")):
+        raise ConfigError(f"{name} 값이 유한수가 아닙니다: {value!r}")
+    if amount > hard_cap:
+        raise ConfigError(
+            f"{name} = {amount:,.0f}원 — 하드캡 {hard_cap:,.0f}원을 넘을 수 없습니다. "
+            "이 프로그램은 2종목 전용이며, 상한을 올리는 대신 다른 트랙을 따로 만드세요."
+        )
+    if amount < _MIN_CAP_KRW:
+        raise ConfigError(f"{name} = {amount:,.0f}원 — 최소 {_MIN_CAP_KRW:,.0f}원 이상이어야 합니다.")
+    return amount
+
+
+@dataclass
+class RiskConfig:
+    """mugeuk-protina-1y-watchlist-20261207.md §2.4 명세와 같은 값."""
+
+    stop_atr_mult: float = 2.0
+    stop_min_pct: float = 0.08
+    stop_max_pct: float = 0.22
+    breakeven_r: float = 1.0
+    trail_start_r: float = 1.5
+    trail_atr_mult: float = 2.5
+    take_profit_r: float = 2.0
+    take_profit_fraction: float = 0.5
+    time_exit_days: int = 20
+    trend_exit_ma: int = 20
+    trend_exit_days: int = 2
+
+
+@dataclass
+class EntryConfig:
+    """진입 조건(눌림 재돌파)과 과열 필터."""
+
+    require_market_filter: bool = True
+    market_ma: int = 60
+    pullback_ma_fast: int = 5
+    pullback_ma_slow: int = 20
+    pullback_lookback_days: int = 2
+    max_change_pct: float = 12.0
+    min_change_pct: float = -3.0
+    overheat_max_change_pct: float = 15.0
+    overheat_max_5d_pct: float = 35.0
+    overheat_max_ma20_gap_pct: float = 45.0
+    overheat_max_rsi: float = 80.0
+    gap_up_cancel_pct: float = 6.0
+    gap_down_cancel_pct: float = 5.0
+    liquidity_min_eok: float = 30.0
+    liquidity_order_share: float = 0.005
+
+
+@dataclass
+class OrderConfig:
+    ord_dvsn: str = "00"
+    price_cushion_pct: float = 0.005
+    max_slippage_pct: float = 0.006
+    max_spread_ticks: int = 3
+    tranche_weights: list[float] = field(default_factory=lambda: [0.6, 0.4])
+    max_daily_orders: int = 6
+
+
+@dataclass
+class Config:
+    market_symbol: str = MARKET_INDEX_SYMBOL
+    env: str = "paper"
+    dry_run: bool = True
+    allow_live: bool = False
+    max_per_symbol_krw: float = float(DEFAULT_MAX_PER_SYMBOL_KRW)
+    max_total_krw: float = float(DEFAULT_MAX_TOTAL_KRW)
+    state_dir: str = "state"
+    log_dir: str = "logs"
+    risk: RiskConfig = field(default_factory=RiskConfig)
+    entry: EntryConfig = field(default_factory=EntryConfig)
+    orders: OrderConfig = field(default_factory=OrderConfig)
+
+    # ------------------------------------------------------------ 파생값
+    @property
+    def symbols(self) -> tuple[str, ...]:
+        return tuple(SYMBOLS)
+
+    @property
+    def effective_per_symbol_cap(self) -> float:
+        return min(self.max_per_symbol_krw, HARD_CAP_PER_SYMBOL_KRW)
+
+    @property
+    def effective_total_cap(self) -> float:
+        return min(self.max_total_krw, HARD_CAP_TOTAL_KRW)
+
+    @property
+    def cap_mode(self) -> str:
+        """합산 상한이 종목당 상한 이하이면 '합산 제한' 모드(=합산 200만 원 방식)."""
+        return ("total_binding" if self.effective_total_cap <= self.effective_per_symbol_cap
+                else "per_symbol")
+
+    def is_live(self) -> bool:
+        return self.env == "live" and self.dry_run is False and self.allow_live is True
+
+    def to_dict(self) -> dict:
+        data = asdict(self)
+        data["symbols"] = list(self.symbols)
+        data["effective_per_symbol_cap"] = self.effective_per_symbol_cap
+        data["effective_total_cap"] = self.effective_total_cap
+        data["cap_mode"] = self.cap_mode
+        data["is_live"] = self.is_live()
+        return data
+
+
+def _risk_from(raw: Mapping[str, Any], base: RiskConfig) -> RiskConfig:
+    data = asdict(base)
+    for key in data:
+        if key in raw:
+            value = raw[key]
+            try:
+                data[key] = float(value) if isinstance(data[key], float) else int(value)
+            except (TypeError, ValueError) as exc:
+                raise ConfigError(f"risk.{key} 값이 숫자가 아닙니다: {value!r}") from exc
+    risk = RiskConfig(**data)
+    if not 0 < risk.stop_min_pct < risk.stop_max_pct < 1:
+        raise ConfigError("risk.stop_min_pct < risk.stop_max_pct 이고 둘 다 0~1 사이여야 합니다.")
+    if not 0 < risk.take_profit_fraction <= 1:
+        raise ConfigError("risk.take_profit_fraction 은 0~1 사이여야 합니다.")
+    if risk.time_exit_days < 1:
+        raise ConfigError("risk.time_exit_days 는 1 이상이어야 합니다.")
+    return risk
+
+
+def _entry_from(raw: Mapping[str, Any], base: EntryConfig) -> EntryConfig:
+    data = asdict(base)
+    for key in data:
+        if key in raw:
+            value = raw[key]
+            if isinstance(data[key], bool):
+                data[key] = _as_bool(value, name=f"entry.{key}", default=data[key])
+            elif isinstance(data[key], int):
+                try:
+                    data[key] = int(value)
+                except (TypeError, ValueError) as exc:
+                    raise ConfigError(f"entry.{key} 값이 정수가 아닙니다: {value!r}") from exc
+            else:
+                try:
+                    data[key] = float(value)
+                except (TypeError, ValueError) as exc:
+                    raise ConfigError(f"entry.{key} 값이 숫자가 아닙니다: {value!r}") from exc
+    entry = EntryConfig(**data)
+    if not 0 < entry.liquidity_order_share <= 0.01:
+        raise ConfigError("entry.liquidity_order_share 는 0보다 크고 0.01 이하여야 합니다.")
+    return entry
+
+
+def _orders_from(raw: Mapping[str, Any], base: OrderConfig) -> OrderConfig:
+    data = asdict(base)
+    for key in ("ord_dvsn", "price_cushion_pct", "max_slippage_pct",
+                "max_spread_ticks", "tranche_weights", "max_daily_orders"):
+        if key in raw:
+            data[key] = raw[key]
+    try:
+        data["price_cushion_pct"] = float(data["price_cushion_pct"])
+        data["max_slippage_pct"] = float(data["max_slippage_pct"])
+        data["max_spread_ticks"] = int(data["max_spread_ticks"])
+        data["max_daily_orders"] = int(data["max_daily_orders"])
+        data["tranche_weights"] = [float(x) for x in data["tranche_weights"]]
+    except (TypeError, ValueError) as exc:
+        raise ConfigError("orders 설정 형식이 잘못되었습니다.") from exc
+    orders = OrderConfig(**data)
+    if orders.ord_dvsn != "00":
+        raise ConfigError("주문구분은 지정가(00)만 허용합니다 — 시장가 금지를 코드로 고정합니다.")
+    if not 1 <= len(orders.tranche_weights) <= 3:
+        raise ConfigError("분할 매수는 1~3차까지만 허용합니다.")
+    if any(w <= 0 for w in orders.tranche_weights):
+        raise ConfigError("분할 가중치는 모두 0보다 커야 합니다.")
+    total = sum(orders.tranche_weights)
+    if abs(total - 1.0) > 1e-6:
+        raise ConfigError(f"분할 가중치 합이 1이어야 합니다(현재 {total}).")
+    if orders.max_daily_orders < 1:
+        raise ConfigError("orders.max_daily_orders 는 1 이상이어야 합니다.")
+    if orders.max_slippage_pct < 0 or orders.max_slippage_pct > 0.03:
+        raise ConfigError("orders.max_slippage_pct 는 0~0.03 사이여야 합니다.")
+    return orders
+
+
+def load_config(path: str | os.PathLike | None = None,
+                env: Mapping[str, str] | None = None) -> Config:
+    """config.json + 환경변수를 합쳐 Config 를 만든다(환경변수가 우선).
+
+    `ALLOW_LIVE`·`DRY_RUN`·`KIS_ENV` 는 **환경변수에서만** 읽는다(파일 값 무시).
+    """
+    environ = os.environ if env is None else env
+    cfg = Config()
+
+    if path is not None:
+        file_path = Path(path)
+        if file_path.exists():
+            try:
+                raw = json.loads(file_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                raise ConfigError(f"설정 파일 JSON 오류: {file_path}: {exc}") from exc
+            if not isinstance(raw, dict):
+                raise ConfigError("설정 파일 최상위는 객체여야 합니다.")
+            cfg.market_symbol = str(raw.get("market_symbol", cfg.market_symbol))
+            cfg.max_per_symbol_krw = _as_krw(
+                raw.get("max_per_symbol_krw"), name="max_per_symbol_krw",
+                default=cfg.max_per_symbol_krw, hard_cap=HARD_CAP_PER_SYMBOL_KRW)
+            cfg.max_total_krw = _as_krw(
+                raw.get("max_total_krw"), name="max_total_krw",
+                default=cfg.max_total_krw, hard_cap=HARD_CAP_TOTAL_KRW)
+            cfg.state_dir = str(raw.get("state_dir", cfg.state_dir))
+            cfg.log_dir = str(raw.get("log_dir", cfg.log_dir))
+            cfg.dry_run = _as_bool(raw.get("dry_run"), name="dry_run", default=True)
+            cfg.risk = _risk_from(raw.get("risk", {}) or {}, cfg.risk)
+            cfg.entry = _entry_from(raw.get("entry", {}) or {}, cfg.entry)
+            cfg.orders = _orders_from(raw.get("orders", {}) or {}, cfg.orders)
+        elif str(environ.get("PROTINA_CONFIG_STRICT", "")).strip().lower() in TRUTHY:
+            raise ConfigError(f"설정 파일이 없습니다: {file_path}")
+
+    if "KIS_ENV" in environ:
+        cfg.env = str(environ["KIS_ENV"]).strip().lower() or "paper"
+    if cfg.env not in ("paper", "live"):
+        raise ConfigError(f"KIS_ENV 는 paper 또는 live 입니다: {cfg.env!r}")
+
+    if "DRY_RUN" in environ:
+        cfg.dry_run = _as_bool(environ.get("DRY_RUN"), name="DRY_RUN", default=cfg.dry_run)
+
+    cfg.allow_live = _as_bool(environ.get("ALLOW_LIVE"), name="ALLOW_LIVE", default=False)
+
+    if "MAX_PER_SYMBOL_KRW" in environ:
+        cfg.max_per_symbol_krw = _as_krw(environ["MAX_PER_SYMBOL_KRW"], name="MAX_PER_SYMBOL_KRW",
+                                         default=cfg.max_per_symbol_krw,
+                                         hard_cap=HARD_CAP_PER_SYMBOL_KRW)
+    if "PROTINA_MAX_PER_SYMBOL_KRW" in environ:  # 예전 이름 호환
+        cfg.max_per_symbol_krw = _as_krw(environ["PROTINA_MAX_PER_SYMBOL_KRW"],
+                                         name="PROTINA_MAX_PER_SYMBOL_KRW",
+                                         default=cfg.max_per_symbol_krw,
+                                         hard_cap=HARD_CAP_PER_SYMBOL_KRW)
+    if "MAX_TOTAL_KRW" in environ:
+        cfg.max_total_krw = _as_krw(environ["MAX_TOTAL_KRW"], name="MAX_TOTAL_KRW",
+                                    default=cfg.max_total_krw,
+                                    hard_cap=HARD_CAP_TOTAL_KRW)
+    return cfg
