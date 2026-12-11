@@ -158,19 +158,28 @@ function parseCodes(raw) {
   return out.slice(0, MAX_CODES);
 }
 
+function pick() {
+  for (let i = 0; i < arguments.length; i += 1) {
+    const v = arguments[i];
+    if (v !== undefined && v !== null && String(v).trim() !== "") return v;
+  }
+  return "";
+}
+
 function normalizeQuote(item) {
   const code = String(item.itemCode || "").trim();
   if (!/^\d{6}$/.test(code)) return null;
+  // 네이버는 closePriceRaw(숫자 문자열)를 주지만, 형식이 바뀌어도 숫자만 남겨 파싱한다
   return {
     code,
     name: String(item.stockName || ""),
-    price: toInt(item.closePriceRaw),
-    diff: String(item.compareToPreviousClosePrice || "0"),
-    ratio: String(item.fluctuationsRatioRaw != null ? item.fluctuationsRatioRaw : item.fluctuationsRatio || "0"),
-    ratioNum: toRatio(item.fluctuationsRatioRaw != null ? item.fluctuationsRatioRaw : item.fluctuationsRatio),
-    open: toInt(item.openPriceRaw),
-    high: toInt(item.highPriceRaw),
-    low: toInt(item.lowPriceRaw),
+    price: toInt(pick(item.closePriceRaw, item.closePrice)),
+    diff: String(pick(item.compareToPreviousClosePriceRaw, item.compareToPreviousClosePrice, "0")),
+    ratio: String(pick(item.fluctuationsRatioRaw, item.fluctuationsRatio, "0")),
+    ratioNum: toRatio(pick(item.fluctuationsRatioRaw, item.fluctuationsRatio, "0")),
+    open: toInt(pick(item.openPriceRaw, item.openPrice)),
+    high: toInt(pick(item.highPriceRaw, item.highPrice)),
+    low: toInt(pick(item.lowPriceRaw, item.lowPrice)),
     marketStatus: String(item.marketStatus || ""),
     tradedAt: String(item.localTradedAt || "")
   };

@@ -428,6 +428,10 @@ const SEARCH_FIXTURE = {
     eq("POST 거부", post.status, 405);
 
     eq("코드 파서 중복 제거", mod.__internal.parseCodes("005930,005930,000660,12345"), ["005930", "000660"]);
+    const noRaw = mod.__internal.normalizeQuote({ itemCode: "068270", stockName: "셀트리온", closePrice: "180,000", fluctuationsRatio: "+1.20", openPrice: "179,000", highPrice: "181,000", lowPrice: "178,500" });
+    eq("Raw 필드 없어도 가격 파싱", noRaw && noRaw.price, 180000);
+    eq("Raw 필드 없어도 등락률 파싱", noRaw && noRaw.ratioNum, 1.2);
+    eq("Raw 필드 없어도 고가 파싱", noRaw && noRaw.high, 181000);
     ok("오리진 매칭 host 표기", mod.__internal.originMatches(["ymj1019-crypto.github.io"], "https://ymj1019-crypto.github.io"));
     ok("오리진 매칭 실패", !mod.__internal.originMatches(["https://a.com"], "https://b.com"));
     ok("와일드카드 오리진", mod.__internal.originMatches(["*"], "https://anything.example"));
