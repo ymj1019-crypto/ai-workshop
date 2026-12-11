@@ -1,0 +1,1721 @@
+<!DOCTYPE html>
+<html lang="ko" data-wide>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>주도섹터 모닝 브리핑</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-2: #f0f2f6;
+      --text: #14171f;
+      --text-2: #5b6475;
+      --text-3: #8a94a6;
+      --border: #e3e7ef;
+      --accent: #1d4ed8;
+      --accent-soft: #eff6ff;
+      --pos: #dc2626;
+      --pos-bg: #fef2f2;
+      --neg: #2563eb;
+      --neg-bg: #eff6ff;
+      --neu: #4b5563;
+      --neu-bg: #f3f4f6;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+      --radius: 14px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f1116;
+        --surface: #171b24;
+        --surface-2: #1f2532;
+        --text: #f3f4f6;
+        --text-2: #9ca3af;
+        --text-3: #6b7280;
+        --border: #262d3d;
+        --accent: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --pos: #f87171;
+        --pos-bg: rgba(239, 68, 68, 0.15);
+        --neg: #60a5fa;
+        --neg-bg: rgba(59, 130, 246, 0.15);
+        --neu: #9ca3af;
+        --neu-bg: rgba(156, 163, 175, 0.14);
+        --warn: #fbbf24;
+        --warn-bg: rgba(245, 158, 11, 0.14);
+        --shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 0 0 calc(28px + env(safe-area-inset-bottom));
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Pretendard", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.48;
+    }
+
+    .mono {
+      font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 16px 14px 0;
+    }
+
+    .header {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+
+    .header-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .title {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 0;
+    }
+
+    .meta-line {
+      margin-top: 4px;
+      font-size: 12.5px;
+      color: var(--text-2);
+    }
+
+    .sources-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .source-chip {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-2);
+      background: var(--surface-2);
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+    }
+
+    .strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 2px 0 8px;
+      scrollbar-width: none;
+      min-width: 0;
+    }
+    .strip::-webkit-scrollbar { display: none; }
+
+    .date-btn {
+      flex: 0 0 auto;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 7px 14px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .date-btn.active {
+      background: var(--text);
+      color: var(--surface);
+      border-color: var(--text);
+    }
+
+    .nav-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      margin-bottom: 14px;
+    }
+
+    .nav-tab {
+      border: 0;
+      background: transparent;
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 9px 4px;
+      border-radius: 9px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .nav-tab.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
+    .card-title { font-size: 15px; font-weight: 800; margin: 0; }
+    .card-sub { font-size: 12px; color: var(--text-3); }
+    .summary-text { font-size: 13.5px; color: var(--text); margin: 0 0 12px; }
+
+    .index-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    @media (min-width: 640px) {
+      .index-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .index-box {
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .index-name { font-size: 11.5px; color: var(--text-2); font-weight: 600; }
+    .index-val { font-size: 15px; font-weight: 800; margin-top: 2px; }
+    .index-chg { font-size: 12px; font-weight: 700; margin-top: 2px; }
+
+    .pos { color: var(--pos); }
+    .neg { color: var(--neg); }
+    .neu { color: var(--neu); }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .badge-pos { background: var(--pos-bg); color: var(--pos); }
+    .badge-neg { background: var(--neg-bg); color: var(--neg); }
+    .badge-neu { background: var(--neu-bg); color: var(--neu); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); }
+
+    .sector-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 12px;
+    }
+
+    .sector-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .rank-pill {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 9px;
+      border-radius: 8px;
+    }
+
+    .sector-name { font-size: 17px; font-weight: 800; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .sector-thesis { font-size: 13.5px; color: var(--text-2); margin: 0 0 12px; }
+
+    .lead-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .lead-label { font-size: 11.5px; font-weight: 700; color: var(--warn); margin-bottom: 4px; }
+
+    .stock-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 0;
+      border-top: 1px solid var(--border);
+    }
+    .stock-row:first-child { border-top: 0; padding-top: 2px; }
+    .stock-row:last-child { padding-bottom: 0; }
+
+    .stock-info { min-width: 0; flex: 1; }
+    .stock-name-line { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+    .stock-name { font-size: 14.5px; font-weight: 800; }
+    .stock-code { font-size: 11.5px; color: var(--text-3); }
+    .stock-note { font-size: 12px; color: var(--text-2); margin-top: 2px; }
+
+    .stock-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .price-col { text-align: right; }
+    .stock-price { font-size: 13px; font-weight: 800; }
+    .stock-chg { font-size: 11.5px; font-weight: 700; }
+
+    .buy-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .buy-btn.picked {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .toss-link {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 6px 8px;
+      border-radius: 8px;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .tag-link {
+      font-size: 11.5px;
+      color: var(--text-2);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 4px 8px;
+      border-radius: 7px;
+      text-decoration: none;
+    }
+
+    .quick-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+    }
+    .quick-item:first-child { border-top: 0; padding-top: 0; }
+    .quick-left { min-width: 0; }
+    .quick-title { font-size: 14px; font-weight: 800; }
+    .quick-lead { font-size: 12.5px; color: var(--text-2); margin-top: 2px; }
+
+    .news-item {
+      display: block;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      text-decoration: none;
+      color: inherit;
+    }
+    .news-item:first-child { border-top: 0; padding-top: 0; }
+    .news-title { font-size: 14px; font-weight: 700; }
+    .news-meta { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+
+    /* Virtual Balance Tab */
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    @media (min-width: 640px) {
+      .stat-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    .stat-box { background: var(--surface-2); border-radius: 10px; padding: 10px 12px; }
+    .stat-label { font-size: 11.5px; color: var(--text-2); }
+    .stat-num { font-size: 16px; font-weight: 800; margin-top: 2px; }
+
+    .config-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+    .config-bar select {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      padding: 5px 8px;
+      border-radius: 8px;
+    }
+
+    .pos-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 8px;
+      background: var(--surface-2);
+    }
+    .pos-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .pos-metrics { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-2); }
+    .pos-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+
+    .price-input {
+      width: 120px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 13px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      text-align: right;
+    }
+
+    .stepper-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .step-btn {
+      flex: 0 0 auto;
+      width: 42px;
+      height: 42px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 18px;
+      font-weight: 800;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .step-btn:active { background: var(--accent-soft); color: var(--accent); }
+
+    .action-bar { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .cta-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 10px;
+      flex: 1;
+      min-width: 180px;
+    }
+    .clear-btn {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .empty-box { text-align: center; padding: 24px 12px; color: var(--text-2); font-size: 13.5px; }
+
+    /* Search Bar */
+    .search-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+    .search-row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .search-input {
+      flex: 1;
+      min-width: 0;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13.5px;
+      padding: 8px 11px;
+      border-radius: 9px;
+    }
+    .search-results {
+      margin-top: 8px;
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+    }
+    .search-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 8px 4px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+    }
+    .search-item:last-child { border-bottom: 0; }
+    .quote-status {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11.5px;
+      color: var(--text-3);
+      margin-top: 8px;
+    }
+
+    /* Buy Order Sheet Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+      padding: 12px;
+    }
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; }
+    }
+    .modal-sheet {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px 16px calc(18px + env(safe-area-inset-bottom));
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.25);
+    }
+    .modal-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .modal-quote {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .quote-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+    }
+    .field-group { margin-bottom: 12px; }
+    .field-label { font-size: 12px; font-weight: 700; color: var(--text-2); margin-bottom: 6px; display: block; }
+    .field-input {
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 700;
+      padding: 10px 12px;
+      border-radius: 10px;
+    }
+    .preset-row { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    .preset-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .order-preview {
+      background: var(--surface-2);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      margin-bottom: 14px;
+    }
+    .modal-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+    .btn-primary {
+      border: 0;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 800;
+      padding: 12px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .btn-primary:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-secondary {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      padding: 12px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="header">
+      <div class="header-top">
+        <div>
+          <h1 class="title">주도섹터 모닝 브리핑</h1>
+          <div class="meta-line" id="briefMeta">2026-12-11(금) 장전 · TOP 7</div>
+        </div>
+        <span class="badge badge-warn" id="marketMood">경계 · 하락 출발</span>
+      </div>
+      <div class="sources-row">
+        <span class="source-chip">미국장 마감</span>
+        <span class="source-chip">장전 뉴스·공시</span>
+        <span class="source-chip">증권사 리포트</span>
+        <span class="source-chip">실시간 시세 (토큰 0)</span>
+      </div>
+      <div class="quote-status">
+        <span id="quoteSyncLabel">실시간 시세 불러오는 중...</span>
+        <button type="button" class="buy-btn" id="refreshQuotesBtn" style="padding:4px 9px;font-size:11.5px;">시세 새로고침</button>
+      </div>
+    </header>
+
+    <div class="search-box">
+      <div class="search-row">
+        <input type="text" class="search-input" id="stockSearchInput" placeholder="종목명 또는 코드 검색 (예: 삼성전자, 468530)" />
+        <button type="button" class="buy-btn picked" id="stockSearchBtn" style="padding:8px 12px;">검색</button>
+      </div>
+      <div class="search-results hidden" id="stockSearchResults"></div>
+    </div>
+
+    <div class="strip" id="dateStrip"></div>
+
+    <nav class="nav-tabs" aria-label="보기 탭">
+      <button class="nav-tab active" data-tab="top5">상세 TOP 7</button>
+      <button class="nav-tab" data-tab="summary">한눈에 요약</button>
+      <button class="nav-tab" data-tab="news">뉴스·일정</button>
+      <button class="nav-tab" data-tab="picks">가상잔고</button>
+    </nav>
+
+    <main id="mainContent">
+      <section class="card" id="marketCard"></section>
+      <section id="tab-top5"></section>
+      <section id="tab-summary" class="hidden"></section>
+      <section id="tab-news" class="hidden"></section>
+      <section id="tab-picks" class="hidden"></section>
+    </main>
+  </div>
+
+  <!-- 가상매수 주문 모달 -->
+  <div class="modal-backdrop hidden" id="buyModal">
+    <div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div class="stock-name-line">
+            <span class="stock-name" id="mName" style="font-size:17px;">종목명</span>
+            <span class="stock-code mono" id="mCode">000000</span>
+          </div>
+          <div class="stock-note" id="mSector">섹터명</div>
+        </div>
+        <a class="toss-link" id="mTossLink" href="#" target="_blank" rel="noopener">토스 시세↗</a>
+      </div>
+
+      <div class="modal-quote">
+        <div class="quote-row">
+          <span style="font-size:12px;color:var(--text-2);font-weight:700;">현재 시세</span>
+          <div>
+            <span class="mono" id="mQuotePrice" style="font-size:16px;font-weight:800;">-</span>
+            <span class="mono" id="mQuoteChg" style="font-size:12.5px;font-weight:700;margin-left:6px;">-</span>
+          </div>
+        </div>
+        <div class="stock-note" id="mQuoteNote" style="margin-top:6px;"></div>
+      </div>
+
+      <div class="field-group">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label class="field-label" for="mPriceInput" style="margin:0;">매수 지정가 (원)</label>
+          <span class="mono" id="mTickInfo" style="font-size:11.5px;color:var(--text-3);">1호가 -</span>
+        </div>
+        <div class="stepper-row">
+          <button type="button" class="step-btn" id="mPriceMinus" aria-label="호가 내리기">−</button>
+          <input class="field-input mono" type="text" inputmode="numeric" id="mPriceInput" placeholder="원하는 매수가 입력" style="text-align:right;" />
+          <button type="button" class="step-btn" id="mPricePlus" aria-label="호가 올리기">+</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="mQtyInput">매수 수량 (주)</label>
+        <div class="stepper-row">
+          <button type="button" class="step-btn" id="mQtyMinus" aria-label="1주 빼기">−</button>
+          <input class="field-input mono" type="text" inputmode="numeric" id="mQtyInput" placeholder="매수할 주수" style="text-align:right;" />
+          <button type="button" class="step-btn" id="mQtyPlus" aria-label="1주 더하기">+</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label class="field-label" for="mBudgetInput">매수 금액 (원)</label>
+        <input class="field-input mono" type="text" inputmode="numeric" id="mBudgetInput" value="1,000,000" style="text-align:right;" />
+        <div class="preset-row" id="mPresets">
+          <button type="button" class="preset-btn" data-amt="400000">40만 원</button>
+          <button type="button" class="preset-btn active" data-amt="1000000">100만 원</button>
+          <button type="button" class="preset-btn" data-amt="2000000">200만 원</button>
+          <button type="button" class="preset-btn" data-amt="max">가용 전액</button>
+        </div>
+      </div>
+
+      <div class="order-preview" id="mOrderPreview"></div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="mCancelBtn">닫기</button>
+        <button type="button" class="btn-primary" id="mConfirmBtn">가상매수 체결</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BRIEFINGS = [
+      {
+        date: "2026-12-11",
+        label: "2026-12-11 (금)",
+        cutoff: "12.11(금) 장중·장전 반영 · TOP 7",
+        mood: "경계 · 하락 출발 예상",
+        moodClass: "badge-neg",
+        overview: "간밤 뉴욕증시가 엔스케일 데이터센터 자금난과 연준 긴축 경계로 나스닥 -3.03%, 필라델피아 반도체 -4.69% 급락 마감했습니다. 코스피 야간선물(-2.92%) 및 프리마켓 약세로 장 초반 변동성이 크며, 코스피 5,300선 방어와 2차전지·바이오·조선·로봇 등 비반도체 순환매 여부가 핵심입니다.",
+        indices: [
+          { name: "나스닥", val: "23,334.34", chg: "-3.03%", cls: "neg" },
+          { name: "필라반도체", val: "SOX", chg: "-4.69%", cls: "neg" },
+          { name: "야간선물", val: "795.10", chg: "-2.92%", cls: "neg" },
+          { name: "원/달러", val: "1,332.0", chg: "+0.95%", cls: "pos" }
+        ],
+        sectors: [
+          {
+            rank: 1,
+            name: "AI 반도체 · 브로드컴 밸류체인",
+            sentiment: "변동성 주의",
+            sentimentCls: "badge-neg",
+            thesis: "엔비디아(-5.02%)·AMAT(-8.64%) 급락 여파로 프리마켓 약세 출발이 예상되나, 브로드컴(+2.0%) 호실적과 전일 기관 순매수(삼성전자 +1,211억·대덕전자 +1,161억)가 하방 지지 테스트를 이끕니다.",
+            lead: {
+              code: "005930",
+              name: "삼성전자",
+              price: "180,300원",
+              numPrice: 180300,
+              chg: "-3.53% (프리)",
+              chgCls: "neg",
+              note: "전일 외인(+1,199억)·기관(+1,211억) 동반 순매수, 장초반 저가 매수 유입 확인"
+            },
+            peers: [
+              { code: "000660", name: "SK하이닉스", price: "1,206,000원", numPrice: 1206000, chg: "-4.89% (프리)", chgCls: "neg", note: "전일 외인 -3,943억 매도, 장중 반발 강도 체크" },
+              { code: "353200", name: "대덕전자", price: "90,000원", numPrice: 90000, chg: "+2.97% (12/10)", chgCls: "pos", note: "전일 기관 +1,161억 순매수 유입" },
+              { code: "009150", name: "삼성전기", price: "프리 -5.64%", numPrice: 0, chg: "-5.64% (프리)", chgCls: "neg", note: "전일 기관 +1,175억 순매수 후 갭하락" }
+            ],
+            links: [
+              { label: "트레이더AI 장전 시황", url: "https://trader.ai.kr/insights/2026-12-11-kr-premarket-nasdaq-drop-kospi-5300-defense" },
+              { label: "아주경제 마켓프리뷰", url: "https://www.ajunews.com/view/20261211082602784" }
+            ]
+          },
+          {
+            rank: 2,
+            name: "2차전지 · 바이오 순환매",
+            sentiment: "수급 유입",
+            sentimentCls: "badge-neu",
+            thesis: "전일 코스피 외국인 5일 연속 순매도 속에서도 2차전지와 바이오·제약 업종으로 자금이 유입됐습니다. 반도체 대형주 변동성 회피 자금이 몰리는지 장중 거래대금 유지 여부가 관건입니다.",
+            lead: {
+              code: "006400",
+              name: "삼성SDI",
+              price: "수급 충돌",
+              numPrice: 0,
+              chg: "외인 +1,839억",
+              chgCls: "neu",
+              note: "전일 외인 +1,839억 순매수 vs 기관 -1,533억 순매도"
+            },
+            peers: [
+              { code: "373220", name: "LG에너지솔루션", price: "프리 약세", numPrice: 0, chg: "-3.09% (프리)", chgCls: "neg", note: "지수 하락 영향 속 방어력 확인" },
+              { code: "207940", name: "삼성바이오로직스", price: "프리 약보합", numPrice: 0, chg: "-1.03% (프리)", chgCls: "neg", note: "지수 대비 낙폭 제한적" },
+              { code: "068270", name: "셀트리온", price: "프리 약보합", numPrice: 0, chg: "-1.36% (프리)", chgCls: "neg", note: "방어적 제약·바이오 수급 체크" }
+            ],
+            links: [
+              { label: "전략지도 12/11 브리핑", url: "https://strategymap.kr/briefing/2026-12-11" }
+            ]
+          },
+          {
+            rank: 3,
+            name: "피지컬 AI · 휴머노이드 로봇",
+            sentiment: "긍정 · 단기 변동",
+            sentimentCls: "badge-pos",
+            thesis: "삼성·LG전자 CES 2027 휴머노이드 기대감 및 비중국(Non-China) 감속기·액추에이터 수요 부각. 다만 간밤 미국 물류로봇(SYM -10.2%) 급락 영향으로 추격보다 눌림 확인이 안전합니다.",
+            lead: {
+              code: "058610",
+              name: "에스피지",
+              price: "112,200원",
+              numPrice: 112200,
+              chg: "+2.75% (12/10)",
+              chgCls: "pos",
+              note: "휴머노이드 감속기 대표주, 최근 거래대금 집중"
+            },
+            peers: [
+              { code: "437730", name: "삼현", price: "53,000원", numPrice: 53000, chg: "-0.38% (12/10)", chgCls: "neg", note: "모션 컨트롤 액추에이터" },
+              { code: "448900", name: "한국피아이엠", price: "86,900원", numPrice: 86900, chg: "+22.74% (12/10)", chgCls: "pos", note: "초소형 감속기 MIM 공법, 단기 과열 유의" },
+              { code: "108490", name: "로보티즈", price: "293,500원", numPrice: 293500, chg: "-0.7% (12/10)", chgCls: "neg", note: "액추에이터 양산 확대" }
+            ],
+            links: [
+              { label: "앤트위키 장전 테마", url: "https://www.ant.wiki/blog/briefing/2026-12-11/pre" }
+            ]
+          },
+          {
+            rank: 4,
+            name: "고부가 조선 · LNG선 수주",
+            sentiment: "실적 방어",
+            sentimentCls: "badge-pos",
+            thesis: "한화오션의 연속 대규모 LNG선·FSRU 수주(총 3.7조 원)로 조선 업황 수주 모멘텀이 견조합니다. 지수 변동성 장세에서 실적 가시성 기반 방어 섹터로 꼽힙니다.",
+            lead: {
+              code: "042660",
+              name: "한화오션",
+              price: "51,100원",
+              numPrice: 51100,
+              chg: "-2.85% (12/10)",
+              chgCls: "neg",
+              note: "연속 LNGC·FSRU 수주, 올해 누적 113.5억 달러"
+            },
+            peers: [
+              { code: "009540", name: "HD한국조선해양", price: "255,000원", numPrice: 255000, chg: "-0.68% (12/10)", chgCls: "neg", note: "조선 지주·고부가 수주 모멘텀" },
+              { code: "010140", name: "삼성중공업", price: "15,670원", numPrice: 15670, chg: "-1.07% (12/10)", chgCls: "neg", note: "FLNG·LNG선 수주 잔고" },
+              { code: "329180", name: "HD현대중공업", price: "261,000원", numPrice: 261000, chg: "-1.61% (12/10)", chgCls: "neg", note: "대형 조선·특수선 모멘텀" }
+            ],
+            links: []
+          },
+          {
+            rank: 5,
+            name: "미디어 · 방송 (미국장 강세 연동)",
+            sentiment: "개별 순환",
+            sentimentCls: "badge-pos",
+            thesis: "간밤 미국 증시 전 섹터 하락 속에서도 미국 방송주(GTN +5.3%, SBGI +2.9%, NXST +1.6%)가 +2.0%로 유일하게 상승 마감해 단기 테마 순환매 후보로 부각됩니다.",
+            lead: {
+              code: "034120",
+              name: "SBS",
+              price: "전일 약보합",
+              numPrice: 0,
+              chg: "-1.1% (12/10)",
+              chgCls: "neg",
+              note: "미국 방송주 훈풍 연동 여부 체크"
+            },
+            peers: [
+              { code: "053210", name: "스카이라이프", price: "전일 강보합", numPrice: 0, chg: "+0.9% (12/10)", chgCls: "pos", note: "미디어·방송 테마주" },
+              { code: "310200", name: "애니플러스", price: "전일 급등", numPrice: 0, chg: "+5.5% (12/10)", chgCls: "pos", note: "콘텐츠 개별 모멘텀" }
+            ],
+            links: [
+              { label: "앤트위키 미국장 프록시", url: "https://www.ant.wiki/blog/briefing/2026-12-11/pre" }
+            ]
+          },
+          {
+            rank: 6,
+            name: "AI 단백질 · 신약 (관심: 프로티나)",
+            sentiment: "눌림 관찰",
+            sentimentCls: "badge-warn",
+            thesis: "11월 365억 자금조달·글로벌 제약사 계약 및 12/03 AI 바이오파운드리 첫 수주 모멘텀. 다만 3달 +158% 급등 및 12/13~16 AET 학회 전후 단기 변동성 경계가 필요합니다.",
+            lead: {
+              code: "468530",
+              name: "프로티나",
+              price: "71,900원",
+              numPrice: 71900,
+              chg: "+0.28% (12:26)",
+              chgCls: "pos",
+              note: "장중 저가 67,000~고가 74,400원, 12/18 이후 눌림 재검토"
+            },
+            peers: [],
+            links: [
+              { label: "네이버 증권 시세", url: "https://m.stock.naver.com/domestic/stock/468530/total" }
+            ]
+          },
+          {
+            rank: 7,
+            name: "바이오 장비 · CB 수급 (관심: 큐리옥스)",
+            sentiment: "급락 경계",
+            sentimentCls: "badge-neg",
+            thesis: "오늘(12/11) 2회차 사모 CB 229억 납입과 맞물려 장중 -7%대 하락 중입니다. 대차잔고(14.08%)·공매도 비중이 높아 12/15 IR 레터 및 바닥 다지기 확인 전까지 보수적 관찰이 필요합니다.",
+            lead: {
+              code: "445680",
+              name: "큐리옥스바이오시스템즈",
+              price: "41,150원",
+              numPrice: 41150,
+              chg: "-7.74% (12:26)",
+              chgCls: "neg",
+              note: "장중 40,000~43,200원, 2회차 CB 전환가 49,904원"
+            },
+            peers: [],
+            links: [
+              { label: "네이버 증권 시세", url: "https://m.stock.naver.com/domestic/stock/445680/total" },
+              { label: "주주 리서치 (oksuni)", url: "https://oksuni.net/" }
+            ]
+          }
+        ],
+        news: [
+          { title: "나스닥 -3.03% · 엔비디아 -5.02% 급락, 엔스케일 데이터센터 자금난 여파", meta: "미국 마감 · 12/11 오전", url: "https://www.ajunews.com/view/20261211082602784" },
+          { title: "브로드컴 호실적(+2.0%) 및 11월 미 CPI 예상 부합(전월비 -0.1%)", meta: "매크로 · 12/11 오전", url: "https://strategymap.kr/briefing/2026-12-11" },
+          { title: "CXMT 과창50지수 편입 12/11 장 마감 후 적용 · D램 현물가 약세", meta: "일정 · 12/11 장마감", url: "https://strategymap.kr/briefing/2026-12-11" },
+          { title: "원전 공론화 숙의토론회 (12/11~13) · 두산에너빌리티 수급 체크", meta: "국내 일정 · 12/11~13", url: "https://strategymap.kr/briefing/2026-12-11" }
+        ]
+      }
+    ];
+
+    let activeDate = BRIEFINGS[0].date;
+    let activeTab = "top5";
+    let modalItem = null;
+    const liveQuoteCache = {};
+    let accountState = {
+      config: { initialCash: 10000000, orderSize: 1000000 },
+      positions: [],
+      loaded: false,
+      readOnly: false
+    };
+
+    function won(n) {
+      return Math.round(n).toLocaleString("ko-KR") + "원";
+    }
+
+    function parseNum(v) {
+      if (typeof v === "number") return v;
+      const digits = String(v || "").replace(/[^0-9]/g, "");
+      return digits ? Number(digits) : 0;
+    }
+
+    function fmtNum(v) {
+      const n = parseNum(v);
+      return n > 0 ? n.toLocaleString("ko-KR") : "";
+    }
+
+    function getKrxTick(price, dir) {
+      // KRX 통합 호가단위 (2023.1 개정 기준)
+      const p = Number(price) || 0;
+      if (dir < 0) {
+        if (p <= 2000) return 1;
+        if (p <= 5000) return 5;
+        if (p <= 20000) return 10;
+        if (p <= 50000) return 50;
+        if (p <= 200000) return 100;
+        if (p <= 500000) return 500;
+        return 1000;
+      }
+      if (p < 2000) return 1;
+      if (p < 5000) return 5;
+      if (p < 20000) return 10;
+      if (p < 50000) return 50;
+      if (p < 200000) return 100;
+      if (p < 500000) return 500;
+      return 1000;
+    }
+
+    function getConfig() {
+      return accountState.config;
+    }
+
+    async function loadAccountFromServer() {
+      try {
+        const res = await fetch("api/account");
+        if (!res.ok) throw new Error("account fetch failed");
+        const json = await res.json();
+        if (json.ok) {
+          accountState.config = json.config || { initialCash: 10000000, orderSize: 1000000 };
+          accountState.positions = json.positions || [];
+          accountState.loaded = true;
+          accountState.readOnly = false;
+          renderAll();
+        }
+      } catch (e) {
+        accountState.readOnly = true;
+      }
+    }
+
+    async function saveConfig(cfg) {
+      accountState.config = cfg;
+      try {
+        await fetch("api/account/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(cfg)
+        });
+      } catch {}
+    }
+
+    function getPos(date, code) {
+      return accountState.positions.find((p) => p.date === date && p.code === code && p.status === "open") || null;
+    }
+
+    function getLivePrice(code, fallback) {
+      if (liveQuoteCache[code] && liveQuoteCache[code].price > 0) {
+        return liveQuoteCache[code].price;
+      }
+      return fallback || 0;
+    }
+
+    function collectAllCodes() {
+      const set = new Set();
+      BRIEFINGS.forEach((b) => {
+        b.sectors.forEach((s) => {
+          if (s.lead && s.lead.code) set.add(s.lead.code);
+          (s.peers || []).forEach((p) => { if (p.code) set.add(p.code); });
+        });
+      });
+      getAllPositions().forEach((p) => { if (p.code) set.add(p.code); });
+      return Array.from(set);
+    }
+
+    async function refreshLiveQuotes(extraCodes = []) {
+      const labelEl = document.getElementById("quoteSyncLabel");
+      try {
+        const codes = Array.from(new Set([...collectAllCodes(), ...extraCodes]));
+        if (!codes.length) return;
+        const res = await fetch(`api/quotes?codes=${encodeURIComponent(codes.join(","))}`);
+        if (!res.ok) throw new Error("quote fetch failed");
+        const json = await res.json();
+        const quotes = json.quotes || {};
+        Object.keys(quotes).forEach((c) => {
+          const q = quotes[c];
+          if (q && q.price > 0) {
+            liveQuoteCache[c] = q;
+          }
+        });
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, "0");
+        const mm = String(now.getMinutes()).padStart(2, "0");
+        const ss = String(now.getSeconds()).padStart(2, "0");
+        if (labelEl) labelEl.textContent = `실시간 시세 반영 (${hh}:${mm}:${ss})`;
+        renderAll();
+      } catch (e) {
+        if (labelEl) labelEl.textContent = "실시간 시세 연결 대기 (새로고침 가능)";
+      }
+    }
+
+    async function runStockSearch() {
+      const inp = document.getElementById("stockSearchInput");
+      const resBox = document.getElementById("stockSearchResults");
+      const q = (inp.value || "").trim();
+      if (!q) {
+        resBox.classList.add("hidden");
+        return;
+      }
+      resBox.classList.remove("hidden");
+      resBox.innerHTML = `<div style="padding:8px 4px;font-size:12.5px;color:var(--text-2);">검색 중...</div>`;
+      try {
+        const res = await fetch(`api/search?q=${encodeURIComponent(q)}`);
+        const json = await res.json();
+        const items = json.items || [];
+        if (!items.length) {
+          resBox.innerHTML = `<div style="padding:8px 4px;font-size:12.5px;color:var(--text-2);">검색 결과가 없어요.</div>`;
+          return;
+        }
+        resBox.innerHTML = items.map((it) => `
+          <div class="search-item" data-scode="${it.code}" data-sname="${it.name}" data-smarket="${it.market}">
+            <div>
+              <span class="stock-name" style="font-size:13.5px;">${it.name}</span>
+              <span class="stock-code mono">${it.code}</span>
+              <span class="stock-code">${it.market}</span>
+            </div>
+            <span class="buy-btn picked" style="font-size:11.5px;padding:4px 8px;">시세·매수</span>
+          </div>
+        `).join("");
+        resBox.querySelectorAll(".search-item").forEach((row) => {
+          row.addEventListener("click", async () => {
+            const code = row.dataset.scode;
+            const name = row.dataset.sname;
+            const market = row.dataset.smarket;
+            resBox.classList.add("hidden");
+            inp.value = "";
+            await refreshLiveQuotes([code]);
+            const lq = liveQuoteCache[code];
+            const ratioNum = lq ? Number(lq.ratio) : 0;
+            openBuyModal({
+              date: BRIEFINGS[0].date,
+              code,
+              name,
+              price: lq ? won(lq.price) : "시세 조회중",
+              numPrice: lq ? lq.price : 0,
+              chg: lq ? `${ratioNum >= 0 ? "+" : ""}${lq.ratio}% (실시간)` : "-",
+              chgCls: ratioNum > 0 ? "pos" : ratioNum < 0 ? "neg" : "neu",
+              note: lq && lq.open ? `시가 ${fmtNum(lq.open)}원 · 고가 ${fmtNum(lq.high)}원 · 저가 ${fmtNum(lq.low)}원` : `${market} 검색 종목`,
+              sector: `${market} 개별 검색`
+            });
+          });
+        });
+      } catch (e) {
+        resBox.innerHTML = `<div style="padding:8px 4px;font-size:12.5px;color:var(--neg);">검색 오류가 발생했어요.</div>`;
+      }
+    }
+
+    function getAllPositions() {
+      return accountState.positions;
+    }
+
+    function calcAccountSummary() {
+      const cfg = getConfig();
+      const all = getAllPositions();
+      let usedCash = 0;
+      let openEval = 0;
+      let realizedPnl = 0;
+      let closedWins = 0;
+      let closedCount = 0;
+
+      all.forEach((p) => {
+        if (p.status === "open") {
+          usedCash += p.amount;
+          const cur = getLivePrice(p.code, p.currentPrice || p.entryPrice);
+          if (p.qty > 0 && cur > 0) {
+            openEval += p.qty * cur;
+          } else {
+            openEval += p.amount;
+          }
+        } else if (p.status === "closed") {
+          const pnl = (p.exitAmount || p.amount) - p.amount;
+          realizedPnl += pnl;
+          closedCount += 1;
+          if (pnl > 0) closedWins += 1;
+        }
+      });
+
+      const cash = cfg.initialCash - usedCash + realizedPnl;
+      const totalAsset = cash + openEval;
+      const totalPnl = totalAsset - cfg.initialCash;
+      const totalRetPct = cfg.initialCash > 0 ? (totalPnl / cfg.initialCash) * 100 : 0;
+
+      return { cfg, cash, openEval, totalAsset, totalPnl, totalRetPct, closedWins, closedCount, all };
+    }
+
+    function openBuyModal(item) {
+      modalItem = item;
+      const acc = calcAccountSummary();
+      const liveP = getLivePrice(item.code, item.numPrice);
+
+      document.getElementById("mName").textContent = item.name;
+      document.getElementById("mCode").textContent = item.code;
+      document.getElementById("mSector").textContent = item.sector;
+      document.getElementById("mTossLink").href = `https://www.tossinvest.com/stocks/A${item.code}`;
+      document.getElementById("mQuotePrice").textContent = liveP > 0 ? won(liveP) : item.price;
+      const chgEl = document.getElementById("mQuoteChg");
+      chgEl.textContent = item.chg;
+      chgEl.className = `mono ${item.chgCls}`;
+      document.getElementById("mQuoteNote").textContent = item.note;
+
+      const priceInput = document.getElementById("mPriceInput");
+      priceInput.value = liveP > 0 ? fmtNum(liveP) : "";
+
+      const budgetInput = document.getElementById("mBudgetInput");
+      const initBudget = Math.min(acc.cfg.orderSize, Math.max(0, acc.cash));
+      budgetInput.value = fmtNum(initBudget);
+
+      document.querySelectorAll("#mPresets .preset-btn").forEach((b) => b.classList.remove("active"));
+      syncQtyFromBudget();
+      updateOrderPreview();
+      document.getElementById("buyModal").classList.remove("hidden");
+    }
+
+    function closeBuyModal() {
+      modalItem = null;
+      document.getElementById("buyModal").classList.add("hidden");
+    }
+
+    function syncQtyFromBudget() {
+      const p = parseNum(document.getElementById("mPriceInput").value);
+      const b = parseNum(document.getElementById("mBudgetInput").value);
+      const qEl = document.getElementById("mQtyInput");
+      if (p > 0 && b > 0) {
+        qEl.value = fmtNum(Math.floor(b / p));
+      } else {
+        qEl.value = "";
+      }
+    }
+
+    function syncBudgetFromQty() {
+      const p = parseNum(document.getElementById("mPriceInput").value);
+      const q = parseNum(document.getElementById("mQtyInput").value);
+      const bEl = document.getElementById("mBudgetInput");
+      if (p > 0 && q > 0) {
+        bEl.value = fmtNum(p * q);
+      } else if (q === 0) {
+        bEl.value = "";
+      }
+    }
+
+    function updateOrderPreview() {
+      const acc = calcAccountSummary();
+      const p = parseNum(document.getElementById("mPriceInput").value);
+      const qtyInputVal = parseNum(document.getElementById("mQtyInput").value);
+      const b = parseNum(document.getElementById("mBudgetInput").value);
+      const tickEl = document.getElementById("mTickInfo");
+      tickEl.textContent = p > 0 ? `1호가 ${won(getKrxTick(p, 1))}` : "1호가 -";
+      const previewEl = document.getElementById("mOrderPreview");
+      const confirmBtn = document.getElementById("mConfirmBtn");
+
+      if (acc.cash <= 0) {
+        previewEl.innerHTML = `<span class="neg">가용 가상잔고가 부족합니다. (잔고: ${won(acc.cash)})</span>`;
+        confirmBtn.disabled = true;
+        return;
+      }
+      if (p <= 0) {
+        previewEl.innerHTML = `<span>매수 지정가를 입력하면 매수 수량과 금액이 계산됩니다. (가용 잔고: <strong>${won(acc.cash)}</strong>)</span>`;
+        confirmBtn.disabled = true;
+        return;
+      }
+
+      const qty = qtyInputVal > 0 ? qtyInputVal : Math.floor(Math.min(b, acc.cash) / p);
+      const total = qty * p;
+      if (qty <= 0) {
+        previewEl.innerHTML = `<span class="neg">1주 가격(${won(p)})보다 매수 금액 또는 잔고(${won(acc.cash)})가 작습니다.</span>`;
+        confirmBtn.disabled = true;
+        return;
+      }
+      if (total > acc.cash) {
+        previewEl.innerHTML = `<span class="neg">주문 금액(${won(total)})이 가용 잔고(${won(acc.cash)})를 초과했습니다. (최대 ${Math.floor(acc.cash / p)}주 가능)</span>`;
+        confirmBtn.disabled = true;
+        return;
+      }
+
+      previewEl.innerHTML = `
+        <div>체결 예정: <strong>${fmtNum(qty)}주 × ${won(p)} = ${won(total)}</strong></div>
+        <div style="color:var(--text-2);margin-top:2px;">체결 후 남은 잔고: <span class="mono">${won(acc.cash - total)}</span></div>
+      `;
+      confirmBtn.disabled = false;
+    }
+
+    async function executeModalBuy() {
+      if (!modalItem) return;
+      const acc = calcAccountSummary();
+      const p = parseNum(document.getElementById("mPriceInput").value);
+      const qtyInputVal = parseNum(document.getElementById("mQtyInput").value);
+      const b = parseNum(document.getElementById("mBudgetInput").value);
+      const qty = qtyInputVal > 0 ? qtyInputVal : Math.floor(Math.min(b, acc.cash) / p);
+      if (p <= 0 || qty <= 0 || qty * p > acc.cash) return;
+
+      const curPrice = getLivePrice(modalItem.code, modalItem.numPrice || p);
+      await fetch("api/account/buy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          date: modalItem.date,
+          code: modalItem.code,
+          name: modalItem.name,
+          sector: modalItem.sector,
+          entryPrice: p,
+          currentPrice: curPrice,
+          qty
+        })
+      });
+
+      closeBuyModal();
+      activeTab = "picks";
+      await loadAccountFromServer();
+      await refreshLiveQuotes([modalItem.code]);
+    }
+
+    function updatePositionPrice(posId, code, priceVal) {
+      const num = parseNum(priceVal);
+      if (!num || num <= 0) return;
+      liveQuoteCache[code] = Object.assign({}, liveQuoteCache[code] || {}, { price: num });
+      const target = accountState.positions.find((x) => x.id === Number(posId));
+      if (target) target.currentPrice = num;
+      renderAll();
+    }
+
+    async function closePosition(posId, code) {
+      const target = accountState.positions.find((x) => x.id === Number(posId));
+      const fallback = target ? (target.currentPrice || target.entryPrice) : 0;
+      const cur = getLivePrice(code, fallback);
+      await fetch("api/account/sell", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: Number(posId), exitPrice: cur })
+      });
+      await loadAccountFromServer();
+    }
+
+    async function resetAccount() {
+      await fetch("api/account/reset", { method: "POST" });
+      await loadAccountFromServer();
+    }
+
+    function getBriefing() {
+      return BRIEFINGS.find((b) => b.date === activeDate) || BRIEFINGS[0];
+    }
+
+    function renderDateStrip() {
+      const el = document.getElementById("dateStrip");
+      el.innerHTML = BRIEFINGS.map((b) => `
+        <button class="date-btn ${b.date === activeDate ? "active" : ""}" data-date="${b.date}">
+          ${b.date}
+        </button>
+      `).join("");
+      el.querySelectorAll(".date-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeDate = btn.dataset.date;
+          renderAll();
+        });
+      });
+    }
+
+    function renderMarketCard(b) {
+      document.getElementById("briefMeta").textContent = b.cutoff;
+      const moodEl = document.getElementById("marketMood");
+      moodEl.textContent = b.mood;
+      moodEl.className = `badge ${b.moodClass}`;
+
+      document.getElementById("marketCard").innerHTML = `
+        <div class="card-head">
+          <h2 class="card-title">${b.label} 장 대비</h2>
+          <span class="card-sub">밤사이 미장·장전 수급</span>
+        </div>
+        <p class="summary-text">${b.overview}</p>
+        <div class="index-grid">
+          ${b.indices.map((idx) => `
+            <div class="index-box">
+              <div class="index-name">${idx.name}</div>
+              <div class="index-val mono">${idx.val}</div>
+              <div class="index-chg mono ${idx.cls}">${idx.chg}</div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function stockRowHTML(b, s, st) {
+      const pos = getPos(b.date, st.code);
+      const isOpen = pos && pos.status === "open";
+      const lq = liveQuoteCache[st.code];
+      const dispPrice = lq && lq.price > 0 ? won(lq.price) : st.price;
+      const dispNum = lq && lq.price > 0 ? lq.price : (st.numPrice || 0);
+      const ratioNum = lq ? Number(lq.ratio) : null;
+      const dispChg = lq ? `${ratioNum >= 0 ? "+" : ""}${lq.ratio}%` : st.chg;
+      const dispCls = lq ? (ratioNum > 0 ? "pos" : ratioNum < 0 ? "neg" : "neu") : st.chgCls;
+      const dispNote = lq && lq.open ? `시가 ${fmtNum(lq.open)} · 고 ${fmtNum(lq.high)} · 저 ${fmtNum(lq.low)} | ${st.note}` : st.note;
+      return `
+        <div class="stock-row">
+          <div class="stock-info">
+            <div class="stock-name-line">
+              <span class="stock-name">${st.name}</span>
+              <span class="stock-code mono">${st.code}</span>
+            </div>
+            <div class="stock-note">${dispNote}</div>
+          </div>
+          <div class="stock-right">
+            <div class="price-col">
+              <div class="stock-price mono">${dispPrice}</div>
+              <div class="stock-chg mono ${dispCls}">${dispChg}</div>
+            </div>
+            <a class="toss-link" href="https://www.tossinvest.com/stocks/A${st.code}" target="_blank" rel="noopener">토스↗</a>
+            <button class="buy-btn ${isOpen ? "picked" : ""}"
+              data-code="${st.code}"
+              data-name="${st.name}"
+              data-price="${dispPrice}"
+              data-numprice="${dispNum}"
+              data-chg="${dispChg}"
+              data-chgcls="${dispCls}"
+              data-note="${dispNote}"
+              data-sector="${s.name}">
+              ${isOpen ? "추가매수" : "가상매수"}
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTop5(b) {
+      const container = document.getElementById("tab-top5");
+      container.innerHTML = b.sectors.map((s) => `
+        <article class="sector-card">
+          <div class="sector-top">
+            <span class="rank-pill">${s.rank}순위</span>
+            <span class="badge ${s.sentimentCls}">${s.sentiment}</span>
+          </div>
+          <h3 class="sector-name">${s.name}</h3>
+          <p class="sector-thesis">${s.thesis}</p>
+
+          <div class="lead-box">
+            <div class="lead-label">★ 대장주</div>
+            ${stockRowHTML(b, s, s.lead)}
+          </div>
+
+          <div>
+            ${s.peers.map((p) => stockRowHTML(b, s, p)).join("")}
+          </div>
+
+          ${s.links.length ? `
+            <div class="tags-row">
+              ${s.links.map((l) => `<a class="tag-link" href="${l.url}" target="_blank" rel="noopener">${l.label} ↗</a>`).join("")}
+            </div>
+          ` : ""}
+        </article>
+      `).join("");
+
+      container.querySelectorAll(".buy-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          openBuyModal({
+            date: b.date,
+            code: btn.dataset.code,
+            name: btn.dataset.name,
+            price: btn.dataset.price,
+            numPrice: Number(btn.dataset.numprice) || 0,
+            chg: btn.dataset.chg,
+            chgCls: btn.dataset.chgcls,
+            note: btn.dataset.note,
+            sector: btn.dataset.sector
+          });
+        });
+      });
+    }
+
+    function renderSummary(b) {
+      const el = document.getElementById("tab-summary");
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">TOP 7 한눈에 보기</h3>
+            <span class="card-sub">${b.date}</span>
+          </div>
+          <div>
+            ${b.sectors.map((s) => `
+              <div class="quick-item">
+                <div class="quick-left">
+                  <div class="quick-title">${s.rank}위 · ${s.name}</div>
+                  <div class="quick-lead">대장주 ${s.lead.name} (${s.lead.code}) · ${s.lead.price}</div>
+                </div>
+                <span class="badge ${s.sentimentCls}">${s.sentiment}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderNews(b) {
+      const el = document.getElementById("tab-news");
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">장전 핵심 뉴스 · 일정</h3>
+            <span class="card-sub">${b.news.length}건</span>
+          </div>
+          <div>
+            ${b.news.map((n) => `
+              <a class="news-item" href="${n.url}" target="_blank" rel="noopener">
+                <div class="news-title">${n.title} ↗</div>
+                <div class="news-meta">${n.meta}</div>
+              </a>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderPicks() {
+      const acc = calcAccountSummary();
+      const openList = acc.all.filter((p) => p.status === "open");
+      const closedList = acc.all.filter((p) => p.status === "closed");
+      const pnlCls = acc.totalPnl > 0 ? "pos" : acc.totalPnl < 0 ? "neg" : "neu";
+      const hitRate = acc.closedCount > 0 ? Math.round((acc.closedWins / acc.closedCount) * 100) + "%" : "-";
+
+      const el = document.getElementById("tab-picks");
+      el.innerHTML = `
+        <div class="card">
+          <div class="card-head">
+            <h3 class="card-title">가상잔고 · 투자실적</h3>
+            <span class="card-sub">보유 ${openList.length} · 청산 ${closedList.length}</span>
+          </div>
+
+          <div class="stat-grid">
+            <div class="stat-box">
+              <div class="stat-label">총 평가자산</div>
+              <div class="stat-num mono">${won(acc.totalAsset)}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">가용 현금 잔고</div>
+              <div class="stat-num mono">${won(acc.cash)}</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">누적 손익</div>
+              <div class="stat-num mono ${pnlCls}">${acc.totalPnl >= 0 ? "+" : ""}${won(acc.totalPnl)} (${acc.totalRetPct >= 0 ? "+" : ""}${acc.totalRetPct.toFixed(2)}%)</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">청산 적중률</div>
+              <div class="stat-num mono">${hitRate}</div>
+            </div>
+          </div>
+
+          <div class="config-bar">
+            <span>기초 시드</span>
+            <select id="seedSelect">
+              <option value="5000000" ${acc.cfg.initialCash === 5000000 ? "selected" : ""}>500만 원</option>
+              <option value="10000000" ${acc.cfg.initialCash === 10000000 ? "selected" : ""}>1,000만 원</option>
+              <option value="30000000" ${acc.cfg.initialCash === 30000000 ? "selected" : ""}>3,000만 원</option>
+            </select>
+            <span>기본 매수금</span>
+            <select id="orderSizeSelect">
+              <option value="400000" ${acc.cfg.orderSize === 400000 ? "selected" : ""}>40만 원</option>
+              <option value="1000000" ${acc.cfg.orderSize === 1000000 ? "selected" : ""}>100만 원</option>
+              <option value="2000000" ${acc.cfg.orderSize === 2000000 ? "selected" : ""}>200만 원</option>
+            </select>
+          </div>
+
+          ${openList.length ? `
+            <h4 style="margin: 10px 0 8px; font-size: 13.5px;">보유 종목 (${openList.length})</h4>
+            ${openList.map((p) => {
+              const cur = getLivePrice(p.code, p.currentPrice || p.entryPrice);
+              const curAmt = (p.qty > 0 && cur > 0) ? p.qty * cur : p.amount;
+              const diff = curAmt - p.amount;
+              const pct = p.amount > 0 ? (diff / p.amount) * 100 : 0;
+              const dCls = diff > 0 ? "pos" : diff < 0 ? "neg" : "neu";
+              return `
+                <div class="pos-card">
+                  <div class="pos-head">
+                    <div>
+                      <span class="stock-name">${p.name}</span>
+                      <span class="stock-code mono">${p.code}</span>
+                    </div>
+                    <span class="mono ${dCls}" style="font-weight:800;font-size:13.5px;">
+                      ${diff >= 0 ? "+" : ""}${won(diff)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)
+                    </span>
+                  </div>
+                  <div class="pos-metrics">
+                    <span>${p.date} · ${p.qty}주 · 지정가 <strong class="mono">${won(p.entryPrice)}</strong></span>
+                    <span class="mono">매입 ${won(p.amount)} → 평가 ${won(curAmt)}</span>
+                  </div>
+                  <div class="pos-actions">
+                    <input class="price-input mono" type="text" inputmode="numeric" placeholder="현재가 입력" value="${cur ? fmtNum(cur) : ""}" data-price-input="${p.id}" />
+                    <button class="buy-btn" data-set-price="${p.id}" data-pcode="${p.code}">현재가 반영</button>
+                    <button class="buy-btn picked" data-sell-id="${p.id}" data-sell-code="${p.code}">가상매도(청산)</button>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          ` : `
+            <div class="empty-box">
+              상세 TOP 7에서 종목의 <strong>가상매수</strong>를 누르면<br />
+              시세를 보고 매수가를 직접 정해서 가상계좌에 담을 수 있어요.
+            </div>
+          `}
+
+          ${closedList.length ? `
+            <h4 style="margin: 14px 0 8px; font-size: 13.5px;">청산 내역 (${closedList.length})</h4>
+            ${closedList.map((p) => {
+              const diff = (p.exitAmount || p.amount) - p.amount;
+              const pct = p.amount > 0 ? (diff / p.amount) * 100 : 0;
+              const dCls = diff > 0 ? "pos" : diff < 0 ? "neg" : "neu";
+              return `
+                <div class="stock-row">
+                  <div class="stock-info">
+                    <div class="stock-name-line">
+                      <span class="stock-name">${p.name}</span>
+                      <span class="stock-code mono">${p.code}</span>
+                    </div>
+                    <div class="stock-note">${p.date} · ${p.qty}주 · 매수 ${won(p.entryPrice)} → 청산 ${won(p.exitPrice)}</div>
+                  </div>
+                  <div class="price-col">
+                    <div class="stock-price mono ${dCls}">${diff >= 0 ? "+" : ""}${won(diff)}</div>
+                    <div class="stock-chg mono ${dCls}">${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%</div>
+                  </div>
+                </div>
+              `;
+            }).join("")}
+          ` : ""}
+
+          <div class="action-bar">
+            <a class="cta-link" href="prompt:주도섹터 모닝 브리핑 가상잔고에 담아둔 종목들 현재가 조회해서 수익률 반영해줘.">오이한테 현재가·수익률 일괄 업데이트 시키기</a>
+            <button class="clear-btn" id="resetAccBtn">잔고 초기화</button>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("seedSelect").addEventListener("change", (e) => {
+        const cfg = getConfig();
+        cfg.initialCash = Number(e.target.value);
+        saveConfig(cfg);
+        renderAll();
+      });
+
+      document.getElementById("orderSizeSelect").addEventListener("change", (e) => {
+        const cfg = getConfig();
+        cfg.orderSize = Number(e.target.value);
+        saveConfig(cfg);
+        renderAll();
+      });
+
+      el.querySelectorAll("[data-set-price]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const inp = el.querySelector(`[data-price-input="${btn.dataset.setPrice}"]`);
+          if (inp) updatePositionPrice(btn.dataset.setPrice, btn.dataset.pcode, inp.value);
+        });
+      });
+
+      el.querySelectorAll("[data-sell-id]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          closePosition(btn.dataset.sellId, btn.dataset.sellCode);
+        });
+      });
+
+      document.getElementById("resetAccBtn").addEventListener("click", resetAccount);
+    }
+
+    function syncTabs() {
+      document.querySelectorAll(".nav-tab").forEach((t) => {
+        t.classList.toggle("active", t.dataset.tab === activeTab);
+      });
+      ["top5", "summary", "news", "picks"].forEach((id) => {
+        document.getElementById(`tab-${id}`).classList.toggle("hidden", id !== activeTab);
+      });
+    }
+
+    function renderAll() {
+      const b = getBriefing();
+      renderDateStrip();
+      renderMarketCard(b);
+      renderTop5(b);
+      renderSummary(b);
+      renderNews(b);
+      renderPicks();
+      syncTabs();
+    }
+
+    document.querySelectorAll(".nav-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        activeTab = tab.dataset.tab;
+        syncTabs();
+      });
+    });
+
+    document.getElementById("mPriceInput").addEventListener("input", (e) => {
+      e.target.value = fmtNum(e.target.value);
+      syncQtyFromBudget();
+      updateOrderPreview();
+    });
+    document.getElementById("mQtyInput").addEventListener("input", (e) => {
+      e.target.value = fmtNum(e.target.value);
+      syncBudgetFromQty();
+      updateOrderPreview();
+    });
+    document.getElementById("mQtyMinus").addEventListener("click", () => {
+      const inp = document.getElementById("mQtyInput");
+      const next = Math.max(1, parseNum(inp.value) - 1);
+      inp.value = fmtNum(next);
+      syncBudgetFromQty();
+      updateOrderPreview();
+    });
+    document.getElementById("mQtyPlus").addEventListener("click", () => {
+      const inp = document.getElementById("mQtyInput");
+      const next = parseNum(inp.value) + 1;
+      inp.value = fmtNum(next);
+      syncBudgetFromQty();
+      updateOrderPreview();
+    });
+    document.getElementById("mBudgetInput").addEventListener("input", (e) => {
+      e.target.value = fmtNum(e.target.value);
+      syncQtyFromBudget();
+      updateOrderPreview();
+    });
+    document.getElementById("mPriceMinus").addEventListener("click", () => {
+      const inp = document.getElementById("mPriceInput");
+      const cur = parseNum(inp.value);
+      const tick = getKrxTick(cur, -1);
+      const next = Math.max(tick, cur - tick);
+      inp.value = fmtNum(next);
+      syncQtyFromBudget();
+      updateOrderPreview();
+    });
+    document.getElementById("mPricePlus").addEventListener("click", () => {
+      const inp = document.getElementById("mPriceInput");
+      const cur = parseNum(inp.value);
+      const tick = getKrxTick(cur, 1);
+      inp.value = fmtNum(cur + tick);
+      syncQtyFromBudget();
+      updateOrderPreview();
+    });
+    document.getElementById("mCancelBtn").addEventListener("click", closeBuyModal);
+    document.getElementById("mConfirmBtn").addEventListener("click", executeModalBuy);
+    document.getElementById("buyModal").addEventListener("click", (e) => {
+      if (e.target.id === "buyModal") closeBuyModal();
+    });
+    document.querySelectorAll("#mPresets .preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#mPresets .preset-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const acc = calcAccountSummary();
+        const amt = btn.dataset.amt === "max" ? Math.max(0, acc.cash) : Number(btn.dataset.amt);
+        document.getElementById("mBudgetInput").value = fmtNum(amt);
+        syncQtyFromBudget();
+        updateOrderPreview();
+      });
+    });
+
+    document.getElementById("refreshQuotesBtn").addEventListener("click", () => refreshLiveQuotes());
+    document.getElementById("stockSearchBtn").addEventListener("click", runStockSearch);
+    document.getElementById("stockSearchInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") runStockSearch();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) refreshLiveQuotes();
+    });
+
+    renderAll();
+    loadAccountFromServer().then(() => refreshLiveQuotes());
+  </script>
+</body>
+</html>
