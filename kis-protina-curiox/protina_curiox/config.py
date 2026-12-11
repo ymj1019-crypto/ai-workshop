@@ -1,13 +1,17 @@
 """설정 로딩과 2중 잠금 판정 — 프로티나(468530) + 큐리옥스바이오시스템즈(445680) 2종목 전용.
 
+이 프로그램은 **섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)** 이다.
+
 안전선의 정의는 이 파일 하나에 모은다.
 
-  * `HARD_CAP_PER_SYMBOL_KRW` = 2,000,000 — **종목당 절대 상한**.
-  * `HARD_CAP_TOTAL_KRW` = 4,000,000 — **2종목 합산 절대 상한**.
+  * `HARD_CAP_PER_SYMBOL_KRW` = 400,000 — **종목당 절대 상한**.
+    400만 원 슬리브의 1회 2% 리스크 규칙(프로티나 42.8만·큐리옥스 36.4만)에 맞춰
+    종목당 40만 원 이하로 확정했다.
+  * `HARD_CAP_TOTAL_KRW` = 800,000 — **2종목 합산 절대 상한**(종목당 40만 × 2종목).
     설정·환경변수로 올릴 수 없고 내릴 수만 있다. 넘는 설정은 조용히 깎지 않고 거부한다.
   * `MAX_PER_SYMBOL_KRW`·`MAX_TOTAL_KRW` 는 서로 독립이다.
-      - 합산 200만 원 모드: `per=2,000,000, total=2,000,000`
-      - 종목당 200만 원 모드: `per=2,000,000, total=4,000,000`
+      - 종목당 40만 원 모드(기본): `per=400,000, total=800,000`
+      - 합산 40만 원 모드: `per=400,000, total=400,000`
   * `dry_run` 기본 True, `ALLOW_LIVE` 는 **환경변수로만**.
 """
 from __future__ import annotations
@@ -19,10 +23,10 @@ from pathlib import Path
 from typing import Any, Mapping
 
 # ---------------------------------------------------------------- 상수
-HARD_CAP_PER_SYMBOL_KRW = 2_000_000      # 종목당 절대 상한. 올릴 수 없다.
-HARD_CAP_TOTAL_KRW = 4_000_000           # 2종목 합산 절대 상한. 올릴 수 없다.
-DEFAULT_MAX_PER_SYMBOL_KRW = 2_000_000
-DEFAULT_MAX_TOTAL_KRW = 4_000_000        # 기본은 '종목당 200만 원 × 2종목 = 합산 400만 원'
+HARD_CAP_PER_SYMBOL_KRW = 400_000        # 종목당 절대 상한. 올릴 수 없다.
+HARD_CAP_TOTAL_KRW = 800_000             # 2종목 합산 절대 상한. 올릴 수 없다.
+DEFAULT_MAX_PER_SYMBOL_KRW = 400_000
+DEFAULT_MAX_TOTAL_KRW = 800_000          # 기본은 '종목당 40만 원 × 2종목 = 합산 80만 원'
 SYMBOLS: dict[str, str] = {
     "468530": "프로티나",
     "445680": "큐리옥스바이오시스템즈",
@@ -151,7 +155,7 @@ class Config:
 
     @property
     def cap_mode(self) -> str:
-        """합산 상한이 종목당 상한 이하이면 '합산 제한' 모드(=합산 200만 원 방식)."""
+        """합산 상한이 종목당 상한 이하이면 '합산 제한' 모드(=합산 40만 원 방식)."""
         return ("total_binding" if self.effective_total_cap <= self.effective_per_symbol_cap
                 else "per_symbol")
 

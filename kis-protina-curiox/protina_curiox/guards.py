@@ -68,7 +68,7 @@ class MarketFilterBlocked(GuardBlocked):
 
 
 class CapExceeded(GuardBlocked):
-    """200만 원 하드캡 또는 일일 주문금액 상한 초과."""
+    """종목당 40만 원·합산 80만 원 하드캡 또는 일일 주문금액 상한 초과."""
 
     code = EXIT_CAP_EXCEEDED
 
@@ -189,8 +189,8 @@ def require_caps(cfg: Config, *, symbol: str, plan_amount_krw: float,
                  used_total_krw: float = 0.0) -> None:
     """한 종목 계획을 **종목당 상한**과 **합산 상한**에 동시에 대조한다.
 
-    예) per=2,000,000 · total=2,000,000 에서 A종목 1,500,000 보유 → B종목 여유는 500,000.
-        per=2,000,000 · total=4,000,000 이면 B종목도 2,000,000까지 가능.
+    예) per=400,000 · total=400,000 에서 A종목 300,000 보유 → B종목 여유는 100,000.
+        per=400,000 · total=800,000 이면 B종목도 400,000까지 가능.
     """
     require_symbol(cfg, symbol)
     check_per_symbol_cap(cfg, plan_amount_krw, what=f"{symbol_label(symbol)} 계획")

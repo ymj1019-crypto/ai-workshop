@@ -2,8 +2,11 @@
 # -*- coding: utf-8 -*-
 """kis-protina-curiox 실행기 — 프로티나(468530) + 큐리옥스바이오시스템즈(445680) 2종목 전용.
 
+이 실행기는 **섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)** 이다.
 기본 실행은 **계획만** 낸다(DRY_RUN=true, ALLOW_LIVE 미설정). KIS 를 호출하지 않고
 로컬 일봉 JSON 만 읽으므로, 테스트와 기본 CLI 실행에서 실호출·실주문은 0회다.
+전송 어댑터(HttpTransport)는 runner 가 주입하지 않으므로, 어떤 설정으로도 주문은 나가지 않고
+종료코드 16 으로 멈춘다(2중 잠금이 열려 있지 않으면 종료코드 9).
 
   python3 kis-protina-curiox/runner.py portfolio            # 두 종목 한 화면
   python3 kis-protina-curiox/runner.py plan --symbol 445680
@@ -37,6 +40,24 @@ from protina_curiox.kis import KisClient, NoTransport  # noqa: E402
 
 DEFAULT_PRICES = [str(_HERE / "sample" / f"{code}_20261210.json") for code in SYMBOLS]
 DEFAULT_MARKET = str(_HERE / "sample" / "kosdaq_20261210.json")
+
+SHADOW_NOTICE = "섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)"
+UNWIRED_NOTICE = ("실주문 설정 감지 — 이 실행기는 전송 어댑터를 주입하지 않습니다 "
+                  "(주문 전송 미연결, 주문 0건·종료코드 16)")
+
+
+def run_mode(cfg: Config) -> str:
+    """출력·JSON 에 실을 모드 이름. 기본은 shadow."""
+    return "live-unwired" if guards.live_gate(cfg).open else "shadow"
+
+
+def mode_notice(cfg: Config) -> str:
+    """모드 문구 — 기본은 섀도/계획 전용, 잠금이 열렸다면 '전송 미연결' 경고."""
+    return UNWIRED_NOTICE if guards.live_gate(cfg).open else SHADOW_NOTICE
+
+
+def print_mode(cfg: Config) -> None:
+    print(f"[모드] {mode_notice(cfg)}")
 
 
 # ---------------------------------------------------------------- 입력
@@ -149,6 +170,7 @@ def print_position(cfg: Config, code: str, position, bars: list[Bar]) -> None:
 
 # ---------------------------------------------------------------- 명령
 def cmd_plan(cfg: Config, args) -> int:
+    print_mode(cfg)
     prices, market = load_sources(args)
     if cfg.entry.require_market_filter and not market:
         print("[안내] 지수 파일이 없으면 시장 필터를 켤 수 없습니다(--no-market-filter).", file=sys.stderr)
@@ -174,7 +196,8 @@ def cmd_plan(cfg: Config, args) -> int:
                 available_krw=budget, reference_price=decision.signal_close)
         print_plan(cfg, decision, entry_plan, budget=budget if entry_plan else None)
         if args.json:
-            print(json.dumps({"decision": decision.to_dict(),
+            print(json.dumps({"mode": run_mode(cfg), "notice": mode_notice(cfg),
+                              "decision": decision.to_dict(),
                               "plan": entry_plan.to_dict() if entry_plan else None,
                               "budget_krw": budget}, ensure_ascii=False, indent=2))
         if not decision.enter and worst == guards.EXIT_OK:
@@ -187,6 +210,7 @@ def cmd_plan(cfg: Config, args) -> int:
 
 
 def cmd_portfolio(cfg: Config, args) -> int:
+    print_mode(cfg)
     prices, market = load_sources(args)
     decisions = {code: signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout)
                  for code in cfg.symbols if prices.get(code)}
@@ -202,6 +226,7 @@ def cmd_portfolio(cfg: Config, args) -> int:
 
 
 def cmd_status(cfg: Config, args) -> int:
+    print_mode(cfg)
     prices, _market = load_sources(args)
     store = state_mod.Store(cfg.state_dir)
     positions = store.load_positions(cfg.symbols)
@@ -216,6 +241,7 @@ def cmd_status(cfg: Config, args) -> int:
 
 
 def cmd_eval(cfg: Config, args) -> int:
+    print_mode(cfg)
     prices, _market = load_sources(args)
     store = state_mod.Store(cfg.state_dir)
     for code in cfg.symbols:
@@ -256,6 +282,7 @@ def cmd_send(cfg: Config, args) -> int:
         targets = [args.symbol]
     print(f"=== 전송 준비 — {day} · 잠금 {gate.reason()} · "
           f"합산 노출 {total_exposure:,.0f}/{cfg.effective_total_cap:,.0f}원 ===")
+    print_mode(cfg)
 
     plans: list[tuple[str, object]] = []
     for code in targets:
@@ -285,6 +312,8 @@ def cmd_send(cfg: Config, args) -> int:
                 payload = client.place_order(symbol=code, side="buy", qty=tranche.qty,
                                              price=tranche.limit_price, amount_krw=tranche.amount,
                                              dry_run=True)
+                payload["mode"] = run_mode(cfg)
+                payload["notice"] = mode_notice(cfg)
                 print(f"  payload {payload['tr_id']} {payload['body']}")
         print("[차단] 실주문 경로로 들어가지 않았습니다(주문 0건). "
               "KIS_ENV=live · DRY_RUN=false · ALLOW_LIVE=true 를 모두 갖춰야 전송합니다.")

@@ -116,6 +116,29 @@ class NoNetworkTest(unittest.TestCase):
                                dry_run=False)
         self.assertEqual(spy.calls, [], "상한 초과면 transport 를 부르지 않는다")
 
+    def test_cap_boundary_400k_passes_and_one_won_over_blocks(self):
+        cfg = Config(env="live", dry_run=False, allow_live=True)
+        spy = SpyTransport()
+        client = kis.KisClient(cfg, transport=spy, cano="1", acnt_prdt_cd="01",
+                               app_key="k", app_secret="s", access_token="t")
+        client.place_order(symbol="468530", side="buy", qty=5, price=80_000,
+                           amount_krw=400_000, dry_run=False)
+        self.assertEqual(len(spy.calls), 1, "종목당 상한 정확히 400,000원은 통과한다")
+        with self.assertRaises(CapExceeded):
+            client.place_order(symbol="468530", side="buy", qty=5, price=80_001,
+                               amount_krw=400_001, dry_run=False)
+        self.assertEqual(len(spy.calls), 1)
+
+    def test_total_cap_blocks_second_order(self):
+        cfg = Config(env="live", dry_run=False, allow_live=True)
+        spy = SpyTransport()
+        client = kis.KisClient(cfg, transport=spy, cano="1", acnt_prdt_cd="01",
+                               app_key="k", app_secret="s", access_token="t")
+        with self.assertRaises(CapExceeded):
+            client.place_order(symbol="445680", side="buy", qty=9, price=44_600,
+                               amount_krw=400_000, used_total_krw=500_000, dry_run=False)
+        self.assertEqual(spy.calls, [], "합산 80만 원을 넘으면 transport 를 부르지 않는다")
+
     def test_symbol_guard_blocks(self):
         from protina_curiox.guards import SymbolGuardBlocked
         client = kis.KisClient(Config(), transport=SpyTransport())
