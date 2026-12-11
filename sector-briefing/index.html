@@ -17,7 +17,7 @@
         </div>
         <div class="header-actions">
           <span class="badge badge-warn" id="marketMood">시황</span>
-          <button type="button" class="mini-btn" id="settingsBtn" aria-label="시세 프록시·계좌 설정">설정</button>
+          <button type="button" class="mini-btn" id="settingsBtn" aria-label="설정">설정</button>
         </div>
       </div>
 
@@ -29,7 +29,7 @@
       </div>
 
       <div class="quote-status-row">
-        <span class="badge badge-warn" id="quoteModeBadge">프록시 미연결 — 기준가 표시 중</span>
+        <span class="badge badge-warn" id="quoteModeBadge">실시간 시세 연결 안 됨 · 기준가 표시</span>
         <button type="button" class="buy-btn" id="refreshQuotesBtn">시세 새로고침</button>
       </div>
       <div class="quote-detail-line">
@@ -68,7 +68,7 @@
     </main>
 
     <footer class="page-foot">
-      <span>가상매수는 기록용이며 실제 주문이 아닙니다. 시세는 연결한 Worker 프록시를 통해 조회합니다.</span>
+      <span>가상매수는 기록용이며 실제 주문이 아닙니다. 실시간 시세는 설정에서 연결할 수 있어요.</span>
       <span><a href="https://github.com/ymj1019-crypto/ai-workshop/tree/main/sector-briefing" target="_blank" rel="noopener noreferrer">소스·배포 안내</a></span>
     </footer>
   </div>
@@ -126,9 +126,10 @@
         <label class="field-label" for="mBudgetInput">매수 금액 (원)</label>
         <input class="field-input mono" type="text" inputmode="numeric" id="mBudgetInput" value="1,000,000" style="text-align:right;" />
         <div class="preset-row" id="mPresets">
-          <button type="button" class="preset-btn" data-preset="400000">40만 원</button>
           <button type="button" class="preset-btn" data-preset="1000000">100만 원</button>
-          <button type="button" class="preset-btn" data-preset="2000000">200만 원</button>
+          <button type="button" class="preset-btn" data-preset="3000000">300만 원</button>
+          <button type="button" class="preset-btn" data-preset="5000000">500만 원</button>
+          <button type="button" class="preset-btn" data-preset="10000000">1,000만 원</button>
           <button type="button" class="preset-btn" data-preset="max">가용 전액</button>
         </div>
       </div>
@@ -149,34 +150,17 @@
       <div class="modal-head">
         <div>
           <h2 class="settings-title" id="settingsTitle">설정</h2>
-          <div class="stock-note">시세 프록시 연결 · 가상계좌 관리 · 백업</div>
+          <div class="stock-note">계좌 관리 · 내역 보관 · 실시간 시세</div>
         </div>
         <button type="button" class="mini-btn" id="settingsCloseBtn" aria-label="설정 닫기">닫기</button>
       </div>
 
       <section class="settings-section">
-        <h3 class="settings-h">실시간 시세 프록시 (Cloudflare Worker)</h3>
-        <p class="settings-help">
-          저장소의 <code>sector-briefing/worker/cloudflare-worker.js</code>를 Cloudflare Workers에 배포한 뒤,
-          발급된 주소(예: <code>https://sector-quote.내계정.workers.dev</code>)를 넣어 주세요.
-          연결하지 않아도 브리핑 기준가와 직접 입력한 가격으로 모든 기능이 동작합니다.
-        </p>
-        <input class="field-input mono" type="url" id="settingsProxyInput" placeholder="https://sector-quote.example.workers.dev" autocomplete="off" spellcheck="false" />
-        <div class="settings-actions">
-          <button type="button" class="btn-secondary" id="settingsTestBtn">연결 테스트</button>
-          <button type="button" class="btn-primary" id="settingsSaveBtn">저장</button>
-          <button type="button" class="btn-secondary" id="settingsClearBtn">연결 해제</button>
+        <div class="settings-account-now">
+          <span class="account-dot" id="settingsColorDot" aria-hidden="true"></span>
+          <span class="settings-account-label">현재 계좌</span>
         </div>
-        <div class="test-result" id="settingsProxyResult"></div>
-        <div class="settings-note mono" id="proxyStateNote"></div>
-        <p class="settings-help">
-          Worker의 <code>ALLOWED_ORIGINS</code>에 현재 사이트 주소(<code>https://ymj1019-crypto.github.io</code>)가 포함되어야 합니다.
-          주소 뒤에 <code>?proxy=</code>를 붙여 접속하면 설정 없이 바로 연결됩니다.
-        </p>
-      </section>
-
-      <section class="settings-section">
-        <h3 class="settings-h">가상계좌</h3>
+        <h3 class="settings-h">계좌 관리</h3>
         <div class="settings-grid">
           <label class="field-label" for="settingsProfileName">현재 계좌 이름</label>
           <input class="field-input" type="text" id="settingsProfileName" maxlength="40" />
@@ -187,13 +171,30 @@
           <button type="button" class="btn-secondary danger" id="profileDeleteBtn">이 계좌 삭제</button>
         </div>
         <p class="settings-help">
-          가상잔고는 이 브라우저에만 저장되며, 계좌별로 완전히 분리됩니다. 기기를 바꾸거나 백업하려면 JSON으로 내보내세요.
+          가상잔고는 이 브라우저에만 저장되고 계좌별로 따로 관리됩니다. 계좌마다 포인트 색으로 구분되며,
+          기기를 바꾸거나 보관하려면 내역을 파일로 저장하세요.
         </p>
         <div class="settings-actions">
-          <button type="button" class="btn-secondary" id="settingsExportBtn">JSON 내보내기</button>
-          <button type="button" class="btn-secondary" id="settingsImportBtn">JSON 불러오기</button>
+          <button type="button" class="btn-secondary" id="settingsExportBtn">내역 파일로 저장</button>
+          <button type="button" class="btn-secondary" id="settingsImportBtn">내역 파일 불러오기</button>
         </div>
       </section>
+
+      <details class="settings-section advanced-settings" id="advancedSettings">
+        <summary class="advanced-summary">고급 연결 설정</summary>
+        <p class="settings-help">
+          실시간 시세를 쓰려면 안내받은 연결 주소를 넣어 주세요. 연결하지 않아도 브리핑 기준가와
+          직접 입력한 가격으로 모든 기능을 쓸 수 있습니다.
+        </p>
+        <input class="field-input mono" type="url" id="settingsProxyInput" placeholder="https://quote.example.com" autocomplete="off" spellcheck="false" />
+        <div class="settings-actions">
+          <button type="button" class="btn-secondary" id="settingsTestBtn">연결 확인</button>
+          <button type="button" class="btn-primary" id="settingsSaveBtn">저장</button>
+          <button type="button" class="btn-secondary" id="settingsClearBtn">연결 해제</button>
+        </div>
+        <div class="test-result" id="settingsProxyResult"></div>
+        <div class="settings-note" id="proxyStateNote"></div>
+      </details>
     </div>
   </div>
 

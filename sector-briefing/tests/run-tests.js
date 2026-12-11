@@ -234,6 +234,40 @@ eq("검색 URL 인코딩", C.buildSearchUrl("https://abc.workers.dev", "삼성 �
 eq("health URL", C.buildHealthUrl("https://abc.workers.dev"), "https://abc.workers.dev/health");
 
 /* =========================================================
+ * 6-1. 계좌 색상 · 시드 프리셋 (이번 UX 개선)
+ * ======================================================= */
+group("계좌 색상·시드 프리셋");
+eq("기초 시드 프리셋 상향", C.SEED_OPTIONS, [10000000, 30000000, 50000000, 100000000]);
+eq("매수 금액 프리셋 상향", C.ORDER_SIZE_OPTIONS, [1000000, 3000000, 5000000, 10000000]);
+eq("천자리 쉼표 직접 입력", C.parseMoneyInput("20,000,000"), 20000000);
+eq("직접 입력 금액 재표시", C.formatMoneyInput(20000000), "20,000,000");
+eq("2억 원 시드 허용", C.sanitizeConfig({ initialCash: 200000000 }).initialCash, 200000000);
+eq("프리셋 시드 유지", C.sanitizeConfig({ initialCash: 50000000 }).initialCash, 50000000);
+
+const colorStore = C.emptyStore("색상 A", NOW, 0.81);
+ok("첫 계좌 포인트 색", C.isHexColor(colorStore.profiles[0].color), colorStore.profiles[0].color);
+const colorB = C.addProfile(colorStore, "색상 B", NOW, 0.82);
+C.addProfile(colorStore, "색상 C", NOW, 0.83);
+ok("계좌마다 다른 포인트 색", new Set(colorStore.profiles.map((p) => p.color)).size === 3, JSON.stringify(colorStore.profiles.map((p) => p.color)));
+eq("활성 계좌 색 조회", C.profileColor(colorStore, colorB.id), colorB.color);
+ok("계좌 색 팔레트 4색 이상", C.PROFILE_COLORS.length >= 4);
+
+const legacyColors = C.migrateStore({ profiles: [{ id: "old1", name: "구 계좌1" }, { id: "old2", name: "구 계좌2" }] }, NOW, 0.84).store;
+ok("구 계좌에 색 자동 부여", legacyColors.profiles.every((p) => C.isHexColor(p.color)));
+ok("구 계좌 색 서로 다름", legacyColors.profiles[0].color !== legacyColors.profiles[1].color);
+
+const switchStore = C.emptyStore("전환 A", NOW, 0.85);
+const profA = C.activeProfile(switchStore);
+C.addBuy(profA, { date: "2026-12-11", code: "005930", name: "삼성전자", entryPrice: 100000, qty: 2 }, NOW);
+const profB = C.addProfile(switchStore, "전환 B", NOW, 0.86);
+C.selectProfile(switchStore, profA.id);
+eq("전환 후 A 시드", C.summary(C.activeProfile(switchStore), {}).cfg.initialCash, 10000000);
+eq("전환 후 A 보유 종목", C.summary(C.activeProfile(switchStore), {}).openList.length, 1);
+C.selectProfile(switchStore, profB.id);
+eq("전환 후 B 보유 종목", C.summary(C.activeProfile(switchStore), {}).openList.length, 0);
+eq("전환 후 B 평가손익", C.summary(C.activeProfile(switchStore), {}).totalPnl, 0);
+
+/* =========================================================
  * 7. 브리핑 데이터 검증
  * ======================================================= */
 group("브리핑 데이터");
@@ -312,6 +346,26 @@ ok("모든 script 에 src", scriptTags.every((t) => /\ssrc=/.test(t)), scriptTag
 
 // 인라인 이벤트 핸들러 금지(정적 검사)
 ok("인라인 onclick 없음", !/\son(click|change|input)=/i.test(html));
+
+/* =========================================================
+ * 8-1. 기본 설정 화면 단순화 · 계좌 전환 UI (이번 UX 개선)
+ * ======================================================= */
+group("웹 화면 단순화");
+const htmlNoAdvanced = html.replace(/<details[\s\S]*?<\/details>/gi, "");
+ok("기본 화면에 개발자 용어 없음", !/Cloudflare|ALLOWED_ORIGINS|workers\.dev|\?proxy|sector-briefing\/worker|프록시/i.test(htmlNoAdvanced));
+ok("개발자 용어는 문서 전체에서 제거", !/Cloudflare|ALLOWED_ORIGINS|workers\.dev|sector-briefing\/worker|프록시/i.test(html));
+ok("고급 연결 설정 details", /<details[^>]*advanced-settings[^>]*>[\s\S]*?<summary[^>]*>고급 연결 설정<\/summary>/.test(html));
+ok("시세 주소 입력은 고급 안에", /<details[^>]*advanced-settings[\s\S]*id="settingsProxyInput"[\s\S]*<\/details>/.test(html));
+ok("내역 파일 저장·불러오기 문구", html.includes("내역 파일로 저장") && html.includes("내역 파일 불러오기"));
+ok("JSON 내보내기 문구 제거", !/JSON 내보내기|JSON 불러오기/.test(html) && !/JSON 내보내기|JSON 불러오기/.test(appJs));
+ok("매수 프리셋 상향 노출", ["1000000", "3000000", "5000000", "10000000"].every((v) => html.includes('data-preset="' + v + '"')));
+ok("옛 매수 프리셋 제거", !/data-preset="400000"|data-preset="2000000"/.test(html));
+ok("계좌 전환 칩 UI", appJs.includes("data-account-chip") && appJs.includes("data-account-add") && appJs.includes("계좌 전환"));
+ok("계좌 배지 색 렌더", appJs.includes("accountColor(") && appJs.includes("--acc:") && html.includes("settingsColorDot"));
+ok("직접 시드 입력 UI", appJs.includes("data-seed-custom") && appJs.includes("parseMoneyInput"));
+ok("계좌 전환 시 즉시 재렌더", /function switchAccount\([\s\S]*?renderAll\(\)/.test(appJs));
+ok("계좌 전환 체감 안내", appJs.includes("계좌로 전환 · 시드"));
+ok("app.js에 개발자 용어 없음", !/프록시|Cloudflare|ALLOWED_ORIGINS/i.test(appJs));
 
 // 원본 미니앱 파일은 건드리지 않는다
 const miniappHtml = fs.readFileSync(path.join(ROOT, "..", "miniapp", "sector-briefing", "index.html"), "utf8");
