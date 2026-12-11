@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +27,31 @@ def run(argv, env=None):
     with mock.patch.dict(os.environ, env or {}, clear=True):
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = runner.main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+def live_cfg(state_dir):
+    """실전 설정 — 환경변수 경로로만 잠금을 연다(테스트는 main 의 CLI 가드를 거치지 않는 본체를 직접 부른다)."""
+    from protina_curiox.config import load_config
+    cfg = load_config(None, env={"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"})
+    cfg.state_dir = state_dir
+    return cfg
+
+
+def run_cmd(cfg, argv):
+    """`main` 대신 명령 본체를 직접 실행(인자 가드 없이 동작만 확인)."""
+    args = runner.build_parser().parse_args(argv)
+    if getattr(args, "prices", None) is None:
+        args.prices = list(runner.DEFAULT_PRICES)
+    if getattr(args, "no_market_filter", False):
+        cfg.entry.require_market_filter = False
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = args.func(cfg, args)
+        except runner.SetupError as exc:
+            print(f"[오류] {exc.message}", file=sys.stderr)
+            code = exc.code
     return code, out.getvalue(), err.getvalue()
 
 
@@ -105,9 +131,9 @@ class SendCliTest(unittest.TestCase):
     def test_send_with_open_gate_and_sample_data_never_sends(self):
         """잠금이 열려도 샘플 데이터로는 주문하지 않는다 — 실시간 데이터가 필수다."""
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"}
-            code, out, _err = run(["--config", self._config(tmp), "send", "--symbol", "468530",
-                                   "--as-of", "2026-12-09", "--no-market-filter"], env=env)
+            code, out, _err = run_cmd(
+                live_cfg(tmp),
+                ["send", "--symbol", "468530", "--as-of", "2026-12-09", "--no-market-filter"])
             self.assertEqual(code, guards.EXIT_QUOTE_FAILED)
             self.assertIn("--source live", out)
             self.assertIn("주문 0건", out)
@@ -116,9 +142,9 @@ class SendCliTest(unittest.TestCase):
 
     def test_send_with_live_source_requires_credentials(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"}
+            # 섀도(잠금 닫힘)에서도 실시간 조회는 자격증명을 요구한다 — 네트워크로 나가기 전에 멈춘다.
             code, _out, err = run(["--config", self._config(tmp), "send", "--source", "live",
-                                   "--symbol", "468530"], env=env)
+                                   "--symbol", "468530"], env={})
             self.assertEqual(code, guards.EXIT_CONFIG)
             self.assertIn("KIS_APP_KEY", err)
             self.assertEqual(list(Path(tmp).glob("orders-*.jsonl")), [])
@@ -135,14 +161,15 @@ class SendCliTest(unittest.TestCase):
 
         spy = Spy()
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true",
-                   "KIS_APP_KEY": "k", "KIS_APP_SECRET": "s", "KIS_CANO": "1"}
+            cfg = live_cfg(tmp)
             sample = lambda cfg, args, client=None: _sample_feed()   # noqa: E731
-            with mock.patch.object(runner, "build_feed", sample), \
+            argv = ["send", "--source", "live", "--symbol", "468530",
+                    "--as-of", "2026-12-09", "--no-market-filter"]
+            creds_env = {"KIS_APP_KEY": "k", "KIS_APP_SECRET": "s", "KIS_CANO": "1"}
+            with mock.patch.dict(os.environ, creds_env, clear=True), \
+                    mock.patch.object(runner, "build_feed", sample), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
-                code, out, _err = run(["--config", self._config(tmp), "send", "--source", "live",
-                                       "--symbol", "468530", "--as-of", "2026-12-09",
-                                       "--no-market-filter"], env=env)
+                code, out, _err = run_cmd(cfg, argv)
                 self.assertEqual(code, 0, out)
                 self.assertEqual(len(spy.calls), 2)
                 self.assertEqual(spy.calls[0][1], "TTTC0802U")
@@ -154,11 +181,10 @@ class SendCliTest(unittest.TestCase):
                 self.assertLessEqual(sum(r["amount_krw"] for r in rows), 400_000)
 
             # 같은 조건으로 다시 돌려도 당일 락·장부 때문에 두 번 나가지 않는다
-            with mock.patch.object(runner, "build_feed", sample), \
+            with mock.patch.dict(os.environ, creds_env, clear=True), \
+                    mock.patch.object(runner, "build_feed", sample), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
-                code, out, _err = run(["--config", self._config(tmp), "send", "--source", "live",
-                                       "--symbol", "468530", "--as-of", "2026-12-09",
-                                       "--no-market-filter"], env=env)
+                code, out, _err = run_cmd(cfg, argv)
                 self.assertEqual(code, guards.EXIT_OK)
                 self.assertEqual(len(spy.calls), 2, "재실행에서 중복 주문 없음")
 

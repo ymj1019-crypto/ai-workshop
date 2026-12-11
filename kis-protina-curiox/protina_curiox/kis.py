@@ -576,6 +576,8 @@ class KisClient:
         payload["dry_run"] = False
         response = self._call(PATH_ORDER, tr_id, None, body)
         if str(response.get("rt_cd")) != "0":
+            # rt_cd≠0 = KIS 가 확정 거부(접수되지 않음) → 락을 풀어도 되는 유일한 실패다.
+            # HTTP 비-200·타임아웃은 여기 오지 않고 `KISError(transport=True)` 로 빠져 락을 유지한다.
             raise OrderRejected(
                 f"KIS 주문 거부 {response.get('msg_cd')} {response.get('msg1')}",
                 payload=response,
@@ -654,8 +656,11 @@ class HttpTransport:
                 self.token_provider.invalidate()      # 만료·무효 토큰 → 1회만 갱신
                 attempts += 1
                 continue
-            raise KISError(f"KIS HTTP {status} {message}".strip(), transport=False,
-                           payload=payload)
+            # 주문(POST)의 비-200 응답은 **접수 여부 미확인**이다[높음 6]. 500·게이트웨이 오류는
+            # 주문이 서버에 닿아 처리됐을 수도 있으므로 transport=True 로 표시해 호출부가
+            # 락을 유지하고 재전송하지 않게 한다. 조회(GET)는 상태를 바꾸지 않으므로 그대로 둔다.
+            raise KISError(f"KIS HTTP {status} {message}".strip(),
+                           transport=(body is not None), payload=payload)
 
 
 def build_transport(cfg: Config, credentials: Credentials, *, state_dir: str | Path,

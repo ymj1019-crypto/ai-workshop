@@ -25,6 +25,7 @@ import argparse
 import json
 import sys
 import time
+from dataclasses import replace
 from datetime import time as dtime
 from pathlib import Path
 from typing import Sequence
@@ -219,6 +220,79 @@ def _quote_guards(cfg: Config, decision, entry_plan, quote: kis.Quote) -> None:
         )
 
 
+def _tranches_of(entry_plan) -> list[dict]:
+    """계획의 분할 내역을 포지션 파일에 남길 dict 목록으로."""
+    out: list[dict] = []
+    for tranche in entry_plan.tranches:
+        if hasattr(tranche, "to_dict"):
+            out.append(tranche.to_dict())
+        else:
+            out.append({"label": getattr(tranche, "label", ""),
+                        "limit_price": getattr(tranche, "limit_price", 0),
+                        "qty": getattr(tranche, "qty", 0),
+                        "amount": getattr(tranche, "amount", 0)})
+    return out
+
+
+def _position_from_plan(cfg: Config, day: str, code: str, decision, entry_plan, qty: int):
+    """진입 계획 → Position. 평균단가·수량·ATR14 로 손절을 만들고, 계획의 손절가가 있으면 그것을 쓴다."""
+    snapshot = getattr(decision, "snapshot", None)
+    atr14 = float(getattr(snapshot, "atr14", 0.0) or 0.0)
+    avg_price = float(getattr(entry_plan, "avg_price", 0.0) or 0.0)
+    if avg_price <= 0:                     # 계획 객체에 평균단가가 없으면 분할 내역으로 계산
+        amount = float(getattr(entry_plan, "total_amount", 0.0) or 0.0)
+        plan_qty = int(getattr(entry_plan, "total_qty", 0) or 0)
+        if amount > 0 and plan_qty > 0:
+            avg_price = amount / plan_qty
+    if avg_price <= 0:
+        raise ValueError("진입 계획에 평균단가가 없습니다 — 포지션을 만들 수 없습니다.")
+    tranches = _tranches_of(entry_plan)
+    try:
+        position = risk.new_position(symbol=code, entry_date=day, entry_price=avg_price,
+                                     qty=int(qty), atr14=atr14, cfg=cfg, tranches=tranches)
+    except ValueError:
+        # ATR 이 없으면 계획에 이미 계산된 손절폭·손절가로 만든다(같은 식: D = clamp(2×ATR/진입가)).
+        stop_pct = float(getattr(entry_plan, "stop_pct", 0.0) or 0.0)
+        stop_price = float(getattr(entry_plan, "stop_price", 0.0) or 0.0)
+        if stop_pct <= 0 or stop_price <= 0:
+            raise
+        d = stop_pct / 100.0
+        position = risk.Position(symbol=code, entry_date=day, qty=int(qty),
+                                 avg_price=avg_price, initial_stop_pct=d,
+                                 stop_price=stop_price, r_unit=avg_price * d,
+                                 highest_close=avg_price, tranches=tranches, last_date=day)
+    # 화면에 보여 준 계획의 손절가와 포지션의 손절가를 맞춘다(반올림 차이로 사용자가 본 값과 달라지지 않게).
+    stop_pct = float(getattr(entry_plan, "stop_pct", 0.0) or 0.0)
+    stop_price = float(getattr(entry_plan, "stop_price", 0.0) or 0.0)
+    if stop_pct > 0 and stop_price > 0:
+        position.initial_stop_pct = stop_pct / 100.0
+        position.stop_price = stop_price
+        position.r_unit = position.avg_price * position.initial_stop_pct
+    return position
+
+
+def _open_position(cfg: Config, store: state_mod.Store, day: str, code: str, decision,
+                   entry_plan, qty: int) -> None:
+    """[치명 1] 매수 전송이 끝난 뒤 포지션 파일을 남긴다.
+
+    이 파일이 없으면 `exposure_of` 가 0으로 보고 합산 상한을 다시 열어 주고, 다음 날
+    같은 종목을 또 사며, 손절·추적·절반익절이 아예 돌지 않는다. dry_run(잠금 닫힘)에서는
+    실포지션을 오염시키지 않도록 아무것도 쓰지 않는다.
+    """
+    if qty <= 0 or not guards.live_gate(cfg).open:
+        return
+    existing = store.load_position(code)
+    if existing is not None:
+        print(f"  [경고] {symbol_name(code)}({code}) 포지션 파일이 이미 있습니다"
+              f"({existing.qty}주) — 덮어쓰지 않습니다. 수량·단가를 직접 대조하세요.")
+        return
+    position = _position_from_plan(cfg, day, code, decision, entry_plan, qty)
+    store.save_position(position)
+    print(f"  포지션 저장 {symbol_name(code)}({code}) {position.qty}주 "
+          f"평균 {position.avg_price:,.0f}원 · 손절 {position.stop_price:,.0f}원 "
+          f"({position.stop_distance_pct:+.1f}%) → {store.position_path(code).name}")
+
+
 def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
                plans: Sequence[tuple], total_exposure: float, feed_obj) -> int:
     """계획 목록을 분할 주문으로 전송한다. 락·중복·상한·시세 가드를 모두 통과해야 나간다."""
@@ -241,6 +315,7 @@ def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
         _quote_guards(cfg, decision, entry_plan, quote)
         lock = store.acquire_lock(day, f"send-{code}",
                                   note=f"{code} 분할매수 {entry_plan.total_qty}주")
+        sent_qty = 0
         try:
             for tranche in entry_plan.tranches:
                 guards.check_slippage(decision.signal_close, tranche.limit_price,
@@ -267,10 +342,20 @@ def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
                                          "dry_run": False, "state": "sent",
                                          "odno": str((response or {}).get("output", {}).get("ODNO", ""))})
                 sent_total += tranche.amount
+                if not (response or {}).get("dry_run"):       # 실제로 나간 주문만 수량으로 센다
+                    sent_qty += int(tranche.qty)
                 print(f"  전송 {symbol_name(code)}({code}) {tranche.label} "
                       f"{tranche.qty}주 @{tranche.limit_price:,}원")
             store.mark_lock(lock, "sent", f"{entry_plan.total_qty}주")
             committed += entry_plan.total_amount      # 실제로 보낸 계획만 누적
+            if sent_qty > 0:                          # [치명 1] 전송 성공 뒤 포지션 파일을 남긴다
+                try:
+                    _open_position(cfg, store, day, code, decision, entry_plan, sent_qty)
+                except (OSError, ValueError) as exc:
+                    store.mark_lock(lock, "partial", f"포지션 저장 실패: {exc}")
+                    print(f"[오류] {symbol_name(code)}({code}) 주문은 나갔지만 포지션 파일 저장에 "
+                          f"실패했습니다: {exc} — state/ 를 직접 확인하세요.")
+                    return guards.EXIT_CONFIG
         except kis.OrderRejected as exc:
             store.record_order(day, {"key": key, "symbol": code, "state": "rejected",
                                      "reason": str(exc)})
@@ -472,6 +557,10 @@ def cmd_send(cfg: Config, args) -> int:
 
     plans: list[tuple[str, object, object]] = []
     for code in targets:
+        if store.load_position(code) is not None:
+            # 1종목 1포지션 — 이미 보유 중이면 추가 매수 계획을 만들지 않는다(watch 와 같은 규칙).
+            print(f"{symbol_name(code)}({code}): 이미 보유 중 — 추가 매수 없음(1종목 1포지션)")
+            continue
         decision = signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout)
         if not decision.enter:
             print(f"{symbol_name(code)}({code}): {decision.status} — 계획 없음")
@@ -528,6 +617,19 @@ def _advance_risk(cfg: Config, position, bars: list[Bar]):
     return risk.evaluate_series(position, bars, ma20, atr, cfg)
 
 
+# 확정 일봉 상태머신이 '수량 0'으로 끝내는 액션 → 실매도 사유.
+_CLOSING_KINDS = {"stop": "stop", "gap_stop": "stop",
+                  "trend_exit": "trend_exit", "time_exit": "time_exit"}
+
+
+def _closing_action(actions) -> object | None:
+    """수량을 0으로 만든 마지막 액션(손절·갭손절·예약청산 시가체결)."""
+    for action in reversed(list(actions)):
+        if action.kind in _CLOSING_KINDS and action.qty > 0:
+            return action
+    return None
+
+
 def watch_once(cfg: Config, args, feed_obj, *, client: KisClient, now=None) -> int:
     """감시 1주기 — 보유 종목은 청산/리스크, 미보유 종목은 진입 신호를 본다."""
     moment = now or kis.now_kst()
@@ -548,29 +650,54 @@ def watch_once(cfg: Config, args, feed_obj, *, client: KisClient, now=None) -> i
         bars = prices.get(code) or []
         if position is None or not bars:
             continue
-        actions, updated = _advance_risk(cfg, position, bars)
-        if updated.qty <= 0:
-            store.clear_position(code)
-            print(f"{symbol_name(code)}({code}): 청산 완료 — 포지션 파일 삭제")
-            continue
-        position = updated
-        store.save_position(position)          # 손절가·추적·절반익절 상태 저장
         if str(position.pending_exit or "").startswith("watch_"):
+            # 이미 청산 주문을 보낸 포지션이면 상태머신을 더 돌리지 않는다(봉이 들어와도
+            # 'watch_...' 을 다음 날 시가 청산 예약으로 오해하면 안 된다).
             print(f"{symbol_name(code)}({code}): 청산 주문 전송됨({position.pending_exit}) — "
-                  "체결 확인 후 다음 실행에서 정리됩니다.")
+                  "체결 확인 후 `eval --save` 로 정리합니다.")
             continue
-        quote = feed_obj.quote(code)
+        actions, advanced = _advance_risk(cfg, position, bars)
+        closed = advanced.qty <= 0
+        # [높음 3] 상태머신이 수량을 줄였어도(절반익절) 주문 성공 전에는 장부에 반영하지 않는다.
+        # 거부된 주문을 '판 것'으로 장부가 기억하면 다시는 그 수량을 팔지 못한다.
+        # 막힌 전량청산은 봉 진행(last_date·days_held)도 확정하지 않는다 — 그래야 다음 주기에
+        # 같은 손절 신호가 다시 나오고, 시세·전송 실패로 청산을 놓치는 일이 없다.
+        if closed:
+            carry = replace(advanced, qty=int(position.qty),
+                            half_sold=bool(position.half_sold),
+                            last_date=str(position.last_date),
+                            days_held=int(position.days_held))
+        elif advanced.qty < position.qty:
+            carry = replace(advanced, qty=int(position.qty),
+                            half_sold=bool(position.half_sold))
+        else:
+            carry = advanced
+        position = carry
+        store.save_position(position)          # 손절가·추적·거래일만 먼저 저장
+        try:
+            quote = feed_obj.quote(code)
+        except (guards.GuardBlocked, kis.KISError) as exc:
+            print(f"[오류] {symbol_name(code)}({code}) 시세 조회 실패: {exc} — 이 종목만 건너뜁니다.")
+            if worst == guards.EXIT_OK:
+                worst = getattr(exc, "code", guards.EXIT_QUOTE_FAILED)
+            continue
         reason, qty = None, 0
-        if quote.last <= position.stop_price:
-            reason, qty = "stop", position.qty
+        if closed:
+            # [치명 2] 일봉 손절·예약청산도 **실매도 주문**으로 나간다. 주문 없이 파일만 지우면
+            # 장부상으로는 팔렸는데 증권사에는 그대로 남아 다음 사이클에 다시 사는 일이 생긴다.
+            action = _closing_action(actions)
+            reason = _CLOSING_KINDS.get(action.kind, "stop") if action else "stop"
+            qty = int(position.qty)
+        elif quote.last <= position.stop_price:
+            reason, qty = "stop", int(position.qty)
         elif position.pending_exit in ("trend_exit", "time_exit"):
-            reason, qty = position.pending_exit, position.qty
+            reason, qty = position.pending_exit, int(position.qty)
         else:
             for action in actions:
-                if action.kind == "take_profit" and action.qty > 0:
-                    reason, qty = "take_profit", action.qty
+                if action.kind == "take_profit" and advanced.qty < position.qty:
+                    reason, qty = "take_profit", int(position.qty - advanced.qty)
                     break
-        if reason is None:
+        if reason is None or qty <= 0:
             print(f"{symbol_name(code)}({code}): 보유 {position.qty}주 · 현재 {quote.last:,}원 · "
                   f"손절 {position.stop_price:,.0f}원 — 유지")
             continue
@@ -580,8 +707,18 @@ def watch_once(cfg: Config, args, feed_obj, *, client: KisClient, now=None) -> i
             print("  잠금 닫힘 또는 실시간 아님 — 주문 0건(계획만 표시).")
             worst = guards.EXIT_LIVE_BLOCKED if worst == guards.EXIT_OK else worst
             continue
-        code_result = _send_exit(cfg, store, day, client, code, position, qty=qty,
-                                 reason=reason, quote=quote)
+        try:
+            code_result = _send_exit(cfg, store, day, client, code, position, qty=qty,
+                                     reason=reason, quote=quote)
+        except (guards.GuardBlocked, kis.KISError) as exc:
+            # [중간 9] 한 종목의 락 점유 실패(이미 전송됨)·미확인 예외가 감시 전체를 멈추지 않게 한다.
+            print(f"[오류] {symbol_name(code)}({code}) 청산 전송 건너뜀: {getattr(exc, 'message', exc)}")
+            if worst == guards.EXIT_OK:
+                worst = getattr(exc, "code", guards.EXIT_PLAN_INVALID)
+            continue
+        if code_result == guards.EXIT_OK and reason == "take_profit":
+            # [높음 3] 전송 성공 뒤에만 수량 감소·절반 매도 표시를 장부에 반영한다.
+            store.save_position(replace(position, qty=max(0, position.qty - qty), half_sold=True))
         if code_result != guards.EXIT_OK and worst == guards.EXIT_OK:
             worst = code_result
 
@@ -672,6 +809,48 @@ def cmd_watch(cfg: Config, args) -> int:
             return guards.EXIT_OK
 
 
+# ---------------------------------------------------------------- 실전 CLI 가드
+LIVE_BLOCKED_FLAGS = (("no_market_filter", "--no-market-filter"),
+                      ("allow_breakout", "--allow-breakout"))
+
+
+def live_intent(cfg: Config) -> bool:
+    """실전 의도인가 — `DRY_RUN=false`(잠금 일부만 충족) 또는 실주문 잠금이 열린 상태."""
+    return cfg.dry_run is False or guards.live_gate(cfg).open
+
+
+def enforce_live_cli_guards(cfg: Config, args, *, default_config: str | None = None) -> None:
+    """[높음 4] 실전 모드에서 CLI 인자로 안전선을 우회하지 못하게 막는다.
+
+    * `--day`    : 오늘(KST)만. 다른 날짜는 당일 락·장부를 비켜 가 중복 주문을 연다.
+    * `--config` : 기본 `config.json` 만. 남의 state_dir·설정으로 갈아타지 못하게 한다.
+    * `--no-market-filter`·`--allow-breakout` : 거부(설정 파일로만 바꾼다).
+
+    섀도/계획 실행(DRY_RUN=true, 잠금 닫힘)은 그대로 쓸 수 있다 — 재현·검증이 그 모드의 일이다.
+    """
+    if not live_intent(cfg):
+        return
+    today = state_mod.today_kst()
+    day = getattr(args, "day", None)
+    if day and str(day) != today:
+        raise ConfigError(
+            f"실전 모드에서는 --day 로 다른 날짜를 지정할 수 없습니다(오늘 {today}만): {day!r} — "
+            "당일 락·장부를 비켜 가면 같은 주문이 두 번 나갈 수 있습니다."
+        )
+    given = getattr(args, "config", None)
+    allowed = default_config or str(_HERE / "config.json")
+    if given and Path(given).expanduser().resolve() != Path(allowed).expanduser().resolve():
+        raise ConfigError(
+            f"실전 모드에서는 --config 로 다른 설정 파일을 쓸 수 없습니다(기본 {allowed} 만): "
+            f"{given!r} — state_dir·한도를 바꿔치기해 당일 락과 상한을 피할 수 있습니다."
+        )
+    for name, flag in LIVE_BLOCKED_FLAGS:
+        if getattr(args, name, False):
+            raise ConfigError(
+                f"실전 모드에서는 {flag} 를 쓸 수 없습니다 — 시장 필터·돌파 진입은 config.json 으로만 바꿉니다."
+            )
+
+
 # ---------------------------------------------------------------- CLI
 COMMANDS = ("plan", "portfolio", "status", "eval", "send", "watch")
 
@@ -754,6 +933,7 @@ def main(argv: list[str] | None = None) -> int:
         args.prices = list(DEFAULT_PRICES)
     try:
         cfg = load_config(args.config if Path(args.config).exists() else None)
+        enforce_live_cli_guards(cfg, args)
     except ConfigError as exc:
         print(f"[오류] {exc}", file=sys.stderr)
         return guards.EXIT_CONFIG

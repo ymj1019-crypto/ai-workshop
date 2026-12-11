@@ -133,12 +133,15 @@ class LiveWatchTest(unittest.TestCase):
             self.assertEqual(len(locks), 1, "당일 락은 'sent' 상태로 남아 중복 전송을 막는다")
             self.assertEqual(json.loads(locks[0].read_text(encoding="utf-8"))["state"], "sent")
 
-            # 같은 날 두 번째 주기 — 같은 계획을 다시 보내지 않는다
+            # 같은 날 두 번째 주기 — 포지션이 남아 있으니 다시 사지 않는다[치명 1]
             code2, out2 = watch(cfg, client, feed_obj)
             self.assertEqual(code2, guards.EXIT_OK)
             self.assertEqual(len(journal(tmp)), 2)
             self.assertEqual(len(transport.calls), 2)
-            self.assertIn("이미 전송", out2)
+            self.assertIn("유지", out2)
+            position = state_mod.Store(tmp).load_position("468530")
+            self.assertIsNotNone(position, "매수 뒤 포지션 파일이 남아야 손절·노출 계산이 돈다")
+            self.assertEqual(position.qty, 5)
 
     def test_quote_gap_cancels_entry(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -203,13 +206,14 @@ class SendBuysTest(unittest.TestCase):
         def plan(code):
             return SimpleNamespace(
                 symbol=code, signal_date="2026-12-09", total_qty=5, total_amount=317_000,
+                avg_price=63_400, stop_price=49_000, stop_pct=22.0,
                 tranches=[
                     SimpleNamespace(label="1차", qty=3, limit_price=64_100, amount=192_300),
                     SimpleNamespace(label="2차", qty=2, limit_price=62_350, amount=124_700),
                 ])
 
         decision = SimpleNamespace(signal_close=69_300,
-                                   snapshot=SimpleNamespace(avg_turnover_20=1.6e10))
+                                   snapshot=SimpleNamespace(avg_turnover_20=1.6e10, atr14=7_000))
         with tempfile.TemporaryDirectory() as tmp:
             cfg = live_cfg()
             cfg.state_dir = tmp
@@ -289,12 +293,16 @@ class WatchCliTest(unittest.TestCase):
 
     def test_watch_with_live_gate_but_sample_data_never_sends(self):
         with tempfile.TemporaryDirectory() as tmp:
-            env = {"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"}
-            code, out, _err = self.run_cli(
-                ["--config", self._config(tmp), "watch", "--once", "--force",
-                 "--as-of", "2026-12-09", "--no-market-filter"], env=env)
+            # CLI 가드(높음 4) 때문에 실전 모드에서는 --config 로 임시 폴더를 못 준다.
+            # 여기서는 감시 본체가 샘플 데이터로 주문하지 않는다는 것만 확인한다.
+            cfg = live_cfg()
+            cfg.state_dir = tmp
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {}, clear=True), \
+                    contextlib.redirect_stdout(out):
+                code = runner.cmd_watch(cfg, args_for(once=True, force=True, source="sample"))
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
-            self.assertIn("실시간", out)
+            self.assertIn("실시간", out.getvalue())
             self.assertEqual(journal(tmp), [], "샘플 데이터로는 실주문하지 않는다")
 
 
