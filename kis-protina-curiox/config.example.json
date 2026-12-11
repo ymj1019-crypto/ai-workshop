@@ -1,7 +1,7 @@
 {
   "market_symbol": "^KQ11",
-  "max_per_symbol_krw": 2000000,
-  "max_total_krw": 4000000,
+  "max_per_symbol_krw": 400000,
+  "max_total_krw": 800000,
   "state_dir": "state",
   "log_dir": "logs",
   "risk": {
@@ -42,5 +42,6 @@
     "tranche_weights": [0.6, 0.4],
     "max_daily_orders": 6
   },
-  "_note": "기본값은 '종목당 200만 원 / 합산 400만 원'입니다. 합산 200만 원 모드로 조이려면 max_total_krw 를 2000000 으로 낮추세요. 종목당 상한은 2,000,000원, 합산 상한은 4,000,000원을 넘을 수 없습니다(하드캡). dry_run·KIS_ENV·ALLOW_LIVE 는 이 파일에서 읽지 않습니다(환경변수만)."
+  "_mode": "섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true) — runner 는 전송 어댑터를 주입하지 않습니다.",
+  "_note": "기본값은 '종목당 40만 원 / 합산 80만 원'입니다. 합산 40만 원 모드로 조이려면 max_total_krw 를 400000 으로 낮추세요. 종목당 상한은 400,000원, 합산 상한은 800,000원을 넘을 수 없습니다(하드캡). dry_run·KIS_ENV·ALLOW_LIVE 는 이 파일에서 읽지 않습니다(환경변수만)."
 }

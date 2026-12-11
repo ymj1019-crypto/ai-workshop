@@ -63,71 +63,78 @@ class SymbolGuardTest(unittest.TestCase):
 
 class CapGuardTest(unittest.TestCase):
     def test_per_symbol_boundary_passes(self):
-        guards.check_per_symbol_cap(Config(), 2_000_000)
+        guards.check_per_symbol_cap(Config(), 400_000)
 
     def test_per_symbol_one_won_over_blocks(self):
         with self.assertRaises(guards.CapExceeded) as ctx:
-            guards.check_per_symbol_cap(Config(), 2_000_001)
+            guards.check_per_symbol_cap(Config(), 400_001)
         self.assertEqual(ctx.exception.code, guards.EXIT_CAP_EXCEEDED)
 
-    def test_total_boundary_is_four_million(self):
+    def test_total_boundary_is_800k(self):
         cfg = Config()
-        guards.check_total_cap(cfg, 4_000_000)
+        guards.check_total_cap(cfg, 800_000)
         with self.assertRaises(guards.CapExceeded):
-            guards.check_total_cap(cfg, 4_000_001)
+            guards.check_total_cap(cfg, 800_001)
 
     def test_cap_argument_is_clamped_by_hard_cap(self):
         """설정이 상한을 넘겨 넘어와도 하드캡에서 잘린다(두 번째 층)."""
         with self.assertRaises(guards.CapExceeded):
-            guards.check_cap(2_500_000, cap_krw=10_000_000, what="테스트",
+            guards.check_cap(400_001, cap_krw=10_000_000, what="테스트",
                              hard_cap=HARD_CAP_PER_SYMBOL_KRW)
         with self.assertRaises(guards.CapExceeded):
-            guards.check_cap(4_500_000, cap_krw=10_000_000, what="테스트",
+            guards.check_cap(800_001, cap_krw=10_000_000, what="테스트",
                              hard_cap=HARD_CAP_TOTAL_KRW)
 
     def test_hard_caps(self):
-        self.assertEqual(HARD_CAP_PER_SYMBOL_KRW, 2_000_000)
-        self.assertEqual(HARD_CAP_TOTAL_KRW, 4_000_000)
+        self.assertEqual(HARD_CAP_PER_SYMBOL_KRW, 400_000)
+        self.assertEqual(HARD_CAP_TOTAL_KRW, 800_000)
 
 
 class TwoSymbolCapModeTest(unittest.TestCase):
-    """steering 이 요구한 두 모드를 그대로 검증한다."""
+    """종목당 40만·합산 80만 확정 상한의 두 모드를 그대로 검증한다."""
 
-    def test_combined_two_million_mode(self):
-        """per=2M, total=2M — A가 150만 원 보유면 B는 50만 원까지만."""
-        cfg = Config(max_per_symbol_krw=2_000_000, max_total_krw=2_000_000)
+    def test_combined_four_hundred_thousand_mode(self):
+        """per=40만, total=40만 — A가 30만 원 보유면 B는 10만 원까지만."""
+        cfg = Config(max_per_symbol_krw=400_000, max_total_krw=400_000)
         self.assertEqual(cfg.cap_mode, "total_binding")
-        used = 1_500_000.0
+        used = 300_000.0
         room = guards.remaining_total_budget(cfg, used)
-        self.assertEqual(room, 500_000.0)
-        # B 종목 50만 원은 통과, 50만 1원은 차단
+        self.assertEqual(room, 100_000.0)
+        # B 종목 10만 원은 통과, 10만 1원은 차단
         guards.require_caps(cfg, symbol="445680", plan_amount_krw=room, used_total_krw=used)
         with self.assertRaises(guards.CapExceeded):
             guards.require_caps(cfg, symbol="445680", plan_amount_krw=room + 1,
                                 used_total_krw=used)
 
-    def test_per_symbol_two_million_mode(self):
-        """per=2M, total=4M — A가 150만 원 보유여도 B는 200만 원까지."""
-        cfg = Config(max_per_symbol_krw=2_000_000, max_total_krw=4_000_000)
+    def test_per_symbol_four_hundred_thousand_mode(self):
+        """per=40만, total=80만(기본) — A가 30만 원 보유여도 B는 40만 원까지."""
+        cfg = Config()
         self.assertEqual(cfg.cap_mode, "per_symbol")
-        guards.require_caps(cfg, symbol="445680", plan_amount_krw=2_000_000,
-                            used_total_krw=1_500_000)
+        guards.require_caps(cfg, symbol="445680", plan_amount_krw=400_000,
+                            used_total_krw=300_000)
         with self.assertRaises(guards.CapExceeded):
-            guards.require_caps(cfg, symbol="445680", plan_amount_krw=2_000_001,
-                                used_total_krw=1_500_000)
+            guards.require_caps(cfg, symbol="445680", plan_amount_krw=400_001,
+                                used_total_krw=300_000)
+
+    def test_three_hundred_thousand_plus_five_hundred_thousand_blocked(self):
+        """1종목 30만 + 다른 종목 50만 — 종목당 40만 상한을 넘으므로 차단."""
+        cfg = Config()
+        with self.assertRaises(guards.CapExceeded):
+            guards.require_caps(cfg, symbol="445680", plan_amount_krw=500_000,
+                                used_total_krw=300_000)
 
     def test_both_fully_invested_blocks_third_order(self):
         cfg = Config()
-        guards.require_caps(cfg, symbol="468530", plan_amount_krw=2_000_000,
-                            used_total_krw=2_000_000)
+        guards.require_caps(cfg, symbol="468530", plan_amount_krw=400_000,
+                            used_total_krw=400_000)
         with self.assertRaises(guards.CapExceeded):
             guards.require_caps(cfg, symbol="445680", plan_amount_krw=1,
-                                used_total_krw=4_000_000)
+                                used_total_krw=800_000)
 
     def test_per_symbol_cap_binds_first(self):
         cfg = Config()
         with self.assertRaises(guards.CapExceeded):
-            guards.require_caps(cfg, symbol="468530", plan_amount_krw=2_500_000,
+            guards.require_caps(cfg, symbol="468530", plan_amount_krw=500_000,
                                 used_total_krw=0)
 
     def test_unknown_symbol_in_caps(self):

@@ -57,6 +57,7 @@ class EntryPlanTest(unittest.TestCase):
     def test_plan_stays_inside_cap_and_uses_whole_shares(self):
         p = planner.build_entry_plan(self.cfg, snap(), symbol="468530")
         self.assertLessEqual(p.total_amount, HARD_CAP_PER_SYMBOL_KRW)
+        self.assertLessEqual(p.total_amount, 400_000)
         self.assertEqual(p.total_qty, sum(t.qty for t in p.tranches))
         self.assertEqual(p.total_amount, sum(t.amount for t in p.tranches))
         for t in p.tranches:
@@ -90,14 +91,14 @@ class EntryPlanTest(unittest.TestCase):
 
     def test_available_cash_shrinks_plan(self):
         full = planner.build_entry_plan(self.cfg, snap(), symbol="468530")
-        small = planner.build_entry_plan(self.cfg, snap(), symbol="468530", available_krw=1_000_000)
-        self.assertLessEqual(small.total_amount, 1_000_000)
+        small = planner.build_entry_plan(self.cfg, snap(), symbol="468530", available_krw=200_000)
+        self.assertLessEqual(small.total_amount, 200_000)
         self.assertLess(small.total_qty, full.total_qty)
 
     def test_liquidity_share_caps_quantity(self):
-        thin = snap(avg_turnover_20=200_000_000)  # 2억 → 0.5% = 100만 원
+        thin = snap(avg_turnover_20=20_000_000)  # 2천만 → 0.5% = 10만 원
         p = planner.build_entry_plan(self.cfg, thin, symbol="468530")
-        self.assertLessEqual(p.tranches[0].amount, 1_000_000)
+        self.assertLessEqual(p.tranches[0].amount, 100_000)
 
     def test_zero_budget_raises(self):
         with self.assertRaises(PlanInvalid):
@@ -108,9 +109,16 @@ class EntryPlanTest(unittest.TestCase):
         self.assertGreater(p.tranches[1].limit_price, p.tranches[0].limit_price)
 
     def test_lower_configured_cap_is_respected(self):
-        cfg = Config(max_per_symbol_krw=1_200_000)
+        cfg = Config(max_per_symbol_krw=250_000)
         p = planner.build_entry_plan(cfg, snap(), symbol="468530")
-        self.assertLessEqual(p.total_amount, 1_200_000)
+        self.assertLessEqual(p.total_amount, 250_000)
+
+    def test_configured_cap_above_400k_is_clamped_by_hard_cap(self):
+        """하드캡(종목당 40만)은 설정으로 올릴 수 없다 — 계획도 40만에서 잘린다."""
+        cfg = Config(max_per_symbol_krw=1_000_000)
+        self.assertEqual(cfg.effective_per_symbol_cap, 400_000)
+        p = planner.build_entry_plan(cfg, snap(), symbol="468530")
+        self.assertLessEqual(p.total_amount, 400_000)
 
 
 class ExitPlanTest(unittest.TestCase):

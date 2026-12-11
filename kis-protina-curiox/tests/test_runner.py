@@ -35,9 +35,14 @@ class PortfolioCliTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("프로티나(468530)", out)
         self.assertIn("큐리옥스바이오시스템즈(445680)", out)
-        self.assertIn("종목당 상한 2,000,000원", out)
-        self.assertIn("합산 상한 4,000,000원", out)
-        self.assertIn("여유 4,000,000원", out)
+        self.assertIn("종목당 상한 400,000원", out)
+        self.assertIn("합산 상한 800,000원", out)
+        self.assertIn("여유 800,000원", out)
+
+    def test_output_is_marked_shadow_plan_only(self):
+        """모든 주요 출력 첫 줄에 섀도/계획 전용 문구가 있어야 한다."""
+        _code, out, _err = run([])
+        self.assertIn("[모드] 섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)", out)
 
 
 class PlanCliTest(unittest.TestCase):
@@ -60,14 +65,16 @@ class PlanCliTest(unittest.TestCase):
         self.assertIn("2차", out)
         self.assertIn("합계", out)
 
-    def test_plan_json_contains_budget(self):
+    def test_plan_json_contains_budget_and_mode(self):
         code, out, _err = run(["plan", "--symbol", "468530", "--as-of", "2026-12-09",
                                "--no-market-filter", "--json"])
         self.assertEqual(code, 0)
         data = json.loads(out[out.index("{"):])
         self.assertEqual(data["decision"]["status"], "ENTER")
         self.assertLessEqual(data["plan"]["total_amount"], data["budget_krw"])
-        self.assertLessEqual(data["budget_krw"], 2_000_000)
+        self.assertLessEqual(data["budget_krw"], 400_000)
+        self.assertEqual(data["mode"], "shadow")
+        self.assertEqual(data["notice"], "섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)")
 
     def test_strict_mode_returns_market_code(self):
         code, _out, _err = run(["plan", "--strict"])
@@ -92,6 +99,7 @@ class SendCliTest(unittest.TestCase):
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             self.assertIn("payload", out)
             self.assertIn("주문 0건", out)
+            self.assertIn("섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)", out)
             self.assertEqual(list(Path(tmp).glob("orders-*.jsonl")), [])
 
     def test_send_with_open_gate_but_no_transport_still_sends_nothing(self):
@@ -101,6 +109,7 @@ class SendCliTest(unittest.TestCase):
                                    "--as-of", "2026-12-09", "--no-market-filter"], env=env)
             self.assertEqual(code, guards.EXIT_TRANSPORT_UNKNOWN)
             self.assertIn("전송 어댑터가 없습니다", out)
+            self.assertIn("주문 전송 미연결", out, "잠금이 열려도 전송 미연결 문구는 유지된다")
             self.assertEqual(list(Path(tmp).glob("*.lock")), [])
 
     def test_send_blocked_by_market_filter(self):
@@ -108,21 +117,34 @@ class SendCliTest(unittest.TestCase):
             code, _out, _err = run(["--config", self._config(tmp), "send"], env={})
         self.assertEqual(code, guards.EXIT_OK, "오늘은 두 종목 다 신호가 없어 주문 0건으로 정상 종료")
 
-    def test_send_two_symbols_share_total_cap(self):
-        """합산 200만 원 모드에서 한 종목이 150만 원이면 다른 종목 예산은 50만 원."""
+    def test_portfolio_counts_existing_position_against_total_cap(self):
+        """보유 4주(286,800원)를 합산 80만 원에서 빼고 여유를 보여준다."""
         with tempfile.TemporaryDirectory() as tmp:
             from protina_curiox import risk, state as state_mod
             from protina_curiox.config import Config
             store = state_mod.Store(tmp)
-            cfg = Config()
             pos = risk.new_position(symbol="468530", entry_date="2026-12-01", entry_price=70_000,
-                                    qty=21, atr14=6_000, cfg=cfg)   # 21 × 71,700 ≈ 1,505,700
+                                    qty=4, atr14=6_000, cfg=Config())   # 4 × 71,700 = 286,800
+            store.save_position(pos)
+            code, out, _err = run(["--config", self._config(tmp), "portfolio"], env={})
+            self.assertEqual(code, 0)
+            self.assertIn("합산 노출 286,800원", out)
+            self.assertIn("여유 513,200원", out)
+
+    def test_portfolio_total_cap_can_be_lowered_to_300k(self):
+        """합산 30만 원 모드(per 40만·total 30만) — 보유 286,800원이면 여유 13,200원."""
+        with tempfile.TemporaryDirectory() as tmp:
+            from protina_curiox import risk, state as state_mod
+            from protina_curiox.config import Config
+            store = state_mod.Store(tmp)
+            pos = risk.new_position(symbol="468530", entry_date="2026-12-01", entry_price=70_000,
+                                    qty=4, atr14=6_000, cfg=Config())
             store.save_position(pos)
             code, out, _err = run(["--config", self._config(tmp), "portfolio"],
-                                  env={"MAX_TOTAL_KRW": "2000000"})
+                                  env={"MAX_TOTAL_KRW": "300000"})
             self.assertEqual(code, 0)
-            self.assertIn("합산 노출 1,505,700원", out)
-            self.assertIn("여유 494,300원", out)
+            self.assertIn("합산 상한 300,000원", out)
+            self.assertIn("여유 13,200원", out)
 
 
 class StatusEvalCliTest(unittest.TestCase):

@@ -8,7 +8,8 @@
   * `HttpTransport` 만 urllib 를 쓰고, import 도 호출 시점에 한다. 모듈 import 만으로는
     소켓이 열리지 않는다.
   * `place_order` 는 보내기 직전에 종목·2중 잠금·하드캡을 **다시** 본다(runner 를 거치지 않는
-    호출부도 막기 위한 두 번째 층).
+    호출부도 막기 위한 두 번째 층). 이 프로그램은 섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)이며
+    runner 는 transport 를 주입하지 않는다.
 """
 from __future__ import annotations
 
@@ -204,7 +205,7 @@ class KisClient:
         전송 전 검사(순서 고정)
           1) 종목 가드(468530 고정)
           2) 2중 잠금 — KIS_ENV=live + DRY_RUN=false + ALLOW_LIVE=true
-          3) 하드캡(주문 1건 금액 ≤ 2,000,000원)
+          3) 하드캡(주문 1건 금액 ≤ 400,000원, 합산 ≤ 800,000원)
           4) 주문구분 지정가(00)
         """
         require_symbol(self.cfg, symbol)

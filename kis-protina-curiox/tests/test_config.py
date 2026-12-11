@@ -26,13 +26,19 @@ class DefaultSafetyTest(unittest.TestCase):
         self.assertEqual(cfg.env, "paper")
         self.assertFalse(cfg.is_live())
 
-    def test_caps_default_to_two_and_four_million(self):
+    def test_caps_default_to_400k_and_800k(self):
         cfg = load_config(None, env={})
-        self.assertEqual(cfg.max_per_symbol_krw, 2_000_000)
-        self.assertEqual(cfg.max_total_krw, 4_000_000)
+        self.assertEqual(cfg.max_per_symbol_krw, 400_000)
+        self.assertEqual(cfg.max_total_krw, 800_000)
         self.assertEqual(cfg.effective_per_symbol_cap, HARD_CAP_PER_SYMBOL_KRW)
         self.assertEqual(cfg.effective_total_cap, HARD_CAP_TOTAL_KRW)
         self.assertEqual(cfg.cap_mode, "per_symbol")
+
+    def test_hard_caps_are_400k_per_symbol_and_800k_total(self):
+        """400만 원 슬리브의 1회 2% 리스크 규칙 → 종목당 40만·합산 80만으로 확정."""
+        self.assertEqual(HARD_CAP_PER_SYMBOL_KRW, 400_000)
+        self.assertEqual(HARD_CAP_TOTAL_KRW, 800_000)
+        self.assertEqual(HARD_CAP_TOTAL_KRW, HARD_CAP_PER_SYMBOL_KRW * 2)
 
     def test_symbol_whitelist_is_two(self):
         cfg = load_config(None, env={})
@@ -60,29 +66,29 @@ class CapTest(unittest.TestCase):
     def test_cap_above_hard_cap_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"
-            path.write_text(json.dumps({"max_per_symbol_krw": 3_000_000}), encoding="utf-8")
+            path.write_text(json.dumps({"max_per_symbol_krw": 500_000}), encoding="utf-8")
             with self.assertRaises(ConfigError):
                 load_config(path, env={})
 
     def test_daily_cap_above_hard_cap_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"
-            path.write_text(json.dumps({"max_total_krw": 4_000_001}), encoding="utf-8")
+            path.write_text(json.dumps({"max_total_krw": 800_001}), encoding="utf-8")
             with self.assertRaises(ConfigError):
                 load_config(path, env={})
 
     def test_env_can_only_lower_caps(self):
-        cfg = load_config(None, env={"MAX_PER_SYMBOL_KRW": "1500000", "MAX_TOTAL_KRW": "2000000"})
-        self.assertEqual(cfg.max_per_symbol_krw, 1_500_000)
-        self.assertEqual(cfg.max_total_krw, 2_000_000)
+        cfg = load_config(None, env={"MAX_PER_SYMBOL_KRW": "300000", "MAX_TOTAL_KRW": "600000"})
+        self.assertEqual(cfg.max_per_symbol_krw, 300_000)
+        self.assertEqual(cfg.max_total_krw, 600_000)
         self.assertEqual(cfg.cap_mode, "per_symbol")
-        binding = load_config(None, env={"MAX_PER_SYMBOL_KRW": "2000000",
-                                         "MAX_TOTAL_KRW": "1500000"})
+        binding = load_config(None, env={"MAX_PER_SYMBOL_KRW": "400000",
+                                         "MAX_TOTAL_KRW": "300000"})
         self.assertEqual(binding.cap_mode, "total_binding")
         with self.assertRaises(ConfigError):
-            load_config(None, env={"MAX_PER_SYMBOL_KRW": "2500000"})
+            load_config(None, env={"MAX_PER_SYMBOL_KRW": "400001"})
         with self.assertRaises(ConfigError):
-            load_config(None, env={"MAX_TOTAL_KRW": "4500000"})
+            load_config(None, env={"MAX_TOTAL_KRW": "800001"})
 
     def test_cap_below_minimum_is_rejected(self):
         with self.assertRaises(ConfigError):
@@ -127,12 +133,12 @@ class ValidationTest(unittest.TestCase):
 
 class ToDictTest(unittest.TestCase):
     def test_to_dict_reports_effective_limits(self):
-        cfg = Config(max_per_symbol_krw=1_000_000, max_total_krw=1_500_000)
+        cfg = Config(max_per_symbol_krw=300_000, max_total_krw=500_000)
         data = cfg.to_dict()
-        self.assertEqual(data["effective_per_symbol_cap"], 1_000_000)
-        self.assertEqual(data["effective_total_cap"], 1_500_000)
+        self.assertEqual(data["effective_per_symbol_cap"], 300_000)
+        self.assertEqual(data["effective_total_cap"], 500_000)
         self.assertEqual(data["cap_mode"], "per_symbol")
-        binding = Config(max_per_symbol_krw=2_000_000, max_total_krw=1_500_000)
+        binding = Config(max_per_symbol_krw=400_000, max_total_krw=300_000)
         self.assertEqual(binding.cap_mode, "total_binding")
         self.assertFalse(data["is_live"])
 
