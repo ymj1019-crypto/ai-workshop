@@ -2,6 +2,7 @@ config.json
 .env
 state/*
 !state/.gitkeep
+state/token_cache.json
 logs/
 __pycache__/
 *.pyc
