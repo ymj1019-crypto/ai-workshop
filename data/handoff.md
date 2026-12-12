@@ -113,7 +113,7 @@
 
 ## 🤖 점점(GPT닷) 자동 대기 지시문 (2026-12-08 19:32 갱신)
 
-> 🆕 **오늘 지령(2026-12-12, 유효 · 이어서):** `taboi-20261209-gptdot-af-ttm-diagnose` — 2026-12-10 재대조(`2fd910f`, 4,595건 중 불일치 126건 2.7421%, P3 1·R1 59·U 66, `FAIL`) 이후 무극이 원인 분석·최소 진단 패치 명세(`4de7fe8`) 반영 대기 중(전문: `data/directives/taboi-20261209-gptdot-af-ttm-diagnose.md`).
+> 🆕 **오늘 지령(2026-12-13, 유효 · 이어서):** `taboi-20261209-gptdot-af-ttm-diagnose` — 2026-12-10 재대조(`2fd910f`, 4,595건 중 불일치 126건 2.7421%, P3 1·R1 59·U 66, `FAIL`) 이후 무극이 원인 분석·최소 진단 패치 명세(`4de7fe8`) 반영 대기 중(전문: `data/directives/taboi-20261209-gptdot-af-ttm-diagnose.md`).
 > ☑️ **종료된 지령:** `taboi-20261209-gptdot-smallmid-v2-variants` — 2026-12-09 05:23 이행 완료(SM2-02·SM2-03 S1 미달 → 사용자 결정으로 **smallmid v2 트랙 접음**, 기록 `data/reports/smallmid-v2-closure-20261209.md`, PR #3 닫음).
 
 > ⏹️ **2026-12-07 22:15 — 아래 1순위(12/7 국장 첫 섀도 로그 검증)는 완료됐습니다:** `data/reports/gptdot-kr-shadow-day1-20261207.md`(`da714ec`·`73dbddd`, 정상 실행·실주문 0건·가상 신호 0건). 이 지시문을 그대로 다시 수행하지 말고, 새 작업은 **§0.3 대기 안건**을 봅니다.
