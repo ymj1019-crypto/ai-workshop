@@ -234,63 +234,88 @@ def _tranches_of(entry_plan) -> list[dict]:
     return out
 
 
-def _position_from_plan(cfg: Config, day: str, code: str, decision, entry_plan, qty: int):
-    """진입 계획 → Position. 평균단가·수량·ATR14 로 손절을 만들고, 계획의 손절가가 있으면 그것을 쓴다."""
+def _position_from_fills(cfg: Config, day: str, code: str, decision, entry_plan,
+                         fills: Sequence[dict]):
+    """체결(접수)된 분할 건들 → Position.
+
+    평균단가는 **실제로 나간 건들의 금액/수량**으로 계산한다(1차만 체결되면 1차 가격이 평단가다).
+    손절가는 화면에 보여 준 계획 값 그대로 쓰고, 1R 은 그 평단가에서 손절가까지의 거리로 둔다.
+    """
+    qty = int(sum(int(f.get("qty") or 0) for f in fills))
+    amount = float(sum(float(f.get("amount") or 0) for f in fills))
+    if qty <= 0 or amount <= 0:
+        raise ValueError("체결 내역이 비어 있습니다 — 포지션을 만들 수 없습니다.")
+    avg_price = amount / qty
+    plan_qty = int(getattr(entry_plan, "total_qty", 0) or 0)
+    plan_amount = float(getattr(entry_plan, "total_amount", 0.0) or 0.0)
+    plan_avg = float(getattr(entry_plan, "avg_price", 0.0) or 0.0)
+    if plan_avg > 0 and qty == plan_qty and plan_amount > 0 and abs(amount - plan_amount) < 1:
+        avg_price = plan_avg            # 전 분할 체결 — 계획서에 보여 준 평균단가를 그대로
+    tranches = _tranches_of(entry_plan)
+    plan_stop = float(getattr(entry_plan, "stop_price", 0.0) or 0.0)
+    if 0 < plan_stop < avg_price:
+        distance = (avg_price - plan_stop) / avg_price
+        return risk.Position(symbol=code, entry_date=day, qty=qty, avg_price=avg_price,
+                             initial_stop_pct=distance, stop_price=plan_stop,
+                             r_unit=avg_price * distance, highest_close=avg_price,
+                             tranches=tranches, last_date=day)
     snapshot = getattr(decision, "snapshot", None)
     atr14 = float(getattr(snapshot, "atr14", 0.0) or 0.0)
-    avg_price = float(getattr(entry_plan, "avg_price", 0.0) or 0.0)
-    if avg_price <= 0:                     # 계획 객체에 평균단가가 없으면 분할 내역으로 계산
-        amount = float(getattr(entry_plan, "total_amount", 0.0) or 0.0)
-        plan_qty = int(getattr(entry_plan, "total_qty", 0) or 0)
-        if amount > 0 and plan_qty > 0:
-            avg_price = amount / plan_qty
-    if avg_price <= 0:
-        raise ValueError("진입 계획에 평균단가가 없습니다 — 포지션을 만들 수 없습니다.")
-    tranches = _tranches_of(entry_plan)
-    try:
-        position = risk.new_position(symbol=code, entry_date=day, entry_price=avg_price,
-                                     qty=int(qty), atr14=atr14, cfg=cfg, tranches=tranches)
-    except ValueError:
-        # ATR 이 없으면 계획에 이미 계산된 손절폭·손절가로 만든다(같은 식: D = clamp(2×ATR/진입가)).
-        stop_pct = float(getattr(entry_plan, "stop_pct", 0.0) or 0.0)
-        stop_price = float(getattr(entry_plan, "stop_price", 0.0) or 0.0)
-        if stop_pct <= 0 or stop_price <= 0:
-            raise
-        d = stop_pct / 100.0
-        position = risk.Position(symbol=code, entry_date=day, qty=int(qty),
-                                 avg_price=avg_price, initial_stop_pct=d,
-                                 stop_price=stop_price, r_unit=avg_price * d,
-                                 highest_close=avg_price, tranches=tranches, last_date=day)
-    # 화면에 보여 준 계획의 손절가와 포지션의 손절가를 맞춘다(반올림 차이로 사용자가 본 값과 달라지지 않게).
-    stop_pct = float(getattr(entry_plan, "stop_pct", 0.0) or 0.0)
-    stop_price = float(getattr(entry_plan, "stop_price", 0.0) or 0.0)
-    if stop_pct > 0 and stop_price > 0:
-        position.initial_stop_pct = stop_pct / 100.0
-        position.stop_price = stop_price
-        position.r_unit = position.avg_price * position.initial_stop_pct
+    return risk.new_position(symbol=code, entry_date=day, entry_price=avg_price, qty=qty,
+                             atr14=atr14, cfg=cfg, tranches=tranches)
+
+
+def _is_partial_of(existing, day: str, code: str, entry_plan) -> bool:
+    """오늘 이 계획의 앞 분할 건이 만든 포지션인가 — 그때만 이어 붙인다(남의 파일은 건드리지 않는다)."""
+    return (str(existing.entry_date) == str(day) and str(existing.symbol) == str(code)
+            and list(existing.tranches or []) == _tranches_of(entry_plan))
+
+
+def _record_fills(cfg: Config, store: state_mod.Store, day: str, code: str, decision,
+                  entry_plan, fills: Sequence[dict]):
+    """[부분체결] 체결(접수)분을 **건마다** 포지션 파일에 원자적으로 누적 기록한다.
+
+    매수 전송이 전부 끝난 뒤에만 파일을 쓰면, 1차가 접수되고 2차가 거절·미확인·가드 차단으로
+    끝나는 순간 1차 체결분이 장부에서 사라진다. 그러면 `exposure_of` 가 0으로 보고 합산 상한을
+    다시 열어 주고, 다음 실행에서 같은 종목을 또 사며, 손절·추적·절반익절이 아예 돌지 않는다.
+    그래서 전송 1건이 접수될 때마다 이 함수로 장부를 갱신한다(dry_run 에서는 아무것도 쓰지 않는다).
+
+    반환: 기록한 Position(덮어쓰지 않고 경고만 한 경우 기존 Position), 쓸 것이 없으면 None.
+    """
+    if not fills or not guards.live_gate(cfg).open:
+        return None
+    existing = store.load_position(code)
+    if existing is not None and not _is_partial_of(existing, day, code, entry_plan):
+        print(f"  [경고] {symbol_name(code)}({code}) 포지션 파일이 이미 있습니다"
+              f"({existing.qty}주) — 덮어쓰지 않습니다. 수량·단가를 직접 대조하세요.")
+        return existing
+    position = _position_from_fills(cfg, day, code, decision, entry_plan, fills)
+    if existing is not None:           # 같은 계획의 앞 분할 건이 만든 파일 — 수량·평단만 이어 붙인다
+        position.actions = list(existing.actions)
+        position.half_sold = bool(existing.half_sold)
+        position.days_held = int(existing.days_held)
+        position.last_date = str(existing.last_date or position.last_date)
+        position.below_ma_days = int(existing.below_ma_days)
+        position.pending_exit = existing.pending_exit
+        position.highest_close = max(float(existing.highest_close), position.highest_close)
+    store.save_position(position)
+    verb = "갱신" if existing is not None else "저장"
+    print(f"  포지션 {verb} {symbol_name(code)}({code}) {position.qty}주 "
+          f"평균 {position.avg_price:,.0f}원 · 손절 {position.stop_price:,.0f}원 "
+          f"({position.stop_distance_pct:+.1f}%) → {store.position_path(code).name}")
     return position
 
 
-def _open_position(cfg: Config, store: state_mod.Store, day: str, code: str, decision,
-                   entry_plan, qty: int) -> None:
-    """[치명 1] 매수 전송이 끝난 뒤 포지션 파일을 남긴다.
+def _abort_send(store: state_mod.Store, lock, sent_qty: int, reason: str) -> None:
+    """전송 도중 중단 — 이미 접수된 건이 있으면 락을 'partial'로 남긴다(같은 계획 재전송 금지).
 
-    이 파일이 없으면 `exposure_of` 가 0으로 보고 합산 상한을 다시 열어 주고, 다음 날
-    같은 종목을 또 사며, 손절·추적·절반익절이 아예 돌지 않는다. dry_run(잠금 닫힘)에서는
-    실포지션을 오염시키지 않도록 아무것도 쓰지 않는다.
+    한 건도 안 나갔을 때만 락을 푼다. 나간 건이 있으면 남겨서 같은 종목의 다른 계획이
+    같은 날 이어서 나가는 일을 막는다(장부 키 중복 검사와 별개의 두 번째 층).
     """
-    if qty <= 0 or not guards.live_gate(cfg).open:
-        return
-    existing = store.load_position(code)
-    if existing is not None:
-        print(f"  [경고] {symbol_name(code)}({code}) 포지션 파일이 이미 있습니다"
-              f"({existing.qty}주) — 덮어쓰지 않습니다. 수량·단가를 직접 대조하세요.")
-        return
-    position = _position_from_plan(cfg, day, code, decision, entry_plan, qty)
-    store.save_position(position)
-    print(f"  포지션 저장 {symbol_name(code)}({code}) {position.qty}주 "
-          f"평균 {position.avg_price:,.0f}원 · 손절 {position.stop_price:,.0f}원 "
-          f"({position.stop_distance_pct:+.1f}%) → {store.position_path(code).name}")
+    if sent_qty > 0:
+        store.mark_lock(lock, "partial", reason)
+    else:
+        store.release_lock(lock)
 
 
 def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
@@ -316,6 +341,7 @@ def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
         lock = store.acquire_lock(day, f"send-{code}",
                                   note=f"{code} 분할매수 {entry_plan.total_qty}주")
         sent_qty = 0
+        sent_fills: list[dict] = []
         try:
             for tranche in entry_plan.tranches:
                 guards.check_slippage(decision.signal_close, tranche.limit_price,
@@ -332,51 +358,63 @@ def _send_buys(cfg: Config, store: state_mod.Store, day: str, client: KisClient,
                     store.record_order(day, {"key": key, "symbol": code, "label": tranche.label,
                                              "amount_krw": tranche.amount, "dry_run": True,
                                              "state": "blocked_no_transport"})
-                    store.release_lock(lock)
+                    _abort_send(store, lock, sent_qty, "전송 어댑터 없음")
                     print("[차단] 전송 어댑터가 없습니다 — 주문 0건. "
                           "KIS 자격증명과 실시간 데이터(--source live)를 확인하세요.")
                     return guards.EXIT_TRANSPORT_UNKNOWN
+                odno = str((response or {}).get("output", {}).get("ODNO", ""))
                 store.record_order(day, {"key": key, "symbol": code, "label": tranche.label,
                                          "side": "buy", "amount_krw": tranche.amount,
                                          "price_krw": tranche.limit_price, "qty": tranche.qty,
-                                         "dry_run": False, "state": "sent",
-                                         "odno": str((response or {}).get("output", {}).get("ODNO", ""))})
+                                         "dry_run": False, "state": "sent", "odno": odno})
                 sent_total += tranche.amount
-                if not (response or {}).get("dry_run"):       # 실제로 나간 주문만 수량으로 센다
-                    sent_qty += int(tranche.qty)
                 print(f"  전송 {symbol_name(code)}({code}) {tranche.label} "
                       f"{tranche.qty}주 @{tranche.limit_price:,}원")
-            store.mark_lock(lock, "sent", f"{entry_plan.total_qty}주")
-            committed += entry_plan.total_amount      # 실제로 보낸 계획만 누적
-            if sent_qty > 0:                          # [치명 1] 전송 성공 뒤 포지션 파일을 남긴다
+                if (response or {}).get("dry_run"):   # dry-run 응답은 수량으로 세지 않는다
+                    continue
+                sent_qty += int(tranche.qty)
+                sent_fills.append({"label": tranche.label, "limit_price": tranche.limit_price,
+                                   "qty": int(tranche.qty), "amount": float(tranche.amount),
+                                   "odno": odno})
+                # [부분체결] 분할 1건이라도 접수되면 **즉시** 포지션 파일에 누적 기록한다.
+                # 2차가 거절·미확인·가드 차단으로 끝나도 1차 체결분이 장부에서 사라지지 않게.
                 try:
-                    _open_position(cfg, store, day, code, decision, entry_plan, sent_qty)
+                    _record_fills(cfg, store, day, code, decision, entry_plan, sent_fills)
                 except (OSError, ValueError) as exc:
                     store.mark_lock(lock, "partial", f"포지션 저장 실패: {exc}")
-                    print(f"[오류] {symbol_name(code)}({code}) 주문은 나갔지만 포지션 파일 저장에 "
-                          f"실패했습니다: {exc} — state/ 를 직접 확인하세요.")
+                    print(f"[오류] {symbol_name(code)}({code}) 주문 {sent_qty}주는 나갔지만 포지션 "
+                          f"파일 저장에 실패했습니다: {exc} — state/ 를 직접 확인하세요.")
                     return guards.EXIT_CONFIG
+            store.mark_lock(lock, "sent", f"{sent_qty}주")
+            committed += entry_plan.total_amount      # 실제로 보낸 계획만 누적
         except kis.OrderRejected as exc:
             store.record_order(day, {"key": key, "symbol": code, "state": "rejected",
                                      "reason": str(exc)})
-            store.release_lock(lock)
-            print(f"[거부] {symbol_name(code)}({code}) {exc} — 남은 주문을 보내지 않습니다.")
+            _abort_send(store, lock, sent_qty, f"분할 {sent_qty}주만 접수된 뒤 거부: {exc}")
+            carried = (f" — 이미 접수된 {sent_qty}주는 포지션 장부에 기록했습니다"
+                       if sent_qty else "")
+            print(f"[거부] {symbol_name(code)}({code}) {exc} — 남은 주문을 보내지 않습니다{carried}.")
             return exc.code
         except kis.KISError as exc:
             if exc.transport:
                 store.record_order(day, {"key": key, "symbol": code, "state": "unknown",
                                          "reason": str(exc)})
                 store.mark_lock(lock, "partial", str(exc))
-                print(f"[미확인] {symbol_name(code)}({code}) 전송 결과 미확인: {exc} — "
+                carried = (f" — 이미 접수된 {sent_qty}주는 포지션 장부에 기록해 두었습니다"
+                           if sent_qty else "")
+                print(f"[미확인] {symbol_name(code)}({code}) 전송 결과 미확인: {exc}{carried} — "
                       "락을 남기고 멈춥니다(다시 보내지 않습니다).")
                 return guards.EXIT_TRANSPORT_UNKNOWN
             store.record_order(day, {"key": key, "symbol": code, "state": "rejected",
                                      "reason": str(exc)})
-            store.release_lock(lock)
+            _abort_send(store, lock, sent_qty, f"분할 {sent_qty}주만 접수된 뒤 거부: {exc}")
             print(f"[거부] {symbol_name(code)}({code}) {exc}")
             return guards.EXIT_PLAN_INVALID
-        except guards.GuardBlocked:
-            store.release_lock(lock)
+        except guards.GuardBlocked as exc:
+            _abort_send(store, lock, sent_qty, str(exc))
+            if sent_qty:
+                print(f"[차단] {symbol_name(code)}({code}) {exc} — 이미 접수된 {sent_qty}주는 "
+                      "포지션 장부에 기록했습니다.")
             raise
         except Exception as exc:  # 결과 미확인 — 락을 남겨 다음 실행을 막는다
             store.mark_lock(lock, "partial", str(exc))
