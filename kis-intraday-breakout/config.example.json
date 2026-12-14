@@ -1,0 +1,75 @@
+{
+  "market_symbol": "^KQ11",
+  "max_per_symbol_krw": 400000,
+  "max_total_krw": 800000,
+  "state_dir": "state",
+  "log_dir": "logs",
+  "sample_dir": "sample",
+  "swing_state_dir": "../kis-protina-curiox/state",
+  "shared_lock_dir": "state",
+  "entry": {
+    "rvol_min": 3.0,
+    "rvol_min_open": 5.0,
+    "open_rvol_until": "09:30",
+    "turnover_window_min": 3,
+    "turnover_ratio_min": 3.0,
+    "breakout_buffer_pct": 0.3,
+    "pullback_min_pct": 0.8,
+    "pullback_lookback_min": 20,
+    "max_change_pct": 10.0,
+    "require_above_ma5": true,
+    "max_spread_ticks": 3,
+    "session_start": "09:05",
+    "last_entry": "14:30",
+    "buy_buffer_pct": 0.3
+  },
+  "chase": {
+    "max_change_pct": 10.0,
+    "high_band_pct": 0.1,
+    "up_streak_min": 3,
+    "pullback_min_pct": 0.8,
+    "open_guard_start": "09:00",
+    "open_guard_end": "09:05",
+    "vi_cooldown_min": 30,
+    "vi_max_per_day": 2,
+    "halt_empty_bars": 3,
+    "ask_qty_multiple": 3.0
+  },
+  "exit": {
+    "stop_pct": 1.2,
+    "ref_break_pct": 0.3,
+    "vwap_break_bars": 2,
+    "tp1_pct": 1.8,
+    "tp1_fraction": 0.5,
+    "trail_start_pct": 2.5,
+    "trail_gap_pct": 0.8,
+    "momentum_timeout_min": 20,
+    "momentum_min_pct": 0.5,
+    "flat_start": "15:15",
+    "flat_end": "15:20",
+    "exit_widen_ticks": 2,
+    "exit_repost_seconds": 30,
+    "exit_max_attempts": 3
+  },
+  "limits": {
+    "max_entries_per_day": 3,
+    "max_per_symbol": 2,
+    "max_consecutive_stops": 2,
+    "max_daily_loss_pct": 2.0,
+    "stall_seconds": 3,
+    "quote_fail_limit": 3
+  },
+  "orders": {
+    "ord_dvsn": "00",
+    "max_spread_ticks": 3,
+    "min_order_qty": 1
+  },
+  "costs": {
+    "commission_pct": 0.015,
+    "tax_pct": 0.15,
+    "slippage_ticks": 1
+  },
+  "_mode": "v0 REST 섀도 — 실주문 코드 없음(주문 TR·주문 경로·주문 본문 생성 함수 0개). --live 또는 DRY_RUN=false 는 종료코드 9로 거부합니다.",
+  "_note": "종목당 40만·합산 80만 원은 스윙 트랙(kis-protina-curiox)과 **합산으로 공유**하는 하드캡입니다. 올릴 수 없고 내릴 수만 있습니다. dry_run·KIS_ENV·ALLOW_LIVE 는 이 파일에서 읽지 않습니다(환경변수만) — dry_run=false 를 적으면 설정 오류(2)입니다. 퍼센트는 0.8 = 0.8% 입니다.",
+  "_shared_lock": "shared_lock_dir 를 '../kis-protina-curiox/state' 로 바꾸면 스윙 트랙과 같은 이름의 락({day}-send-{종목}.lock)을 점유해 같은 종목 동시 보유를 구조적으로 막습니다. v0 섀도 기본값은 자기 state/ 입니다 — 섀도가 스윙의 실주문을 막지 않게 하기 위해서입니다. 실전 단계에서만 바꾸세요."
+}

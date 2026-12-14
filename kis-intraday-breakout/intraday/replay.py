@@ -1,0 +1,240 @@
+"""1분봉 재생 리허설(G0) — 룩어헤드 없이 하루를 분 단위로 다시 돌린다.
+
+게이트 G0(설계 §4.4)의 질문은 **"규칙이 의도대로 도는가"** 하나다: 신호가 서면 진입하고,
+F1 이 서면 그날 끝까지 막히고, 15:15 에 잔량이 0이 되는가. 성과 평가가 아니다 — 네이버
+분봉은 8거래일치뿐이고 OHLC 도 없다(§4.1).
+
+재생 규칙
+  * 봉 순서는 `(시각, 종목)` 오름차순. 같은 분의 두 종목은 서로의 봉을 보지 못한다.
+  * 신호는 t분 봉 마감 후, 체결은 t+1분 시가(없으면 종가)에서만 시도한다(`engine`).
+  * 전일 종가·전일 고가·20일 평균·5일선은 **전일까지 확정 일봉**으로만 계산한다(L5).
+  * 당일 시가는 그날 일봉의 `open` 만 쓴다(09:00 에 고정된 값). 당일 고가·저가·종가는 쓰지 않는다.
+  * 호가가 없는 소스라 C8(스프레드)·F7(잔량)은 `spread_ticks` 가정값으로 통과시킨다 — 미검증 항목.
+"""
+from __future__ import annotations
+
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .bars1m import Bar
+from .clock import fmt
+from .config import Config, symbol_name
+from .engine import DayContext, Engine
+from .feed_naver import DailyStats, SymbolSample, daily_stats
+from .limits import STOP_KINDS, CircuitBreaker
+from .shadow import ShadowLog
+from .state import Store
+
+
+@dataclass
+class DayResult:
+    date: str
+    bars: int = 0
+    signals: int = 0
+    entries: list[dict] = field(default_factory=list)
+    exits: list[dict] = field(default_factory=list)
+    trades: list[dict] = field(default_factory=list)
+    reasons: dict[str, int] = field(default_factory=dict)
+    codes: dict[str, int] = field(default_factory=dict)
+    net_krw: float = 0.0
+    halt_reason: str | None = None
+    open_left: int = 0
+    context: dict = field(default_factory=dict)
+
+    def to_dict(self) -> dict:
+        return {"date": self.date, "bars": self.bars, "signals": self.signals,
+                "entries": len(self.entries), "exits": len(self.exits),
+                "trades": self.trades, "reasons": self.reasons, "codes": self.codes,
+                "net_krw": round(self.net_krw), "halt_reason": self.halt_reason,
+                "open_left": self.open_left, "context": self.context}
+
+
+@dataclass
+class RehearsalResult:
+    dates: list[str] = field(default_factory=list)
+    days: list[DayResult] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    sources: dict[str, dict] = field(default_factory=dict)
+
+    # ------------------------------------------------------------ 집계
+    @property
+    def trades(self) -> list[dict]:
+        return [trade for day in self.days for trade in day.trades]
+
+    def totals(self) -> dict:
+        trades = self.trades
+        wins = [t for t in trades if float(t.get("net_krw", 0)) > 0]
+        losses = [t for t in trades if float(t.get("net_krw", 0)) <= 0]
+        avg_win = sum(float(t["net_pct"]) for t in wins) / len(wins) if wins else 0.0
+        avg_loss = sum(float(t["net_pct"]) for t in losses) / len(losses) if losses else 0.0
+        net = sum(float(t.get("net_krw", 0)) for t in trades)
+        entries = sum(len(day.entries) for day in self.days)
+        signals = sum(day.signals for day in self.days)
+        reasons: dict[str, int] = {}
+        codes: dict[str, int] = {}
+        for day in self.days:
+            for key, value in day.reasons.items():
+                reasons[key] = reasons.get(key, 0) + value
+            for key, value in day.codes.items():
+                codes[key] = codes.get(key, 0) + value
+        return {
+            "days": len(self.days),
+            "bars": sum(day.bars for day in self.days),
+            "signals": signals,
+            "entries": entries,
+            "trades": len(trades),
+            "wins": len(wins),
+            "losses": len(losses),
+            "win_rate": round(len(wins) / len(trades) * 100, 1) if trades else None,
+            "avg_win_pct": round(avg_win, 3),
+            "avg_loss_pct": round(avg_loss, 3),
+            "payoff_ratio": round(abs(avg_win / avg_loss), 2) if avg_loss else None,
+            "avg_net_pct": round(sum(float(t["net_pct"]) for t in trades) / len(trades), 3)
+            if trades else None,
+            "net_krw": round(net),
+            "conversion_pct": round(entries / signals * 100, 1) if signals else None,
+            "open_left": sum(day.open_left for day in self.days),
+            "max_consecutive_stops": _max_consecutive_stops(trades),
+            "reasons": dict(sorted(reasons.items(), key=lambda kv: -kv[1])),
+            "codes": dict(sorted(codes.items(), key=lambda kv: -kv[1])),
+        }
+
+    def to_dict(self) -> dict:
+        return {"dates": self.dates, "days": [day.to_dict() for day in self.days],
+                "totals": self.totals(), "notes": self.notes, "sources": self.sources}
+
+
+def _max_consecutive_stops(trades: list[dict]) -> int:
+    """M7 — 손절(E1/E2/E3/E6)이 몇 번까지 연속으로 나왔는가(전 구간 최대)."""
+    worst = current = 0
+    for trade in trades:
+        if str(trade.get("kind")) in STOP_KINDS and float(trade.get("net_krw", 0)) <= 0:
+            current += 1
+            worst = max(worst, current)
+        else:
+            current = 0
+    return worst
+
+
+def _day_open(sample: SymbolSample, date: str, bars: list[Bar]) -> float:
+    for row in sample.daily:
+        if str(row.get("date")) == str(date):
+            return float(row.get("open") or 0.0)
+    return float(bars[0].open) if bars else 0.0
+
+
+def run_rehearsal(cfg: Config, samples: dict[str, SymbolSample], *, dates: list[str] | None = None,
+                  state_dir: str | Path | None = None, spread_ticks: int = 1,
+                  log_dir: str | Path | None = None, stamp: str = "",
+                  source_label: str = "네이버 분봉",
+                  verbose: bool = False) -> RehearsalResult:
+    """샘플(2종목)을 날짜 순으로 재생한다. `state_dir` 를 주지 않으면 임시 디렉터리를 쓴다."""
+    result = RehearsalResult()
+    for symbol, sample in samples.items():
+        result.sources[symbol] = {"name": sample.name or symbol_name(symbol),
+                                  "source": sample.source, "fetched_at": sample.fetched_at,
+                                  "days": len(sample.days), "daily_rows": len(sample.daily)}
+
+    all_dates = sorted({date for sample in samples.values() for date in sample.days})
+    if dates:
+        wanted = set(dates)
+        all_dates = [date for date in all_dates if date in wanted]
+    if not all_dates:
+        result.notes.append("샘플에 거래일이 없습니다.")
+        return result
+
+    temp: tempfile.TemporaryDirectory | None = None
+    if state_dir is None:
+        temp = tempfile.TemporaryDirectory(prefix="intraday-rehearsal-")
+        state_dir = temp.name
+    store = Store(state_dir).ensure()
+    log = (ShadowLog(log_dir, stamp or "latest", prefix="rehearsal")
+           if log_dir else None)
+
+    try:
+        for date in all_dates:
+            day = _run_day(cfg, samples, date, store, spread_ticks=spread_ticks, log=log,
+                           verbose=verbose)
+            result.days.append(day)
+            result.dates.append(date)
+    finally:
+        if temp is not None:
+            temp.cleanup()
+    result.notes.append(
+        f"{source_label} 데이터는 종가·누적거래량만 준다 — 시가는 직전 종가, 고가·저가는 종가로 근사했다"
+        "(장중 터치 판정이 늦어지는 쪽).")
+    result.notes.append(
+        f"호가가 없어 C8(스프레드)·F7(잔량)은 {spread_ticks}틱 가정으로 통과시켰다 — 실시간 "
+        "섀도(watch --source kis)에서만 검증된다.")
+    result.notes.append("표본이 짧아 승률·손익비는 성과가 아니라 **규칙 동작 확인**이다(설계 §4.1).")
+    return result
+
+
+def _run_day(cfg: Config, samples: dict[str, SymbolSample], date: str, store: Store, *,
+             spread_ticks: int, log: ShadowLog | None, verbose: bool = False) -> DayResult:
+    day = DayResult(date=date)
+    contexts: dict[str, DayContext] = {}
+    streams: list[tuple[int, str, Bar]] = []
+
+    for symbol, sample in samples.items():
+        bars = sample.bars(date)
+        if not bars:
+            continue
+        stats: DailyStats = daily_stats(sample.daily, date)
+        day_open = _day_open(sample, date, bars)
+        contexts[symbol] = DayContext(
+            symbol=symbol, date=date, prev_close=stats.prev_close, prev_high=stats.prev_high,
+            avg_volume_20=stats.avg_volume_20, avg_turnover_20=stats.avg_turnover_20,
+            ma5=stats.ma5, day_open=day_open)
+        day.context[symbol] = {"stats": stats.to_dict(), "day_open": day_open,
+                               "bars": len(bars)}
+        streams.extend((bar.hhmm, symbol, bar) for bar in bars)
+
+    if not contexts:
+        return day
+    streams.sort(key=lambda item: (item[0], item[1]))
+    day.bars = len(streams)
+
+    engine = Engine(cfg, store, circuit=CircuitBreaker(day=date), day=date,
+                    lock_dir=store.dir)
+    engine.start_day(date, contexts)
+
+    for hhmm, symbol, bar in streams:
+        for event in engine.on_bar(symbol, bar, spread_ticks=spread_ticks):
+            if log is not None:
+                log.write(event)
+            kind = event.get("type")
+            if kind == "minute":
+                reason = str(event.get("reason"))
+                day.reasons[reason] = day.reasons.get(reason, 0) + 1
+                for code in event.get("codes") or []:
+                    day.codes[str(code)] = day.codes.get(str(code), 0) + 1
+                if reason == "SIGNAL":
+                    day.signals += 1
+            elif kind == "entry":
+                day.entries.append(event)
+                if verbose:
+                    print(f"  [{date} {fmt(hhmm)}] 진입 {symbol_name(symbol)} "
+                          f"{event['qty']}주 @{event['price']:,.0f} "
+                          f"(돌파 {event.get('breakout_kind')} {event.get('breakout_ref'):,.0f}, "
+                          f"손절 {event.get('stop'):,.0f})")
+            elif kind == "exit":
+                day.exits.append(event)
+                if verbose:
+                    print(f"  [{date} {fmt(hhmm)}] 청산 {symbol_name(symbol)} "
+                          f"{event['kind']} {event['qty']}주 @{event['price']:,.0f} "
+                          f"({event['pnl_pct']:+.2f}%, {event['net_krw']:+,.0f}원)")
+
+    for event in engine.finish_day():
+        if log is not None:
+            log.write(event)
+
+    day.trades = list(engine.trades)
+    day.net_krw = float(engine.circuit.realized_krw)
+    day.halt_reason = engine.circuit.halt_reason
+    day.open_left = len(engine.open_positions())
+    store.save_circuit(engine.circuit)
+    if log is not None:
+        log.write({"type": "day_summary", **day.to_dict()})
+    return day
