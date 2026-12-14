@@ -1,0 +1,13 @@
+config.json
+.env
+.env.*
+state/*
+!state/.gitkeep
+logs/*
+!logs/.gitkeep
+__pycache__/
+*.pyc
+# 실시간 섀도가 만드는 진행·요약 파일
+state/progress-*.json
+state/circuit-*.json
+state/summary-*.json

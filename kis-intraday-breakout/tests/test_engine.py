@@ -1,0 +1,182 @@
+"""엔진 통합 — 신호→다음 분 체결, 청산, 락, 예산, 서킷 (인조 거래일 사용)."""
+from __future__ import annotations
+
+import json
+import unittest
+
+from _support import TempCase
+
+from intraday import simulator
+from intraday.engine import DayContext, Engine
+from intraday.exit_rules import Position
+from intraday.feed_naver import daily_stats
+from intraday.limits import CircuitBreaker
+from intraday.state import Store
+
+DAY_WIN = "2026-12-01"
+DAY_STOP = "2026-12-02"
+DAY_F1 = "2026-12-03"
+
+
+def context_for(sample, date: str) -> DayContext:
+    stats = daily_stats(sample.daily, date)
+    day_open = next((float(row["open"]) for row in sample.daily if row["date"] == date), 0.0)
+    return DayContext(symbol=sample.symbol, date=date, prev_close=stats.prev_close,
+                      prev_high=stats.prev_high, avg_volume_20=stats.avg_volume_20,
+                      avg_turnover_20=stats.avg_turnover_20, ma5=stats.ma5, day_open=day_open)
+
+
+def run_day(cfg, sample, date, store, *, bars=None, pre_locked=False):
+    engine = Engine(cfg, store, circuit=CircuitBreaker(day=date), day=date, lock_dir=store.dir)
+    engine.start_day(date, {sample.symbol: context_for(sample, date)})
+    if pre_locked:
+        store.acquire_lock(date, f"send-{sample.symbol}")
+    events: list[dict] = []
+    for bar in (bars if bars is not None else sample.bars(date)):
+        events.extend(engine.on_bar(sample.symbol, bar))
+    events.extend(engine.finish_day())
+    return engine, events
+
+
+def kinds(events, kind):
+    return [event for event in events if event.get("type") == kind]
+
+
+class EntryFlowTest(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.sample = simulator.make_sample("win")
+        self.store = Store(self.cfg.state_path).ensure()
+
+    def test_entry_fills_next_minute(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        entries = kinds(events, "entry")
+        signals = [e for e in kinds(events, "minute") if e.get("reason") == "SIGNAL"]
+        self.assertEqual(len(entries), 1)
+        self.assertTrue(signals)
+        self.assertGreater(entries[0]["hhmm"], signals[0]["hhmm"])
+        self.assertEqual(entries[0]["symbol"], "468530")
+        self.assertTrue(entries[0]["shadow"])
+
+    def test_entry_writes_journal_and_lock(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        rows = self.store.read_orders(DAY_WIN)
+        buys = [row for row in rows if row.get("side") == "buy"]
+        self.assertEqual(len(buys), 1)
+        self.assertEqual(buys[0]["state"], "filled")
+        self.assertTrue(buys[0]["dry_run"])
+        self.assertTrue((self.store.dir / f"{DAY_WIN}-send-468530.lock").exists())
+
+    def test_full_lifecycle_closes_position(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        exits = kinds(events, "exit")
+        self.assertGreaterEqual(len(exits), 2)
+        self.assertEqual([e["kind"] for e in exits[:2]], ["E4", "E5"])
+        self.assertEqual(engine.open_positions(), {})
+        self.assertFalse(self.store.position_path("468530").exists())
+        self.assertEqual(len(engine.trades), 1)
+        self.assertGreater(engine.trades[0]["net_krw"], 0)
+        self.assertGreater(engine.circuit.realized_krw, 0)
+
+    def test_e4_sells_half(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        first_exit = kinds(events, "exit")[0]
+        entry = kinds(events, "entry")[0]
+        self.assertEqual(first_exit["qty"], entry["qty"] // 2)
+        self.assertEqual(first_exit["kind"], "E4")
+
+
+class StopFlowTest(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.sample = simulator.make_sample("stop")
+        self.store = Store(self.cfg.state_path).ensure()
+
+    def test_stop_closes_and_counts(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_STOP, self.store)
+        self.assertEqual(len(kinds(events, "entry")), 1)
+        exits = kinds(events, "exit")
+        self.assertEqual(len(exits), 1)
+        self.assertEqual(exits[0]["kind"], "E1")
+        self.assertLess(exits[0]["pnl_pct"], -1.2)
+        self.assertEqual(engine.circuit.stops, 1)
+        self.assertEqual(engine.circuit.consecutive_stops, 1)
+        self.assertLess(engine.circuit.realized_krw, 0)
+
+
+class F1DayTest(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.sample = simulator.make_sample("f1")
+        self.store = Store(self.cfg.state_path).ensure()
+
+    def test_no_entry_when_change_over_ten_percent(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_F1, self.store)
+        self.assertEqual(kinds(events, "entry"), [])
+        minutes = kinds(events, "minute")
+        self.assertTrue(minutes)
+        self.assertTrue(all("F1" in (event.get("codes") or []) for event in minutes))
+
+
+class FillAndLockTest(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.sample = simulator.make_sample("win")
+        self.store = Store(self.cfg.state_path).ensure()
+
+    def test_no_fill_when_price_jumps_above_limit(self):
+        bars = [bar for bar in self.sample.bars(DAY_WIN) if bar.hhmm <= 923]
+        index = next(i for i, bar in enumerate(bars) if bar.hhmm == 923)
+        bars[index] = type(bars[index])(hhmm=923, open=bars[index].open, high=74_500.0,
+                                       low=74_500.0, close=74_500.0,
+                                       volume=bars[index].volume)
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store, bars=bars)
+        self.assertEqual(kinds(events, "entry"), [])
+        no_fill = kinds(events, "no_fill")
+        self.assertTrue(no_fill)
+        self.assertLessEqual(no_fill[0]["limit_price"], 74_500)
+
+    def test_preexisting_lock_blocks_entry(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store, pre_locked=True)
+        self.assertEqual(kinds(events, "entry"), [])
+        self.assertTrue(kinds(events, "lock_blocked"))
+        self.assertEqual(engine.circuit.lock_blocks, 1)
+        self.assertEqual(engine.circuit.entries, 0)
+
+    def test_budget_consumed_by_swing_blocks_entry(self):
+        swing = self.cfg.swing_state_path
+        swing.mkdir(parents=True, exist_ok=True)
+        (swing / "position-468530.json").write_text(json.dumps({
+            "symbol": "468530", "qty": 6, "avg_price": 69_000}), encoding="utf-8")
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        self.assertEqual(kinds(events, "entry"), [])
+        self.assertTrue(any(event.get("reason") == "CAP" for event in kinds(events, "minute")))
+
+    def test_resume_skips_processed_bars(self):
+        # 진행 파일을 쓰는 watch 경로가 아니라 엔진 단독이므로, 중복 봉만 거부되는지 본다
+        engine = Engine(self.cfg, self.store, circuit=CircuitBreaker(day=DAY_WIN),
+                        day=DAY_WIN, lock_dir=self.store.dir)
+        engine.start_day(DAY_WIN, {"468530": context_for(self.sample, DAY_WIN)})
+        bar = self.sample.bars(DAY_WIN)[0]
+        engine.on_bar("468530", bar)
+        with self.assertRaises(ValueError):
+            engine.on_bar("468530", bar)
+
+    def test_position_file_is_readable_as_intraday_position(self):
+        run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        # 청산 뒤에는 남지 않는다. 중간 상태를 직접 만들어 형식을 확인한다.
+        payload = {"symbol": "468530", "entry_date": DAY_WIN, "qty": 5, "remaining_qty": 3,
+                   "entry_price": 73_000, "entry_hhmm": 930, "avg_price": 73_000,
+                   "breakout_ref": 72_800, "stop_price": 72_124, "highest_close": 73_000}
+        self.store.position_path("468530").write_text(json.dumps(payload), encoding="utf-8")
+        loaded = self.store.load_position("468530")
+        self.assertIsInstance(loaded, Position)
+        self.assertEqual(loaded.remaining_qty, 3)
+
+    def test_duplicate_entry_prevented_same_symbol(self):
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        self.assertEqual(len(kinds(events, "entry")), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
