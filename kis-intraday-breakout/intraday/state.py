@@ -1,4 +1,4 @@
-"""장중 트랙의 상태 파일 — 당일 락, 주문 장부(JSONL), 포지션, 서킷 카운터.
+"""장중 트랙의 상태 파일 — 당일 락, 주문 장부(JSONL), 포지션, 서킷 카운터, 당일 금지.
 
 스윙 트랙(`kis-protina-curiox/protina_curiox/state.py`)과 **같은 규약**을 쓴다.
 
@@ -8,6 +8,8 @@
 * 장부: `orders-{day}.jsonl` (한 줄 = 한 사건). `state in ("accepted","sent","filled")` 인 줄만
   "실제로 나간 주문"으로 센다(차단·계획 기록은 상한을 잡아먹지 않는다).
 * 포지션: `position-{symbol}.json` (원자적 교체). 키 이름은 스윙 포맷과 맞췄다.
+* 당일 금지: `bans-{day}.json` — F1(+10% 초과)로 그날 영구 금지된 종목과 그 시점·등락률.
+  재시작해도 이어지게 파일로 남긴다(레드팀 지적 2번).
 
 v0 는 섀도이므로 여기서 만드는 `state="sent"` 는 **모의 체결**이다. 실주문 전송 코드는 없다.
 """
@@ -150,7 +152,6 @@ class Store:
     # ------------------------------------------------------------ 서킷
     def circuit_path(self, day: str) -> Path:
         return self.dir / f"circuit-{day}.json"
-
     def load_circuit(self, day: str) -> CircuitBreaker:
         path = self.circuit_path(day)
         if not path.exists():
@@ -159,6 +160,32 @@ class Store:
 
     def save_circuit(self, circuit: CircuitBreaker) -> None:
         atomic_write_json(self.circuit_path(circuit.day), circuit.to_dict())
+
+    # ------------------------------------------------------------ 당일 영구 금지(F1)
+    def ban_path(self, day: str) -> Path:
+        return self.dir / f"bans-{day}.json"
+
+    def load_bans(self, day: str) -> dict[str, dict]:
+        """그날 F1(+10% 초과)로 영구 금지된 종목 기록 — 재시작해도 이어진다.
+
+        레드팀 지적 2번: 예전에는 `SymbolRuntime.permanent_ban` 만 세우고 **아무도 읽지 않아**
+        고점 이탈 후 재진입이 열렸다. 기록을 파일로 남겨 `Engine.start_day` 가 다시 읽는다.
+        """
+        path = self.ban_path(day)
+        if not path.exists():
+            return {}
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {str(symbol): dict(value) for symbol, value in data.items()
+                if isinstance(value, dict)}
+
+    def save_bans(self, day: str, bans: dict[str, dict]) -> None:
+        atomic_write_json(self.ban_path(day), {str(k): dict(v) for k, v in bans.items()})
+
 
     # ------------------------------------------------------------ 진행
     def progress_path(self, day: str) -> Path:

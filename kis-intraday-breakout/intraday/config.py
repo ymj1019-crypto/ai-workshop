@@ -18,6 +18,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Mapping
 
+from .gates import (DEFAULT_PREV_CLOSE_TOLERANCE_PCT, MARKET_FILTER_WINDOW, BlackoutWindow,
+                    as_date)
+
 # ---------------------------------------------------------------- 상수
 HARD_CAP_PER_SYMBOL_KRW = 400_000        # 종목당 절대 상한. 올릴 수 없다.
 HARD_CAP_TOTAL_KRW = 800_000             # 2종목 합산 절대 상한. 올릴 수 없다.
@@ -32,6 +35,15 @@ SESSIONS_PER_DAY = 390                   # 09:00~15:30 = 390분. RVOL 시간가�
 TRUTHY = {"1", "true", "yes", "y", "on"}
 FALSY = {"0", "false", "no", "n", "off"}
 _MIN_CAP_KRW = 100_000
+
+# 이벤트 블랙아웃 기본 달력 — 레드팀 §5 C1(학회·임상·데이터 발표 D−5~D+2 신규 금지).
+#   프로티나 AET 2026: 학회 2026-12-13~16 → 금지 2026-12-07~2026-12-18.
+#   이 창은 **진입을 막지 않는다**(설계 §2.5 에 없는 규칙이므로). 사건에 `blackout` 태그로 남겨
+#   그 기간 표본을 성과 집계에서 분리한다. 실제로 막을지는 실전 승격 때 사람이 정한다.
+DEFAULT_BLACKOUTS: tuple[BlackoutWindow, ...] = (
+    BlackoutWindow(name="AET 2026 (프로티나 학회 12/13~16)", start="2026-12-07", end="2026-12-18",
+                   note="계약 공시가 아닌 BD 활동 — D−5~D+2 신규 금지 권고(레드팀 §5 C1)"),
+)
 
 
 class ConfigError(ValueError):
@@ -205,6 +217,22 @@ class CostConfig:
 
 
 @dataclass
+class GateConfig:
+    """게이트 상태 태깅·보수 판정(레드팀 지적 3·4번). **진입을 막는 값이 아니라 판정 기준**이다.
+
+    * `market_filter_window` — 코스닥 60일선 창(일봉 개수).
+    * `prev_close_tolerance_pct` — KIS 전일 종가와 네이버 일봉이 이 폭을 넘게 갈리면
+      보수 판정(낮은 값 채택 + 그날 그 종목 진입 차단, 실패코드 `D1`).
+    * `index_market` — 네이버 지수 일봉의 symbol 파라미터.
+    """
+
+    market_filter_window: int = MARKET_FILTER_WINDOW
+    prev_close_tolerance_pct: float = DEFAULT_PREV_CLOSE_TOLERANCE_PCT
+    index_market: str = "KOSDAQ"
+    index_code: str = "1001"          # KIS 지수 TR(FHKUP03500100)의 FID_INPUT_ISCD
+
+
+@dataclass
 class Config:
     market_symbol: str = MARKET_INDEX_SYMBOL
     env: str = "paper"
@@ -218,12 +246,15 @@ class Config:
     swing_state_dir: str = "../kis-protina-curiox/state"
     shared_lock_dir: str = "state"        # v0 섀도 기본값은 자기 state/ (스윙 락을 점유하지 않는다)
     base_dir: str = ""                    # 상대경로 해석 기준(비우면 이 패키지의 부모)
+    blackouts: list[BlackoutWindow] = field(
+        default_factory=lambda: list(DEFAULT_BLACKOUTS))   # 이벤트 블랙아웃 달력
     entry: EntryConfig = field(default_factory=EntryConfig)
     chase: ChaseConfig = field(default_factory=ChaseConfig)
     exit: ExitConfig = field(default_factory=ExitConfig)
     limits: LimitConfig = field(default_factory=LimitConfig)
     orders: OrderConfig = field(default_factory=OrderConfig)
     costs: CostConfig = field(default_factory=CostConfig)
+    gates: GateConfig = field(default_factory=GateConfig)
 
     # ------------------------------------------------------------ 파생값
     @property
@@ -286,9 +317,44 @@ class Config:
             "shadow_only": True,
         })
         return data
-
-
 # ---------------------------------------------------------------- 검증
+def _validate_gates(gates: GateConfig) -> None:
+    if not 20 <= int(gates.market_filter_window) <= 250:
+        raise ConfigError("gates.market_filter_window 는 20~250 사이여야 합니다.")
+    if not 0.0 <= float(gates.prev_close_tolerance_pct) <= 5.0:
+        raise ConfigError("gates.prev_close_tolerance_pct 는 0~5(%) 사이여야 합니다.")
+    for key in ("index_market", "index_code"):
+        if not str(getattr(gates, key)).strip():
+            raise ConfigError(f"gates.{key} 는 빈 값일 수 없습니다.")
+
+
+def _parse_blackouts(raw: Any) -> list[BlackoutWindow]:
+    """`blackouts` 목록을 검증해 `BlackoutWindow` 로 만든다(날짜·순서·알 수 없는 키)."""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise ConfigError("blackouts 는 목록이어야 합니다.")
+    windows: list[BlackoutWindow] = []
+    for index, item in enumerate(raw):
+        if not isinstance(item, Mapping):
+            raise ConfigError(f"blackouts[{index}] 는 객체여야 합니다.")
+        unknown = set(item) - {"name", "start", "end", "note"}
+        if unknown:
+            raise ConfigError(f"blackouts[{index}] 에 알 수 없는 키가 있습니다: "
+                              f"{', '.join(sorted(unknown))}")
+        start, end = as_date(item.get("start")), as_date(item.get("end"))
+        for label, value in (("start", start), ("end", end)):
+            if len(value) != 10 or value[4] != "-" or value[7] != "-":
+                raise ConfigError(f"blackouts[{index}].{label} 는 YYYY-MM-DD 형식이어야 합니다: "
+                                  f"{item.get(label)!r}")
+        if start > end:
+            raise ConfigError(f"blackouts[{index}] 의 start 가 end 보다 늦습니다: {start} > {end}")
+        windows.append(BlackoutWindow(name=str(item.get("name") or f"blackout-{index}"),
+                                      start=start, end=end,
+                                      note=str(item.get("note") or "")))
+    return windows
+
+
 def _validate_entry(entry: EntryConfig) -> None:
     ranges = {
         "rvol_min": (0.0, 100.0), "rvol_min_open": (0.0, 100.0),
@@ -429,6 +495,9 @@ def load_config(path: str | os.PathLike | None = None,
             cfg.limits = _merge(LimitConfig, cfg.limits, raw.get("limits", {}) or {}, prefix="limits")
             cfg.orders = _merge(OrderConfig, cfg.orders, raw.get("orders", {}) or {}, prefix="orders")
             cfg.costs = _merge(CostConfig, cfg.costs, raw.get("costs", {}) or {}, prefix="costs")
+            cfg.gates = _merge(GateConfig, cfg.gates, raw.get("gates", {}) or {}, prefix="gates")
+            if "blackouts" in raw:
+                cfg.blackouts = _parse_blackouts(raw.get("blackouts"))
         elif str(environ.get("INTRADAY_CONFIG_STRICT", "")).strip().lower() in TRUTHY:
             raise ConfigError(f"설정 파일이 없습니다: {file_path}")
 
@@ -449,6 +518,7 @@ def load_config(path: str | os.PathLike | None = None,
     _validate_exit(cfg.exit)
     _validate_limits(cfg.limits)
     _validate_orders(cfg.orders)
+    _validate_gates(cfg.gates)
     if not 0 <= cfg.costs.commission_pct <= 1:
         raise ConfigError("costs.commission_pct 는 0~1(%) 사이여야 합니다.")
     if not 0 <= cfg.costs.tax_pct <= 2:

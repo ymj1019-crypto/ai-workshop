@@ -12,10 +12,16 @@
 
 스윙 트랙(`kis-protina-curiox/`)은 **읽기만** 한다: `state/position-*.json`·`orders-*.jsonl` 로
 합산 노출을 계산하고, 락 이름 규약(`{day}-send-{종목}.lock`)을 그대로 쓴다.
+
+v0.2(2026-12-14 레드팀 후속 4건)에서 더해진 것
+
+* `gates.py` — 코스닥 60일선 필터·이벤트 블랙아웃·전일 종가 소스 보수 판정, 표본 분류.
+* `state/bans-{day}.json` — F1(+10% 초과) 당일 영구 금지 기록(재시작해도 유지).
+* 사건 태그 `market_filter`·`blackout`·`sample_bucket` 과 집계 분리(`normal_only`).
 """
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 TRACK = "intraday-breakout-v0"
 MODE_NOTICE = "v0 REST 섀도 — 실주문 미연결(주문 0건 고정)"

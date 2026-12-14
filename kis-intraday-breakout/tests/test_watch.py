@@ -6,10 +6,11 @@ import unittest
 
 from _support import TempCase
 
-from intraday import simulator, watch
+from intraday import config as config_mod
+from intraday import feed_naver, simulator, watch
 from intraday.bars1m import Bar
 from intraday.feed_rest import Quote
-from intraday.shadow import ShadowLog
+from intraday.shadow import ShadowLog, summarize
 from intraday.state import Store, atomic_write_json
 
 DAY = "2026-12-01"
@@ -42,6 +43,112 @@ class StubFeed:
 class StubNoQuoteFeed(StubFeed):
     def quote(self, symbol):
         return None
+
+
+def index_rows(count: int = 70, *, start: float = 700.0, step: float = 1.0) -> list[dict]:
+    """DAY 이전 확정 지수 일봉 — 60일선 필터 입력."""
+    from datetime import date, timedelta
+    rows = []
+    price = start
+    cursor = date(2026, 9, 1)
+    while len(rows) < count:
+        if cursor.weekday() < 5:
+            rows.append({"date": cursor.isoformat(), "close": price})
+            price += step
+        cursor += timedelta(days=1)
+    return rows
+
+
+class StubGateFeed(StubFeed):
+    """게이트 입력(지수 일봉·대조 소스)을 함께 주는 스텁."""
+
+    def __init__(self, sample, *, market=None, cross=None):
+        super().__init__(sample)
+        self.market = market if market is not None else []
+        self.cross = cross if cross is not None else []
+
+    def market_rows(self):
+        return list(self.market)
+
+    def cross_daily(self, symbol):
+        return list(self.cross) if self._mine(symbol) else []
+
+
+class GateTaggingTest(TempCase):
+    """레드팀 지적 4번 — 섀도 사건에도 게이트 태그가 붙고 요약이 분리된다."""
+
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.cfg.state_path).ensure()
+        self.log = ShadowLog(self.cfg.log_path, DAY)
+        self.sample = simulator.make_sample("win")
+
+    def test_no_index_rows_means_unverified(self):
+        run = watch.run_once(self.cfg, StubGateFeed(self.sample), self.store, self.log, day=DAY,
+                             drop_forming=False)
+        entry = [event for event in run.events if event["type"] == "entry"][0]
+        self.assertEqual(entry["market_filter"], "UNKNOWN")
+        self.assertFalse(entry["blackout"])
+        self.assertEqual(entry["sample_bucket"], "unverified")
+        summary = summarize(self.log.read())
+        self.assertEqual(summary["buckets"]["unverified"]["entries"], 1)
+        self.assertEqual(summary["normal"]["entries"], 0)
+
+    def test_filter_on_gives_normal_bucket(self):
+        feed = StubGateFeed(self.sample, market=index_rows(70, step=1.0))
+        run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
+        entry = [event for event in run.events if event["type"] == "entry"][0]
+        self.assertEqual(entry["market_filter"], "ON")
+        self.assertEqual(entry["sample_bucket"], "normal")
+        self.assertEqual(run.summary["gates"]["468530"]["sample_bucket"], "normal")
+
+    def test_filter_off_gives_restricted_bucket(self):
+        feed = StubGateFeed(self.sample, market=index_rows(70, step=-1.0))
+        run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
+        entry = [event for event in run.events if event["type"] == "entry"][0]
+        self.assertEqual(entry["market_filter"], "OFF")
+        self.assertEqual(entry["sample_bucket"], "restricted")
+
+    def test_blackout_marks_restricted(self):
+        self.cfg.blackouts = [config_mod.BlackoutWindow("AET", "2026-11-25", "2026-12-05")]
+        feed = StubGateFeed(self.sample, market=index_rows(70, step=1.0))
+        run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
+        entry = [event for event in run.events if event["type"] == "entry"][0]
+        self.assertTrue(entry["blackout"])
+        self.assertEqual(entry["blackout_name"], "AET")
+        self.assertEqual(entry["sample_bucket"], "restricted")
+
+    def test_prev_close_mismatch_blocks_entry(self):
+        cross = [{"date": row["date"], "close": float(row["close"])} for row in self.sample.daily]
+        for row in cross:
+            if row["date"] < DAY:
+                row["close"] = row["close"] * 0.97      # 3% 낮은 전일 종가
+        feed = StubGateFeed(self.sample, market=index_rows(70), cross=cross)
+        run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
+        self.assertEqual([e for e in run.events if e["type"] == "entry"], [])
+        minute = [e for e in run.events if e["type"] == "minute"][0]
+        self.assertIn("D1", minute["codes"])
+        self.assertEqual(run.summary["circuit"]["entries"], 0)
+
+    def test_prev_close_agreement_recorded(self):
+        feed = StubGateFeed(self.sample, market=index_rows(70),
+                            cross=[dict(row) for row in self.sample.daily])
+        run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
+        entry = [event for event in run.events if event["type"] == "entry"][0]
+        self.assertEqual(entry["sample_bucket"], "normal")
+        self.assertTrue(self.store.read_summary(DAY)["gates"]["468530"]["market"]["state"])
+
+
+class NaverIndexFileTest(TempCase):
+    def test_missing_index_file_means_unknown(self):
+        feed = watch.NaverShadowFeed(symbols=("468530",), index_path=self.tmp / "nope.json")
+        self.assertEqual(feed.market_rows(), [])
+
+    def test_index_file_is_read(self):
+        path = feed_naver.save_index_rows(index_rows(5), self.tmp / "KQ11.json")
+        feed = watch.NaverShadowFeed(symbols=("468530",), index_path=path)
+        self.assertEqual(len(feed.market_rows()), 5)
+        self.assertEqual(feed.cross_daily("468530"), [])
 
 class RunOnceTest(TempCase):
     def setUp(self):

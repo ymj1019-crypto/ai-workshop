@@ -70,6 +70,11 @@ def _print_rehearsal(result: replay.RehearsalResult) -> None:
                                       list(totals["reasons"].items())[:8]))
     print("  조건 미충족(전체): " + ", ".join(f"{k} {v}" for k, v in
                                         list(totals["codes"].items())[:10]))
+    buckets = totals.get("buckets") or {}
+    if buckets:
+        print("  게이트별 표본: " + " · ".join(
+            f"{name} {info['days']}일/{info['entries']}건/{info['net_krw']:+,}원"
+            for name, info in buckets.items()))
     for note in result.notes:
         print(f"  · {note}")
 
@@ -93,6 +98,14 @@ def cmd_doctor(cfg: Config, args) -> int:
     print(f"  스윙 state(읽기전용) {cfg.swing_state_path} "
           f"{'있음' if cfg.swing_state_path.exists() else '없음'}")
     print(f"  공유 락 위치 {cfg.shared_lock_path}")
+    print(f"  게이트: 코스닥 {cfg.gates.index_market} {cfg.gates.market_filter_window}일선 태깅"
+          "(설계상 진입 필수 아님) · 전일 종가 대조 허용 ±"
+          f"{cfg.gates.prev_close_tolerance_pct:g}%")
+    index_path = _index_sample_path(cfg)
+    print(f"  지수 일봉 샘플 {index_path} "
+          f"{'있음' if index_path.exists() else '없음 → 시장 필터 UNKNOWN'}")
+    for window in cfg.blackouts:
+        print(f"  블랙아웃 {window.name}: {window.start}~{window.end}")
     if cfg.shared_lock_path != cfg.state_path:
         print("  ! 공유 락이 이 트랙의 state/ 밖을 가리킵니다 — 섀도 실행도 그 위치의 락을 "
               "점유하므로, 스윙 트랙의 실주문을 막을 수 있습니다(실전 단계에서만 쓰세요).")
@@ -105,6 +118,11 @@ def cmd_doctor(cfg: Config, args) -> int:
     return errors.EXIT_OK
 
 
+def _index_sample_path(cfg: Config) -> Path:
+    """지수 일봉 샘플 경로 — `market_symbol`(`^KQ11`) → `sample/KQ11.json`."""
+    return cfg.sample_path / f"{str(cfg.market_symbol).lstrip('^')}.json"
+
+
 def cmd_fetch(cfg: Config, args) -> int:
     guard.v0_shadow_gate(cfg, cli_live=bool(getattr(args, "live", False)))
     cfg.sample_path.mkdir(parents=True, exist_ok=True)
@@ -113,6 +131,11 @@ def cmd_fetch(cfg: Config, args) -> int:
         path = feed_naver.save_sample(sample, cfg.sample_path / f"{symbol}.json")
         print(f"[저장] {symbol_name(symbol)}({symbol}) {len(sample.days)}거래일 · "
               f"일봉 {len(sample.daily)}행 → {path}")
+    rows = feed_naver.fetch_index_daily(start=args.index_start, end=args.end or None,
+                                        market=cfg.gates.index_market)
+    index_path = feed_naver.save_index_rows(rows, _index_sample_path(cfg),
+                                           market=cfg.gates.index_market)
+    print(f"[저장] {cfg.gates.index_market} 지수 일봉 {len(rows)}행 → {index_path}")
     return errors.EXIT_OK
 
 
@@ -133,8 +156,12 @@ def cmd_rehearsal(cfg: Config, args) -> int:
     dates = [d.strip() for d in (args.dates or "").split(",") if d.strip()] or None
     stamp = now_kst().strftime("%Y%m%d-%H%M%S")
     label = "인조 분봉(시험용)" if args.simulated else "네이버 분봉"
+    index_path = _index_sample_path(cfg)
+    market_rows = feed_naver.load_index_rows(index_path)
     result = replay.run_rehearsal(cfg, samples, dates=dates, spread_ticks=args.spread_ticks,
                                   log_dir=cfg.log_path, stamp=stamp, source_label=label,
+                                  market_rows=market_rows,
+                                  index_source=(str(index_path) if market_rows else ""),
                                   verbose=args.verbose)
     _print_rehearsal(result)
     suffix = "simulated" if args.simulated else "naver"
@@ -154,7 +181,7 @@ def cmd_watch(cfg: Config, args) -> int:
         from intraday import feed_rest
         feed = watch.KisShadowFeed(cfg=cfg, feed=feed_rest.build_feed(cfg))
     else:
-        feed = watch.NaverShadowFeed(symbols=cfg.symbols)
+        feed = watch.NaverShadowFeed(symbols=cfg.symbols, index_path=_index_sample_path(cfg))
 
     log = ShadowLog(cfg.log_path, day, prefix="shadow")
     print(guard.mode_line(cfg))
@@ -205,6 +232,8 @@ def build_parser() -> argparse.ArgumentParser:
     fetch = sub.add_parser("fetch", help="네이버 분봉·일봉을 sample/ 로 저장")
     fetch.add_argument("--start", default="20260901")
     fetch.add_argument("--end", default="")
+    fetch.add_argument("--index-start", default="20260101",
+                       help="지수 일봉 시작일(60일선 계산에 60거래일 이상 필요)")
 
     rehearsal = sub.add_parser("rehearsal", help="1분봉 재생 리허설(G0)")
     rehearsal.add_argument("--dates", default="", help="쉼표 구분 날짜(YYYY-MM-DD)")

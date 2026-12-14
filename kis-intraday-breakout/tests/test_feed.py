@@ -104,7 +104,64 @@ class MinuteParseTest(unittest.TestCase):
             {"stck_bsop_date": "20261210", "stck_clpr": "72300"},
         ]}
         rows = feed_rest.parse_daily_rows(envelope)
-        self.assertEqual([r["stck_bsop_date"] for r in rows], ["20261210", "20261211"])
+        self.assertEqual([r["date"] for r in rows], ["2026-12-10", "2026-12-11"])
+
+
+class KisDailyKeyAlignmentTest(unittest.TestCase):
+    """레드팀 지적 1번 — KIS 일봉이 `daily_stats` 와 같은 키·같은 날짜 형식을 내는가."""
+
+    ENVELOPE = {"rt_cd": "0", "output2": [
+        {"stck_bsop_date": "20261211", "stck_oprc": "68,500", "stck_hgpr": "74,400",
+         "stck_lwpr": "67,000", "stck_clpr": "68,900", "acml_vol": "260,993"},
+        {"stck_bsop_date": "20261210", "stck_oprc": "70,300", "stck_hgpr": "75,700",
+         "stck_lwpr": "68,700", "stck_clpr": "72,300", "acml_vol": "285,999"},
+        {"stck_bsop_date": "20261214", "stck_oprc": "74,000", "stck_hgpr": "79,200",
+         "stck_lwpr": "71,400", "stck_clpr": "77,100", "acml_vol": "328,081"},
+    ]}
+
+    def test_keys_match_naver_parser(self):
+        rows = feed_rest.parse_daily_rows(self.ENVELOPE)
+        bought = feed_naver.parse_daily_payload(DAILY_TEXT)
+        self.assertEqual(set(rows[0]), set(bought[0]))
+        self.assertEqual([r["date"] for r in rows], ["2026-12-10", "2026-12-11", "2026-12-14"])
+        self.assertEqual(rows[-1]["close"], 77_100.0)
+        self.assertEqual(rows[-1]["volume"], 328_081)
+
+    def test_prev_close_is_extracted(self):
+        """전일 종가가 0으로 읽혀 항상 차단되던 버그의 회귀 방지."""
+        rows = feed_rest.parse_daily_rows(self.ENVELOPE)
+        stats = feed_naver.daily_stats(rows, "2026-12-14")
+        self.assertEqual(stats.prev_close, 68_900.0)      # 12/11 종가
+        self.assertEqual(stats.prev_high, 74_400.0)
+        self.assertEqual(stats.sessions, 2)
+
+    def test_zero_close_rows_are_dropped(self):
+        envelope = {"rt_cd": "0", "output2": [
+            {"stck_bsop_date": "20261211", "stck_clpr": "0"},
+            {"stck_bsop_date": "20261210", "stck_clpr": "72,300"},
+        ]}
+        rows = feed_rest.parse_daily_rows(envelope)
+        self.assertEqual([r["date"] for r in rows], ["2026-12-10"])
+
+    def test_index_daily_rows(self):
+        envelope = {"rt_cd": "0", "output2": [
+            {"stck_bsop_date": "20261211", "bstp_nmix_prpr": "707.88"},
+            {"stck_bsop_date": "20261210", "bstp_nmix_prpr": "733.78"},
+            {"stck_bsop_date": "", "bstp_nmix_prpr": ""},
+        ]}
+        rows = feed_rest.parse_index_rows(envelope)
+        self.assertEqual([r["date"] for r in rows], ["2026-12-10", "2026-12-11"])
+        self.assertEqual(rows[-1]["close"], 707.88)
+
+    def test_index_call_uses_whitelisted_tr(self):
+        opener = FakeOpener({"rt_cd": "0", "output2": []})
+        transport = feed_rest.ReadOnlyTransport(access_token="t", opener=opener)
+        feed = feed_rest.RestFeed(cfg=None, transport=transport)
+        feed.index_daily("20260101", "20261214")
+        request = opener.requests[0]
+        self.assertEqual(request.headers.get("Tr_id"), feed_rest.TR_INDEX_DAILY)
+        self.assertIn(feed_rest.PATH_INDEX_DAILY, request.full_url)
+        self.assertEqual(request.method, "GET")
 
 
 class TransportTest(unittest.TestCase):

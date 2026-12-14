@@ -34,6 +34,7 @@ MINUTE_URL = "https://fchart.stock.naver.com/sise.nhn?symbol={symbol}&timeframe=
 DAILY_URL = ("https://api.finance.naver.com/siseJson.naver?symbol={symbol}"
              "&requestType=1&startTime={start}&endTime={end}&timeframe=day")
 USER_AGENT = "Mozilla/5.0 (kis-intraday-breakout rehearsal)"
+INDEX_MARKET = "KOSDAQ"          # 네이버 지수 일봉의 symbol 파라미터(코스닥)
 
 _ITEM_RE = re.compile(r'data="([^"]+)"')
 _DAILY_ROW_RE = re.compile(
@@ -158,6 +159,52 @@ def fetch_sample(symbol: str, *, start: str = "20260901", end: str | None = None
     minute_text = _http_get(MINUTE_URL.format(symbol=symbol), opener=opener)
     daily_text = _http_get(DAILY_URL.format(symbol=symbol, start=start, end=end), opener=opener)
     return build_sample(symbol, minute_text, daily_text)
+
+
+def fetch_daily(symbol: str, *, start: str = "20260901", end: str | None = None,
+                opener: Callable[..., Any] | None = None) -> list[dict]:
+    """네이버 일봉만 받는다 — KIS 전일 종가와 **대조**할 부 소스(레드팀 지적 3번)."""
+    end = end or now_kst().strftime("%Y%m%d")
+    text = _http_get(DAILY_URL.format(symbol=symbol, start=start, end=end), opener=opener)
+    return parse_daily_payload(text)
+
+
+def fetch_index_daily(*, start: str = "20260101", end: str | None = None,
+                      market: str = INDEX_MARKET,
+                      opener: Callable[..., Any] | None = None) -> list[dict]:
+    """코스닥 지수 일봉 — 시장 필터(60일선)의 입력(레드팀 지적 4번).
+
+    네이버 `siseJson` 은 지수도 같은 형식으로 준다(`symbol=KOSDAQ`).
+    """
+    end = end or now_kst().strftime("%Y%m%d")
+    text = _http_get(DAILY_URL.format(symbol=market, start=start, end=end), opener=opener)
+    return parse_daily_payload(text)
+
+
+def save_index_rows(rows: list[dict], path: str | Path, *,
+                    market: str = INDEX_MARKET, fetched_at: str | None = None) -> Path:
+    """지수 일봉을 `sample/{지수}.json` 으로 저장한다(리허설 재현용)."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"market": market, "source": "naver · siseJson daily(지수)",
+               "fetched_at": fetched_at or now_kst().strftime("%Y-%m-%d %H:%M KST"),
+               "rows": list(rows)}
+    target.write_text(json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+                      encoding="utf-8")
+    return target
+
+
+def load_index_rows(path: str | Path) -> list[dict]:
+    """저장한 지수 일봉을 읽는다. 파일이 없거나 깨졌으면 빈 목록(필터 `UNKNOWN`)."""
+    source = Path(path)
+    if not source.exists():
+        return []
+    try:
+        data = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    rows = data.get("rows") if isinstance(data, dict) else data
+    return [row for row in (rows or []) if isinstance(row, dict)]
 
 
 def save_sample(sample: SymbolSample, path: str | Path) -> Path:
