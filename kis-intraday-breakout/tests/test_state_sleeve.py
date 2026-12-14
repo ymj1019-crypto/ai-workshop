@@ -101,6 +101,17 @@ class StoreTest(TempCase):
         self.assertTrue(path.exists())
         self.assertEqual(self.store.read_summary(DAY), {"ok": True})
 
+    def test_bans_roundtrip(self):
+        self.assertEqual(self.store.load_bans(DAY), {})
+        self.store.save_bans(DAY, {"468530": {"reason": "F1", "hhmm": 931,
+                                               "change_pct": 10.42}})
+        self.assertEqual(self.store.ban_path(DAY).name, f"bans-{DAY}.json")
+        self.assertEqual(self.store.load_bans(DAY)["468530"]["change_pct"], 10.42)
+
+    def test_bans_corrupt_file_is_empty(self):
+        self.store.ban_path(DAY).write_text("{broken", encoding="utf-8")
+        self.assertEqual(self.store.load_bans(DAY), {})
+
 
 class SharedLockTest(TempCase):
     def test_lock_key_names(self):

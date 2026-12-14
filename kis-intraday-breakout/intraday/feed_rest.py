@@ -160,14 +160,65 @@ def parse_minute_bars(symbol: str, envelope: Mapping[str, Any]) -> list[Bar]:
     return [bars[key] for key in sorted(bars)]
 
 
+def _daily_date(value: Any) -> str:
+    """'20261211' → '2026-12-11'. 형식이 다르면 원문을 그대로 둔다."""
+    text = str(value or "").strip()
+    if len(text) == 8 and text.isdigit():
+        return f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    return text
+
+
 def parse_daily_rows(envelope: Mapping[str, Any], *, symbol: str = "") -> list[dict]:
-    """일봉 응답 → 오름차순 행 목록. 빈 날짜 행(자리표시자)은 버린다."""
+    """일봉 응답 → **네이버 파서와 같은 키**의 오름차순 행 목록.
+
+    반환 키는 `{date, open, high, low, close, volume}` 이다 — `feed_naver.parse_daily_payload`
+    와 **정확히 같은 모양**이어야 한다. 레드팀 지적 1번: 예전에는 KIS 원본 키
+    (`stck_bsop_date`·`stck_clpr`, 날짜 `YYYYMMDD`)를 그대로 돌려줘서, `daily_stats` 가
+    `row["date"]`·`row["close"]` 를 못 찾아 **전일 종가 0 → 등락률 계산 불가 → 항상 차단**됐다.
+
+    빈 날짜 행(자리표시자)·종가 0 행은 버린다.
+    """
     if str(envelope.get("rt_cd")) != "0":
         raise QuoteFailed(f"일봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
                           f"msg={envelope.get('msg1')}")
-    rows = [r for r in (envelope.get("output2") or [])
-            if isinstance(r, Mapping) and str(r.get("stck_bsop_date") or "").strip()]
-    rows.sort(key=lambda r: str(r["stck_bsop_date"]))
+    rows: list[dict] = []
+    for raw in envelope.get("output2") or []:
+        if not isinstance(raw, Mapping):
+            continue
+        date = _daily_date(raw.get("stck_bsop_date"))
+        close = _num(raw.get("stck_clpr"))
+        if not date or close <= 0:
+            continue
+        rows.append({"date": date,
+                     "open": _num(raw.get("stck_oprc"), close),
+                     "high": _num(raw.get("stck_hgpr"), close),
+                     "low": _num(raw.get("stck_lwpr"), close),
+                     "close": close,
+                     "volume": int(_num(raw.get("acml_vol")))})
+    rows.sort(key=lambda row: str(row["date"]))
+    return rows
+
+
+def parse_index_rows(envelope: Mapping[str, Any], *, symbol: str = "") -> list[dict]:
+    """지수 일봉 응답(`FHKUP03500100`) → `{date, close}` 오름차순 목록.
+
+    코스닥 60일선 필터의 입력이다(레드팀 지적 4번). 지수 일봉은 종목 일봉과 필드 이름이
+    달라서(`bstp_nmix_*`) 두 이름을 모두 받아 준다. **실호출 미검증** — 토큰이 있는 집 PC에서
+    `watch --once --source kis` 로 한 번 확인해야 한다(README §한계).
+    """
+    if str(envelope.get("rt_cd")) != "0":
+        raise QuoteFailed(f"지수 일봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
+                          f"msg={envelope.get('msg1')}")
+    rows: list[dict] = []
+    for raw in envelope.get("output2") or []:
+        if not isinstance(raw, Mapping):
+            continue
+        date = _daily_date(raw.get("stck_bsop_date"))
+        close = _num(raw.get("bstp_nmix_prpr", raw.get("stck_clpr")))
+        if not date or close <= 0:
+            continue
+        rows.append({"date": date, "close": close})
+    rows.sort(key=lambda row: str(row["date"]))
     return rows
 
 
@@ -299,9 +350,16 @@ class RestFeed:
         return [collected[key] for key in sorted(collected)]
 
     def daily_bars(self, symbol: str, start: str, end: str) -> list[dict]:
+        """종목 일봉 — 반환 키는 네이버 파서와 같다(`date/open/high/low/close/volume`)."""
         require_symbol(symbol)
         return parse_daily_rows(self._call(PATH_DAILY, TR_DAILY,
                                           daily_params(symbol, start, end)), symbol=symbol)
+
+    def index_daily(self, start: str, end: str, *, index_code: str = "1001") -> list[dict]:
+        """지수 일봉(기본 코스닥 1001) — 시장 필터 상태 계산용 조회 전용 호출."""
+        return parse_index_rows(self._call(PATH_INDEX_DAILY, TR_INDEX_DAILY,
+                                           index_params(start, end, index_code=index_code)),
+                                symbol=index_code)
 
 
 def build_feed(cfg: Config, *, environ: Mapping[str, str] | None = None,

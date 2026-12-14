@@ -1,15 +1,18 @@
 """엔진 통합 — 신호→다음 분 체결, 청산, 락, 예산, 서킷 (인조 거래일 사용)."""
 from __future__ import annotations
 
+import dataclasses
 import json
 import unittest
 
 from _support import TempCase
 
 from intraday import simulator
+from intraday.bars1m import Bar
 from intraday.engine import DayContext, Engine
 from intraday.exit_rules import Position
 from intraday.feed_naver import daily_stats
+from intraday.gates import build_day_gates
 from intraday.limits import CircuitBreaker
 from intraday.state import Store
 
@@ -116,6 +119,125 @@ class F1DayTest(TempCase):
         minutes = kinds(events, "minute")
         self.assertTrue(minutes)
         self.assertTrue(all("F1" in (event.get("codes") or []) for event in minutes))
+
+
+class F1PermanentBanTest(TempCase):
+    """레드팀 지적 2번 — 한 번 +10% 를 넘으면 그 종목은 **그날 영구 금지**.
+
+    예전에는 `_maybe_pend` 가 `runtime.permanent_ban = True` 만 세우고 아무도 읽지 않아서,
+    가격이 내려와 등락률이 +10% 아래로 돌아오면 재진입이 열렸다.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.cfg.state_path).ensure()
+        self.f1_sample = simulator.make_sample("f1")
+        self.win_sample = simulator.make_sample("win")
+
+    def test_ban_is_recorded_once_and_persisted(self):
+        engine, events = run_day(self.cfg, self.f1_sample, DAY_F1, self.store)
+        self.assertEqual(kinds(events, "entry"), [])
+        bans = [e for e in events if e.get("type") == "f1_ban"]
+        self.assertEqual(len(bans), 1)                       # 첫 초과 시점 한 번만
+        self.assertGreater(bans[0]["change_pct"], 10.0)
+        self.assertEqual(engine.bans["468530"]["reason"], "F1")
+        stored = json.loads(self.store.ban_path(DAY_F1).read_text(encoding="utf-8"))
+        self.assertIn("468530", stored)
+
+    def test_ban_survives_restart_and_blocks_later_setup(self):
+        run_day(self.cfg, self.f1_sample, DAY_F1, self.store)      # 1회차: +10% 기록
+        # 2회차(프로세스 재시작을 흉내): 같은 날, 이번에는 진입 조건이 서는 봉 흐름
+        win_bars = self.win_sample.bars(DAY_WIN)
+        engine, events = run_day(self.cfg, self.win_sample, DAY_F1, self.store, bars=win_bars)
+        self.assertEqual(kinds(events, "entry"), [])
+        self.assertTrue(engine.bans)
+        minutes = kinds(events, "minute")
+        self.assertTrue(minutes)
+        self.assertTrue(all("F1" in (event.get("codes") or []) for event in minutes))
+        # 같은 봉 흐름에서 금지 기록만 지우면 진입이 실제로 난다 = 막은 것은 F1
+        self.store.ban_path(DAY_F1).unlink()
+        engine2, events2 = run_day(self.cfg, self.win_sample, DAY_F1, self.store, bars=win_bars)
+        self.assertEqual(len(kinds(events2, "entry")), 1)
+        self.assertFalse(engine2.bans)
+
+    def test_ban_recorded_while_position_is_open(self):
+        """포지션 보유 중에도 감시한다 — 청산 후 재진입이 열리지 않게."""
+        bars = [bar for bar in self.win_sample.bars(DAY_WIN) if bar.hhmm <= 936]
+        engine = Engine(self.cfg, self.store, circuit=CircuitBreaker(day=DAY_WIN),
+                        day=DAY_WIN, lock_dir=self.store.dir)
+        engine.start_day(DAY_WIN, {"468530": context_for(self.win_sample, DAY_WIN)})
+        events: list[dict] = []
+        for bar in bars:
+            events.extend(engine.on_bar("468530", bar))
+        self.assertTrue(engine.open_positions(), "09:36 까지는 보유 중이어야 한다")
+        spike = Bar(hhmm=937, open=75_600.0, high=78_500.0, low=75_600.0, close=76_500.0,
+                    volume=500, cum_volume=bars[-1].cum_volume + 500)
+        events.extend(engine.on_bar("468530", spike))
+        self.assertIn("468530", engine.bans)
+        self.assertEqual([e for e in events if e.get("type") == "f1_ban"][0]["hhmm"], 937)
+        self.assertTrue(self.store.ban_path(DAY_WIN).exists())
+
+
+class PrevCloseConflictTest(TempCase):
+    """레드팀 지적 3번 — 전일 종가 소스 불일치는 보수 판정으로 진입을 막는다(`D1`)."""
+
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.cfg.state_path).ensure()
+        self.sample = simulator.make_sample("win")
+
+    def test_conflict_blocks_entry(self):
+        context = dataclasses.replace(context_for(self.sample, DAY_WIN),
+                                      prev_close_conflict=True,
+                                      prev_close_agreement="mismatch",
+                                      prev_close_alt=71_800.0)
+        engine = Engine(self.cfg, self.store, circuit=CircuitBreaker(day=DAY_WIN),
+                        day=DAY_WIN, lock_dir=self.store.dir)
+        engine.start_day(DAY_WIN, {"468530": context})
+        events: list[dict] = []
+        for bar in self.sample.bars(DAY_WIN):
+            events.extend(engine.on_bar("468530", bar))
+        self.assertEqual(kinds(events, "entry"), [])
+        minutes = kinds(events, "minute")
+        self.assertTrue(any("D1" in (event.get("codes") or []) for event in minutes))
+        self.assertTrue(all("D1" in (event.get("codes") or []) for event in minutes))
+
+    def test_no_conflict_enters_normally(self):
+        context = dataclasses.replace(context_for(self.sample, DAY_WIN),
+                                      prev_close_agreement="ok", prev_close_source="kis")
+        engine = Engine(self.cfg, self.store, circuit=CircuitBreaker(day=DAY_WIN),
+                        day=DAY_WIN, lock_dir=self.store.dir)
+        engine.start_day(DAY_WIN, {"468530": context})
+        events: list[dict] = []
+        for bar in self.sample.bars(DAY_WIN):
+            events.extend(engine.on_bar("468530", bar))
+        self.assertEqual(len(kinds(events, "entry")), 1)
+
+
+class GateTagTest(TempCase):
+    '''레드팀 지적 4번 — 진입·섀도 이벤트에 게이트 상태가 명시적 필드로 붙는다.'''
+
+    def setUp(self):
+        super().setUp()
+        self.store = Store(self.cfg.state_path).ensure()
+        self.sample = simulator.make_sample("win")
+
+    def test_events_carry_gate_tags(self):
+        gates = build_day_gates(DAY_WIN, [], windows=[])
+        context = dataclasses.replace(context_for(self.sample, DAY_WIN), gates=gates)
+        engine = Engine(self.cfg, self.store, circuit=CircuitBreaker(day=DAY_WIN),
+                        day=DAY_WIN, lock_dir=self.store.dir)
+        engine.start_day(DAY_WIN, {"468530": context})
+        events: list[dict] = []
+        for bar in self.sample.bars(DAY_WIN):
+            events.extend(engine.on_bar("468530", bar))
+        for kind in ("minute", "entry", "exit"):
+            tagged = kinds(events, kind)
+            self.assertTrue(tagged, kind)
+            for event in tagged:
+                self.assertEqual(event["market_filter"], "UNKNOWN")
+                self.assertFalse(event["blackout"])
+                self.assertEqual(event["sample_bucket"], "unverified")
 
 
 class FillAndLockTest(TempCase):

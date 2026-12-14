@@ -12,6 +12,99 @@ from intraday import feed_naver, replay, simulator
 from intraday.shadow import ShadowLog, summarize
 
 
+class GateSplitRehearsalTest(TempCase):
+    """레드팀 지적 4번 — 필터/블랙아웃 표본과 정상 통과 표본을 갈라 센다."""
+
+    def setUp(self):
+        super().setUp()
+        self.samples = simulator.make_pair("all")
+
+    def test_without_index_rows_everything_is_unverified(self):
+        result = replay.run_rehearsal(self.cfg, self.samples)
+        totals = result.totals()
+        self.assertEqual(totals["buckets"]["unverified"]["trades"], totals["trades"])
+        self.assertNotIn("normal", totals["buckets"])
+        self.assertEqual(totals["normal_only"]["trades"], 0)
+        self.assertTrue(any("UNKNOWN" in note for note in result.notes))
+
+    def test_rising_index_rows_mark_normal(self):
+        result = replay.run_rehearsal(self.cfg, self.samples, market_rows=_index_rows(70, 1.0))
+        totals = result.totals()
+        self.assertEqual(totals["buckets"]["normal"]["trades"], totals["trades"])
+        self.assertEqual(totals["normal_only"]["trades"], totals["trades"])
+        for day in result.days:
+            self.assertEqual(day.gates["market"]["state"], "ON")
+            self.assertEqual(day.bucket, "normal")
+
+    def test_falling_index_rows_mark_restricted(self):
+        result = replay.run_rehearsal(self.cfg, self.samples, market_rows=_index_rows(70, -1.0))
+        totals = result.totals()
+        self.assertEqual(totals["buckets"]["restricted"]["trades"], totals["trades"])
+        self.assertEqual(totals["normal_only"]["trades"], 0)
+
+    def test_blackout_days_go_to_restricted(self):
+        self.cfg.blackouts = [config_mod.BlackoutWindow("시험 이벤트", "2026-12-01", "2026-12-02")]
+        result = replay.run_rehearsal(self.cfg, self.samples, market_rows=_index_rows(70, 1.0))
+        totals = result.totals()
+        buckets = totals["buckets"]
+        self.assertEqual(buckets["restricted"]["days"], 2)
+        self.assertEqual(buckets["normal"]["days"], 1)
+        self.assertEqual(totals["normal_only"]["days"], 1)
+        blackout_days = [day.date for day in result.days if day.gates["blackout"]["active"]]
+        self.assertEqual(blackout_days, ["2026-12-01", "2026-12-02"])
+
+    def test_gate_note_reports_split(self):
+        result = replay.run_rehearsal(self.cfg, self.samples, market_rows=_index_rows(70, 1.0))
+        joined = " ".join(result.notes)
+        self.assertIn("정상 통과", joined)
+        self.assertEqual(result.totals()["buckets"]["normal"]["trades"], 4)
+
+
+def _index_rows(count: int, step: float, first: str = "2026-08-03") -> list[dict]:
+    from datetime import date, timedelta
+    rows = []
+    price = 800.0
+    cursor = date.fromisoformat(first)
+    while len(rows) < count:
+        if cursor.weekday() < 5:
+            rows.append({"date": cursor.isoformat(), "close": price})
+            price += step
+        cursor += timedelta(days=1)
+    return rows
+
+
+class InvalidSampleRehearsalTest(unittest.TestCase):
+    """레드팀 지적 3번 — 12/14 진입은 **무효 표본**이다(성과 집계에서 뺀다)."""
+
+    def setUp(self):
+        self.sample_dir = Path(__file__).resolve().parent.parent / "sample"
+        paths = [self.sample_dir / f"{code}.json" for code in ("468530", "445680")]
+        if not all(path.exists() for path in paths):
+            self.skipTest("sample/ 이 없습니다")
+        self.cfg = config_mod.load_config(None, {})
+        self.samples = {path.stem: feed_naver.load_sample(path) for path in paths}
+        if "2026-12-14" not in self.samples["468530"].days:
+            self.skipTest("샘플에 12/14 가 없습니다")
+
+    def test_1214_day_is_flagged_invalid(self):
+        result = replay.run_rehearsal(self.cfg, self.samples, dates=["2026-12-14"])
+        day = result.days[0]
+        self.assertTrue(day.invalid_reason)
+        self.assertIn("68,900", day.invalid_reason)
+        totals = result.totals()
+        self.assertEqual(totals["invalid_samples"][0]["date"], "2026-12-14")
+        self.assertEqual(totals["valid"]["days"], 0)
+        self.assertEqual(totals["valid"]["trades"], 0)
+        # 원본(전체) 집계는 지우지 않는다 — 근거를 남긴다
+        self.assertEqual(totals["days"], 1)
+        self.assertTrue(any("무효 표본" in note for note in result.notes))
+
+    def test_1211_day_stays_valid(self):
+        result = replay.run_rehearsal(self.cfg, self.samples, dates=["2026-12-11"])
+        self.assertEqual(result.days[0].invalid_reason, "")
+        self.assertEqual(result.totals()["valid"]["days"], 1)
+
+
 class SimulatedRehearsalTest(TempCase):
     def setUp(self):
         super().setUp()

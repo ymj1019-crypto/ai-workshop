@@ -9,6 +9,13 @@
   * 당일 고가·저가·VWAP 은 그 시점까지의 봉만으로 계산한다.
 
 v0 는 섀도이므로 `state="filled"` 는 **모의 체결**이다. 주문을 보내는 함수는 이 파일에 없다.
+
+그날 단위 금지(레드팀 지적 2·3번)
+  * `F1` — 봉 하나라도 당일 등락이 +10%를 넘으면 **그 종목은 그날 영구 금지**다. 기록은
+    `state/bans-{day}.json` 에 남아 재시작해도 이어지고, 나중에 가격이 내려와 등락률이
+    상한 아래로 돌아와도 풀리지 않는다(고점 이탈 후 재진입 차단).
+  * `D1` — 전일 종가 소스 불일치(KIS vs 네이버)는 보수 판정으로 그날 진입을 막는다.
+  * 게이트 태그 — 모든 사건에 `market_filter`·`blackout`·`sample_bucket` 필드를 붙인다(지적 4).
 """
 from __future__ import annotations
 
@@ -18,16 +25,19 @@ from pathlib import Path
 from .bars1m import Bar, MinuteState, avg_minute_turnover, rvol, turnover_ratio
 from .clock import fmt, to_hhmm
 from .config import Config
-from .entry import EntryContext, EntryDecision, evaluate as evaluate_entry, want_qty
+from .entry import EntryContext, EntryDecision, Failure, evaluate as evaluate_entry, want_qty
 from .errors import DuplicateBlocked
 from .exit_rules import (ExitDecision, ExitMarket, Position, advance, apply_exit,
                          evaluate_exit, new_position)
+from .gates import DayGates
 from .limits import CircuitBreaker
 from .sleeve import Budget, acquire_shared_lock, compute_budget, read_swing_exposure, lock_key
 from .state import Store
 from .ticks import tick_size
 
 SHADOW_STATE = "filled"       # 모의 체결 표시(실주문 아님)
+BAN_CODE = "F1"              # 당일 +10% 초과 — 그날 영구 금지
+SOURCE_CONFLICT_CODE = "D1"  # 전일 종가 소스 불일치 — 보수 판정으로 진입 차단
 
 
 @dataclass(frozen=True)
@@ -45,12 +55,22 @@ class DayContext:
     vi_triggers: int = 0
     vi_last_hhmm: int | None = None
     halted: bool = False
+    gates: DayGates | None = None          # 그날의 시장 필터·블랙아웃 상태(사건 태그)
+    prev_close_source: str = ""            # kis | naver | ""
+    prev_close_alt: float = 0.0            # 대조 소스의 전일 종가
+    prev_close_agreement: str = ""         # ok | mismatch | single_source | missing
+    prev_close_conflict: bool = False      # 불일치 → 진입 차단(D1)
 
     def to_dict(self) -> dict:
-        return {"symbol": self.symbol, "date": self.date, "prev_close": self.prev_close,
-                "prev_high": self.prev_high, "avg_volume_20": round(self.avg_volume_20),
-                "avg_turnover_20": round(self.avg_turnover_20), "ma5": round(self.ma5, 2),
-                "day_open": self.day_open}
+        payload = {"symbol": self.symbol, "date": self.date, "prev_close": self.prev_close,
+                   "prev_high": self.prev_high, "avg_volume_20": round(self.avg_volume_20),
+                   "avg_turnover_20": round(self.avg_turnover_20), "ma5": round(self.ma5, 2),
+                   "day_open": self.day_open,
+                   "prev_close_source": self.prev_close_source,
+                   "prev_close_alt": self.prev_close_alt,
+                   "prev_close_agreement": self.prev_close_agreement}
+        payload.update(self.gates.tags() if self.gates is not None else {})
+        return payload
 
 
 @dataclass
@@ -94,12 +114,14 @@ class Engine:
         self.positions: dict[str, Position] = {}
         self.trades: list[dict] = []
         self.exposure = None
+        self.bans: dict[str, dict] = {}     # 당일 F1 영구 금지 기록(파일로 이어짐)
 
     # ------------------------------------------------------------ 준비
     def start_day(self, day: str, contexts: dict[str, DayContext]) -> None:
         self.day = str(day)
         self.circuit.day = self.day
         self.exposure = read_swing_exposure(self.cfg.swing_state_path, self.cfg.symbols, self.day)
+        self.bans = self.store.load_bans(self.day)
         for symbol, ctx in contexts.items():
             runtime = self.runtimes.setdefault(symbol, SymbolRuntime())
             runtime.context = ctx
@@ -107,6 +129,7 @@ class Engine:
             runtime.vi_triggers = int(ctx.vi_triggers)
             runtime.vi_last_hhmm = ctx.vi_last_hhmm
             runtime.halted = bool(ctx.halted)
+            runtime.permanent_ban = symbol in self.bans
             position = self.store.load_position(symbol)
             if position is not None and position.entry_date == self.day:
                 self.positions[symbol] = position
@@ -118,6 +141,11 @@ class Engine:
         runtime = self.runtimes.setdefault(symbol, SymbolRuntime())
         runtime.state.add(bar)
         events: list[dict] = []
+
+        # 0) 당일 +10% 초과(F1) 감시 — 포지션·대기 신호와 무관하게 매 봉 본다.
+        #    한 번 넘으면 그 종목은 그날 영구 금지다(레드팀 지적 2번: 예전에는 기록만 되고
+        #    집행되지 않아 고점 이탈 뒤 재진입이 열렸다).
+        self._watch_f1(symbol, runtime, bar, events, quote_price=quote_price)
 
         # 1) 전 봉에서 낸 신호의 체결 시도
         filled = self._try_fill(symbol, runtime, bar, events)
@@ -144,10 +172,58 @@ class Engine:
 
     def finish_day(self) -> list[dict]:
         """봉이 끝난 뒤 남은 대기 신호를 버린다(다음 날로 넘기지 않는다)."""
-        events = [{"type": "pending_dropped", "symbol": symbol, "hhmm": entry.decision.hhmm}
-                  for symbol, entry in self.pending.items()]
+        events = []
+        for symbol, entry in self.pending.items():
+            events.append({"type": "pending_dropped", "date": self.day, "symbol": symbol,
+                           "hhmm": entry.decision.hhmm, **self._tags(symbol)})
         self.pending.clear()
         return events
+
+    # ------------------------------------------------------------ 게이트·금지 기록
+    def _tags(self, symbol: str) -> dict:
+        """그 종목·그날의 게이트 태그(시장 필터·블랙아웃·표본 분류). 게이트가 없으면 빈 dict."""
+        runtime = self.runtimes.get(str(symbol))
+        if runtime is None or runtime.context is None or runtime.context.gates is None:
+            return {}
+        return runtime.context.gates.tags()
+
+    def _record_ban(self, symbol: str, *, hhmm: int, price: float, prev_close: float,
+                    change_pct: float, source: str) -> dict:
+        """F1 영구 금지 기록 — 이미 있으면 그대로 둔다(첫 초과 시점을 남긴다)."""
+        symbol = str(symbol)
+        if symbol in self.bans:
+            return self.bans[symbol]
+        record = {"reason": BAN_CODE, "hhmm": int(hhmm), "price": round(float(price), 2),
+                  "prev_close": float(prev_close), "change_pct": round(float(change_pct), 3),
+                  "source": str(source),
+                  "detail": (f"당일 등락 {float(change_pct):+.2f}% > "
+                             f"+{self.cfg.chase.max_change_pct:g}% — 당일 재진입 금지(해제 없음)")}
+        self.bans[symbol] = record
+        self.store.save_bans(self.day, self.bans)
+        runtime = self.runtimes.get(symbol)
+        if runtime is not None:
+            runtime.permanent_ban = True
+        return record
+
+    def _watch_f1(self, symbol: str, runtime: SymbolRuntime, bar: Bar, events: list[dict],
+                  *, quote_price: float | None = None) -> bool:
+        """당일 등락이 +10%를 넘은 봉을 잡아 그날 영구 금지로 기록한다."""
+        ctx = runtime.context
+        if ctx is None or float(ctx.prev_close) <= 0:
+            return False
+        # 봉 안에서 한 번이라도 넘었으면 금지다 — 고가까지 본다(보수).
+        price = max(float(quote_price or 0.0), float(bar.high or 0.0), float(bar.close or 0.0))
+        change = (price / float(ctx.prev_close) - 1.0) * 100.0
+        if change <= float(self.cfg.chase.max_change_pct) + 1e-9:
+            return False
+        already = str(symbol) in self.bans
+        record = self._record_ban(symbol, hhmm=int(bar.hhmm), price=price,
+                                  prev_close=float(ctx.prev_close), change_pct=change,
+                                  source=str(ctx.prev_close_source or ""))
+        if not already:
+            events.append({"type": "f1_ban", "date": self.day, "symbol": str(symbol),
+                           "hhmm": int(bar.hhmm), **record, **self._tags(symbol)})
+        return True
 
     # ------------------------------------------------------------ 내부
     def _evaluate(self, symbol: str, runtime: SymbolRuntime, bar: Bar, *,
@@ -180,15 +256,53 @@ class Engine:
         )
         if not change_ok:
             # 전일 종가가 없으면 등락률을 계산할 수 없다 — fail-closed 로 진입하지 않는다.
-            from .entry import Failure
             decision = evaluate_entry(entry_ctx, self.cfg)
-            failures = tuple(decision.failures) + (
-                Failure(code="C6", kind="miss", detail="전일 종가 없음 — 등락률 계산 불가"),)
-            return EntryDecision(symbol=symbol, hhmm=int(bar.hhmm), price=price, ok=False,
-                                 failures=failures, breakout_kind=decision.breakout_kind,
-                                 breakout_ref=decision.breakout_ref,
-                                 limit_price=decision.limit_price, checks=decision.checks)
-        return evaluate_entry(entry_ctx, self.cfg)
+            return self._blocked(decision, Failure(code="C6", kind="miss",
+                                                   detail="전일 종가 없음 — 등락률 계산 불가"))
+        decision = evaluate_entry(entry_ctx, self.cfg)
+        return self._apply_day_blocks(symbol, ctx, decision)
+
+    def _apply_day_blocks(self, symbol: str, ctx: DayContext,
+                          decision: EntryDecision) -> EntryDecision:
+        """**그날 단위 금지**를 진입 게이트에서 실제로 집행한다(레드팀 지적 2·3번).
+
+        * `F1` — 한 번 +10% 를 넘으면 그 종목은 그날 영구 금지. 나중에 가격이 내려와
+          등락률이 다시 +10% 아래가 되어도 풀리지 않는다(파일에 남아 재시작해도 이어진다).
+        * `D1` — 전일 종가 소스 불일치(KIS vs 네이버 > 허용 오차). 보수 판정으로 진입 차단.
+        """
+        extra: list[Failure] = []
+        ban = self.bans.get(str(symbol))
+        if ban is not None:
+            extra.append(Failure(
+                code=BAN_CODE, kind="ban",
+                detail=(f"당일 {float(ban.get('change_pct') or 0):+.2f}% 초과 기록"
+                        f"({fmt(int(ban.get('hhmm') or 0))}) — 당일 영구 금지(해제 없음)")))
+        if ctx.prev_close_conflict:
+            extra.append(Failure(
+                code=SOURCE_CONFLICT_CODE, kind="ban",
+                detail=(f"전일 종가 소스 불일치({ctx.prev_close_source} {ctx.prev_close:,.0f} vs "
+                        f"{ctx.prev_close_alt:,.0f}) — 보수 판정으로 진입 차단")))
+        if not extra:
+            return decision
+        known = set(decision.codes())
+        failures = tuple(decision.failures) + tuple(f for f in extra if f.code not in known)
+        permanent = decision.permanent_ban or any(f.code == BAN_CODE for f in failures)
+        return EntryDecision(symbol=decision.symbol, hhmm=decision.hhmm, price=decision.price,
+                             ok=False, failures=failures,
+                             breakout_kind=decision.breakout_kind,
+                             breakout_ref=decision.breakout_ref,
+                             limit_price=decision.limit_price, permanent_ban=permanent,
+                             checks=decision.checks)
+
+    @staticmethod
+    def _blocked(decision: EntryDecision, failure: Failure) -> EntryDecision:
+        failures = tuple(decision.failures) + (failure,)
+        return EntryDecision(symbol=decision.symbol, hhmm=decision.hhmm, price=decision.price,
+                             ok=False, failures=failures,
+                             breakout_kind=decision.breakout_kind,
+                             breakout_ref=decision.breakout_ref,
+                             limit_price=decision.limit_price, permanent_ban=decision.permanent_ban,
+                             checks=decision.checks)
 
     def _maybe_pend(self, symbol: str, runtime: SymbolRuntime, bar: Bar,
                     decision: EntryDecision) -> list[dict]:
@@ -201,10 +315,18 @@ class Engine:
                                                                          else decision.primary_reason()),
                         "codes": list(decision.codes()),
                         "circuit": reason}
+        minute_event.update(self._tags(symbol))
         events.append(minute_event)
 
         if decision.permanent_ban:
             runtime.permanent_ban = True
+            ctx = runtime.context
+            self._record_ban(
+                symbol, hhmm=int(bar.hhmm), price=float(bar.close),
+                prev_close=float(ctx.prev_close) if ctx is not None else 0.0,
+                change_pct=((float(bar.close) / float(ctx.prev_close) - 1.0) * 100.0
+                            if ctx is not None and ctx.prev_close > 0 else 0.0),
+                source=str(ctx.prev_close_source or "") if ctx is not None else "")
         if not allowed:
             return events
         if not decision.ok:
@@ -236,7 +358,8 @@ class Engine:
         if bar.low > limit or reference <= 0:
             events.append({"type": "no_fill", "date": self.day, "hhmm": bar.hhmm,
                            "symbol": symbol, "limit_price": entry.limit_price,
-                           "bar_open": reference, "reason": "지정가 위로 벗어나 미체결"})
+                           "bar_open": reference, "reason": "지정가 위로 벗어나 미체결",
+                           **self._tags(symbol)})
             return False
         fill_price = min(limit, reference + tick)
         # 공유 락 점유 — 이미 있으면 그 종목은 오늘 진입 불가(동시 보유 구조적 차단)
@@ -246,7 +369,7 @@ class Engine:
                                             note=f"{fmt(bar.hhmm)} {entry.qty}주 @{entry.limit_price:,}")
         except DuplicateBlocked as exc:
             events.append({"type": "lock_blocked", "date": self.day, "hhmm": bar.hhmm,
-                           "symbol": symbol, "reason": exc.message})
+                           "symbol": symbol, "reason": exc.message, **self._tags(symbol)})
             self.circuit.record_lock_block()
             return False
 
@@ -272,7 +395,7 @@ class Engine:
                        "breakout_kind": position.breakout_kind,
                        "breakout_ref": round(position.breakout_ref),
                        "stop": round(position.stop_price),
-                       "shadow": self.shadow})
+                       "shadow": self.shadow, **self._tags(symbol)})
         return True
 
     def _check_exit(self, symbol: str, runtime: SymbolRuntime, bar: Bar,
@@ -329,14 +452,19 @@ class Engine:
                  "kind": decision.kind, "qty": decision.qty, "price": round(price, 2),
                  "pnl_pct": round(pnl_pct, 3), "net_krw": round(net),
                  "remaining": position.remaining_qty, "reason": decision.reason,
-                 "shadow": self.shadow}]
+                 "shadow": self.shadow, **self._tags(symbol)}]
 
     # ------------------------------------------------------------ 결과
     def open_positions(self) -> dict[str, Position]:
         return dict(self.positions)
 
     def summary(self) -> dict:
+        gates = {symbol: runtime.context.gates.to_dict()
+                 for symbol, runtime in self.runtimes.items()
+                 if runtime.context is not None and runtime.context.gates is not None}
         return {"day": self.day, "circuit": self.circuit.summary(self.cfg),
                 "trades": self.trades,
                 "open": {s: p.to_dict() for s, p in self.positions.items()},
+                "bans": {symbol: dict(record) for symbol, record in self.bans.items()},
+                "gates": gates,
                 "exposure": self.exposure.to_dict() if self.exposure else None}

@@ -10,6 +10,11 @@
 하루 안에서 다시 돌려도 같은 봉을 두 번 처리하지 않는다(`progress-{day}.json`). 공유 락이
 이미 있으면 그 종목은 진입하지 않으므로(종료코드 12) 재실행이 주문을 겹쳐 만들지도 않는다.
 
+게이트·전일 종가(레드팀 지적 3·4번)
+  * 시장 필터는 코스닥 지수 일봉(`sample/KQ11.json` 또는 KIS 지수 TR)으로 계산해 사건에 태그만 남긴다.
+  * 전일 종가는 `daily_source`(kis/naver)를 주 소스로 쓰고 `cross_daily` 와 대조한다. 불일치는 `D1`.
+  * F1(+10% 초과) 영구 금지는 `Engine` 이 `state/bans-{day}.json` 으로 이어받는다.
+
 v0 는 섀도이므로 여기서 만드는 체결은 **모의 체결**이다. 주문을 보내는 코드는 없다.
 """
 from __future__ import annotations
@@ -21,8 +26,9 @@ from .bars1m import Bar
 from .clock import fmt, now_kst, today_kst
 from .config import Config, symbol_name
 from .engine import DayContext, Engine
-from .feed_naver import SymbolSample, daily_stats
+from .feed_naver import SymbolSample, daily_stats, load_index_rows
 from .feed_rest import Quote, RestFeed
+from .gates import build_day_gates, resolve_prev_close
 from .shadow import ShadowLog
 from .state import Store
 
@@ -33,18 +39,29 @@ class ShadowFeed(Protocol):
     def quote(self, symbol: str) -> Quote | None: ...
     def minute_bars(self, symbol: str) -> list[Bar]: ...
     def daily_rows(self, symbol: str) -> list[dict]: ...
+    def cross_daily(self, symbol: str) -> list[dict]: ...
+    def market_rows(self) -> list[dict]: ...
 
 
 @dataclass
 class NaverShadowFeed:
-    """네이버 공개 시세 피드 — 호가가 없다(스프레드·잔량 미검증)."""
+    """네이버 공개 시세 피드 — 호가가 없다(스프레드·잔량 미검증).
+
+    일봉이 곧 네이버 소스이므로 대조할 부 소스가 없다(`cross_daily` 는 빈 목록 →
+    `prev_close_agreement="single_source"`). 지수 일봉은 `fetch` 가 저장한
+    `sample/{index}.json` 을 읽는다(없으면 시장 필터 `UNKNOWN`).
+    """
 
     symbols: tuple[str, ...]
     opener: object | None = None
     name: str = "shadow(naver)"
+    daily_source: str = "naver"
+    index_path: object | None = None          # sample/KQ11.json (없으면 필터 UNKNOWN)
     cache_seconds: int = 20
     _samples: dict[str, SymbolSample] = field(default_factory=dict)
     _fetched_at: float = 0.0
+    _index_rows: list[dict] = field(default_factory=list)
+    _index_loaded: bool = False
 
     def refresh(self, *, force: bool = False) -> None:
         import time
@@ -73,14 +90,32 @@ class NaverShadowFeed:
     def daily_rows(self, symbol: str) -> list[dict]:
         return list(self._sample(symbol).daily)
 
+    def cross_daily(self, symbol: str) -> list[dict]:
+        return []      # 같은 소스라 대조하지 않는다
+
+    def market_rows(self) -> list[dict]:
+        if not self._index_loaded:
+            self._index_rows = load_index_rows(self.index_path) if self.index_path else []
+            self._index_loaded = True
+        return list(self._index_rows)
+
 
 @dataclass
 class KisShadowFeed:
-    """KIS REST 피드 — 현재가·1분봉·일봉을 조회만 한다(주문 메서드 없음)."""
+    """KIS REST 피드 — 현재가·1분봉·일봉을 조회만 한다(주문 메서드 없음).
+
+    전일 종가는 **KIS 실값**을 쓰고(레드팀 지적 3번), 네이버 일봉을 부 소스로 대조한다.
+    지수 일봉은 시장 필터(코스닥 60일선) 계산에 쓴다.
+    """
 
     cfg: Config
     feed: RestFeed
     name: str = "kis(rest)"
+    daily_source: str = "kis"
+    cross_source: str = "naver"
+    cross_enabled: bool = True
+    _index_rows: list[dict] = field(default_factory=list)
+    _index_loaded: bool = False
 
     def quote(self, symbol: str) -> Quote | None:
         return self.feed.quote(symbol)
@@ -92,6 +127,31 @@ class KisShadowFeed:
         today = now_kst().date()
         start = today.replace(year=today.year - 1).strftime("%Y%m%d")
         return self.feed.daily_bars(symbol, start, today.strftime("%Y%m%d"))
+
+    def cross_daily(self, symbol: str) -> list[dict]:
+        """부 소스(네이버) 일봉 — 대조용. 실패하면 빈 목록(대조 생략, 단일 소스로 기록)."""
+        if not self.cross_enabled:
+            return []
+        from .feed_naver import fetch_daily
+        from .errors import QuoteFailed
+        today = now_kst().date()
+        start = today.replace(year=today.year - 1).strftime("%Y%m%d")
+        try:
+            return fetch_daily(symbol, start=start, end=today.strftime("%Y%m%d"))
+        except QuoteFailed:
+            return []
+
+    def market_rows(self) -> list[dict]:
+        if not self._index_loaded:
+            today = now_kst().date()
+            start = today.replace(year=today.year - 1).strftime("%Y%m%d")
+            try:
+                self._index_rows = self.feed.index_daily(
+                    start, today.strftime("%Y%m%d"), index_code=self.cfg.gates.index_code)
+            except Exception:      # 지수 조회 실패는 필터 UNKNOWN 으로 남긴다(진입을 막지 않음)
+                self._index_rows = []
+            self._index_loaded = True
+        return list(self._index_rows)
 
 
 @dataclass
@@ -108,11 +168,21 @@ class ShadowRun:
 
 def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
     contexts: dict[str, DayContext] = {}
+    gates = build_day_gates(
+        day, getattr(feed, "market_rows", lambda: [])(),
+        windows=cfg.blackouts, window=cfg.gates.market_filter_window,
+        index_source=str(getattr(feed, "name", "")))
+    primary_source = str(getattr(feed, "daily_source", ""))
     for symbol in cfg.symbols:
         rows = feed.daily_rows(symbol)
         stats = daily_stats(rows, day)
         bars = feed.minute_bars(symbol)
         quote = feed.quote(symbol)
+        cross = getattr(feed, "cross_daily", lambda _symbol: [])(symbol)
+        check = resolve_prev_close(rows, cross, day,
+                                   tolerance_pct=cfg.gates.prev_close_tolerance_pct,
+                                   primary_source=primary_source or "kis",
+                                   secondary_source=str(getattr(feed, "cross_source", "naver")))
         day_open = 0.0
         for row in rows:
             if str(row.get("date")) == str(day):
@@ -124,10 +194,16 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
             day_open = float(bars[0].open)
         vi_triggers = 1 if (quote is not None and quote.vi_code not in ("", "0")) else 0
         contexts[symbol] = DayContext(
-            symbol=symbol, date=day, prev_close=stats.prev_close, prev_high=stats.prev_high,
+            symbol=symbol, date=day,
+            prev_close=check.prev_close if check.prev_close > 0 else stats.prev_close,
+            prev_high=stats.prev_high,
             avg_volume_20=stats.avg_volume_20, avg_turnover_20=stats.avg_turnover_20,
             ma5=stats.ma5, day_open=day_open, vi_triggers=vi_triggers,
-            halted=bool(quote.halted) if quote is not None else False)
+            halted=bool(quote.halted) if quote is not None else False,
+            gates=gates, prev_close_source=check.source or primary_source,
+            prev_close_alt=check.secondary_close,
+            prev_close_agreement=check.agreement,
+            prev_close_conflict=check.conflict)
     return contexts
 
 

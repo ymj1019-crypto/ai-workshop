@@ -69,7 +69,23 @@
     "tax_pct": 0.15,
     "slippage_ticks": 1
   },
+  "gates": {
+    "market_filter_window": 60,
+    "prev_close_tolerance_pct": 0.3,
+    "index_market": "KOSDAQ",
+    "index_code": "1001"
+  },
+  "blackouts": [
+    {
+      "name": "AET 2026 (프로티나 학회 12/13~16)",
+      "start": "2026-12-07",
+      "end": "2026-12-18",
+      "note": "계약 공시가 아닌 BD 활동 — D−5~D+2 신규 금지 권고(레드팀 §5 C1)"
+    }
+  ],
   "_mode": "v0 REST 섀도 — 실주문 코드 없음(주문 TR·주문 경로·주문 본문 생성 함수 0개). --live 또는 DRY_RUN=false 는 종료코드 9로 거부합니다.",
   "_note": "종목당 40만·합산 80만 원은 스윙 트랙(kis-protina-curiox)과 **합산으로 공유**하는 하드캡입니다. 올릴 수 없고 내릴 수만 있습니다. dry_run·KIS_ENV·ALLOW_LIVE 는 이 파일에서 읽지 않습니다(환경변수만) — dry_run=false 를 적으면 설정 오류(2)입니다. 퍼센트는 0.8 = 0.8% 입니다.",
-  "_shared_lock": "shared_lock_dir 를 '../kis-protina-curiox/state' 로 바꾸면 스윙 트랙과 같은 이름의 락({day}-send-{종목}.lock)을 점유해 같은 종목 동시 보유를 구조적으로 막습니다. v0 섀도 기본값은 자기 state/ 입니다 — 섀도가 스윙의 실주문을 막지 않게 하기 위해서입니다. 실전 단계에서만 바꾸세요."
+  "_shared_lock": "shared_lock_dir 를 '../kis-protina-curiox/state' 로 바꾸면 스윙 트랙과 같은 이름의 락({day}-send-{종목}.lock)을 점유해 같은 종목 동시 보유를 구조적으로 막습니다. v0 섀도 기본값은 자기 state/ 입니다 — 섀도가 스윙의 실주문을 막지 않게 하기 위해서입니다. 실전 단계에서만 바꾸세요.",
+  "_gates": "레드팀 지적 3·4번 설정. market_filter_window=코스닥 60일선 창, prev_close_tolerance_pct=KIS 전일 종가와 네이버 일봉의 허용 오차(넘으면 그날 그 종목 진입 차단, D1). 시장 필터는 진입 필수 조건이 아니고 태그·집계 분리용입니다.",
+  "_blackouts": "이벤트 블랙아웃 창(시작·끝 포함). 사건에 blackout 태그로 남고 그 기간 표본은 성과 집계에서 restricted 로 분리됩니다. 진입을 막지 않습니다."
 }
