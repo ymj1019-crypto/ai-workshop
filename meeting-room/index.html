@@ -344,6 +344,7 @@ async function load(opts) {
     $('barWrap').hidden = true;
     $('list').innerHTML = '<div class="empty">설정이 끝나면 여기에 예약 현황이 보입니다.</div>';
     $('sub').textContent = '연결 전';
+    applyDateUI();
     return;
   }
   $('setupNotice').hidden = true;
@@ -368,12 +369,17 @@ async function load(opts) {
 }
 
 /* ---------- 화면 ---------- */
-function render() {
+function applyDateUI() {
   var lab = dateLabels(state.date);
   $('dateMain').textContent = lab.main;
   $('dateSub').textContent = lab.sub;
   $('todayBtn').hidden = state.date === todayKST();
+  $('prevBtn').disabled = state.date <= shiftDate(todayKST(), -30);
   $('nextBtn').disabled = state.date >= shiftDate(todayKST(), 30);
+}
+
+function render() {
+  applyDateUI();
 
   var now = state.lastUpdated;
   var t = now ? pad(now.getHours()) + ':' + pad(now.getMinutes()) : '';
