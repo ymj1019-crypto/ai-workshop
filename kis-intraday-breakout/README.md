@@ -49,8 +49,11 @@ python3 kis-intraday-breakout/runner.py rehearsal --simulated     # 인조 거�
 python3 kis-intraday-breakout/runner.py rehearsal                 # 저장된 8거래일 재생(G0)
 python3 kis-intraday-breakout/runner.py watch --once --source shadow
 python3 kis-intraday-breakout/runner.py watch --loop --source kis --interval 60
+python3 kis-intraday-breakout/runner.py scan --once --source fixture          # 스캐너 1회(오프라인)
+python3 kis-intraday-breakout/runner.py scan --once --source kis              # 집 PC 실호출 검증용
+python3 kis-intraday-breakout/runner.py watch --loop --source kis --universe scanner --interval 60
 python3 kis-intraday-breakout/runner.py report                    # 오늘 섀도 로그 요약
-python3 -m unittest discover -s kis-intraday-breakout/tests -v    # 테스트 297개
+python3 -m unittest discover -s kis-intraday-breakout/tests -v    # 테스트 410개
 ```
 
 `--source shadow` 는 네이버 공개 분봉(인증 없음), `--source kis` 는 KIS REST 조회입니다.
@@ -74,7 +77,10 @@ kis-intraday-breakout/
     limits.py          S1~S5 서킷브레이커
     sleeve.py          합산 캡 공유: 스윙 state 읽기전용 + 락 이름 공유 + 예산
     state.py           당일 락·장부·포지션·서킷·진행(progress)
-    feed_rest.py       KIS REST 조회 전용 (FHKST01010100 · FHKST03010200 · 일봉·지수 일봉)
+    feed_rest.py       KIS REST 조회 전용 (FHKST01010100 · FHKST03010200 · 일봉·지수 일봉
+                       · 순위 FHPST01710000/FHPST01700000 · 증분 1분봉 · 토큰 재로드 훅)
+    scanner.py         시장 전체 스캐너(S0 0콜 → S1 상세 → watch-{day}.json 원자적 저장·무결성)
+    ratelimit.py       TokenBucket·CallGate(최소 간격·전역 쿨다운 공유 파일)·감시/스캔 버킷 분리·백오프
     feed_naver.py      네이버 분봉/일봉·지수 일봉 파서 · sample 저장/로드 · 전일확정 통계
     gates.py           그날의 게이트: 코스닥 60일선 · 이벤트 블랙아웃 · 전일 종가 소스 보수 판정
     watch.py           실시간 섀도 1회/반복
@@ -82,8 +88,59 @@ kis-intraday-breakout/
     simulator.py       인조 거래일(이기는 날·손절 나는 날·F1 로 막히는 날)
     shadow.py          JSONL 섀도 로그·요약(표본 분류별 집계)
   sample/              468530.json · 445680.json · KQ11.json(코스닥 지수 일봉)
-  state/  logs/        런타임(.gitignore)
-  tests/               297 tests
+                       scanner-fixture.json(오프라인 테스트용 가짜 스캐너 응답)
+  state/  logs/        런타임(.gitignore) · state/scanner/ 스캐너 캐시·감시목록
+  tests/               410 tests
+```
+
+## 시장 전체 돌파 스캐너 (2026-12-23, `universe.mode` 스위치)
+
+설계: PR #42 `data/reports/taboi-market-breakout-scanner-design-20261223.md` (커밋 `572906a`) + 뮤즈 레드팀 P0 5건 반영.
+
+* **`universe.mode`** — 기본 `static`(기존 468530·445680 화이트리스트 **100% 불변**). `scanner` 로 바꾸면
+  정적 2종목 + 당일 스캐너 산출물(`state/scanner/watch-{day}.json`, `candidates-{day}.json`)에 있는 종목만
+  `require_universe_symbol` 이 허용한다. 감시 루프가 도는 종목(`cfg.symbols`)은 정적 2종목 + watch 목록뿐이다.
+* **KIS 순위분석(조회 전용 GET)** — `FHPST01710000`(거래대금순위 `/quotations/volume-rank`) ·
+  `FHPST01700000`(등락률순위 `/ranking/fluctuation`). `READ_ONLY_TRS` 에만 추가했고 주문 TR·경로 0건 그대로.
+* **2단계 분리** — S0(0콜): 등락 +1~+10% · 가격 5,000~150,000원 · 당일 거래대금 ≥30억 · ETF/ETN/스팩/관리/
+  거래정지/우선주/리츠/외국기업(9xxxxx) 제외(코드·종목명 이중 필터). S1: RVOL 사전 1.5 · C7(`현재가 ≥ 전일 확정
+  5일선`) · C8(스프레드 ≤3틱) · VI/거래정지 제외 → 상위 `top_n`(기본 5)을 `watch-{day}.json` 에 원자적 저장.
+  모든 임계값은 `config.example.json` 의 `universe.scanner` 에서 1줄로 조정한다.
+* **무결성(뮤즈 P0 #3)** — `watch-{day}.json` 에 `producer` · `generated_at`(당일 · `watch_file_ttl_min` 신선도)
+  · `payload_sha256`(내용 SHA-256)을 기록한다. 불일치·만료·훼손이면 fail-closed(종목 차단)이고
+  `state/scanner/watch-rejected-{day}.jsonl` 에 경고를 남긴다.
+* **유량 제어(뮤즈 P0 #2 · PR #43 정합)** — `api` 블록 기본 `scanner_4`(PR #43 초기 1~2주 권고):
+  스캔·감시 합 4/s·burst 2·최소 간격 120ms. 감시 버킷(`watch_rate_per_sec` 3/s)과 스캔 버킷
+  (`scan_rate_per_sec` 1/s)을 분리해 스캔이 몰려도 감시 호출이 밀리지 않는다. 4주 무오류 후
+  `profile: "scanner_8"`(8/s·burst 2, 감시 6/s·스캔 2/s)로 1줄 전환한다. 자동화 전체 캡 12/s·burst 3,
+  예비 1.5/s 는 `api.automation_*`·`reserve_rate_per_sec` 로 검증·기록한다.
+  `EGW00201`·429 는 지수 백오프(1·2·4초, 상한 5초, 최대 3회) + 전역 쿨다운(`cooldown_file` 로 프로세스 간 공유),
+  스캔 루프는 `rate_limit` 연속 수신 시 간격을 최대 3배까지 늘린다. 일봉은 `state/scanner/daily-{day}-{code}.json`
+  1일 1캐시, 1분봉은 `RestFeed.minute_bars_since` 증분 조회 + 감시 피드 주기 내 메모를 쓴다
+  (무극이 PR #43 §1.3(3) 지적: 하루 치 재페이지·중복 호출 제거).
+* **오늘 첫 섀도 기본값 = PR #42 안전 퍼널** — 순위 2콜/3분(거래대금·등락률 × `0000`) → S1 상위 30 상세 →
+  감시 상위 5·1분. **PR #43 확장은 config 만으로 전환**한다(코드 수정 없음):
+  Stage0 5콜/60초는 `market_codes ["0001","1001"]` + `volume_power true` + `scan_interval_sec 60`,
+  추가 축은 `extra_volume_sorts ["1","4"]`(거래증가율·평균거래금액회전율), 감시풀 확장은 `top_n`(최대 100)·
+  `s1_candidate_cap`(최대 150). PR #43 의 M=20·15초 티어·Stage 3 확인·2워커 우선순위 큐·WebSocket 은 다음 PR 범위다.
+* **토큰 만료(뮤즈 P0 #4)** — `ReadOnlyTransport` 가 만료 임박(캐시 10분 여유)·HTTP 401·`EGW00123` 을 보면
+  env·스윙 토큰 캐시를 **다시 읽어**(발급 POST 없음) 1회 재시도한다. 그래도 실패하면 `KisCallError(msg_cd=EGW00123)`
+  로 분류해 내보낸다(스캔 = 직전 감시목록 유지, 감시 루프 = 종료코드 14 fail-closed).
+* **동시 실행 잠금(뮤즈 P0 #5)** — 감시 루프(`watch`)는 `state/run.lock` 에 OS 파일 잠금(fcntl/msvcrt)과
+  PID·모드·시각을 적어 static·scanner 동시 실행을 차단한다(종료코드 12). 스캔 루프는 `state/scanner/run.lock`
+  만 잡으므로 감시 루프와 함께 돌 수 있다.
+* **미확인(집 PC 실호출 검증 전에는 성과 해석 금지)** — 순위 응답 키(`output`/`Output`, `mksc_shrn_iscd`/
+  `stck_shrn_iscd`), `FID_PRC_CLS_CODE` 정렬, `FID_TRGT_EXLS_CLS_CODE` 자릿수·순서, 시장 코드 `0000` vs `0001`/`1001`,
+  순위 API 모의 지원 여부, `avrg_vol` 기간 의미, 1분봉 증분 조회 동작. 실전 승격 전 `sleeve.py` fail-closed ·
+  `shared_lock_dir` 연결 · 4주 섀도는 **그대로 선행 조건**이다.
+
+```bash
+# 준비: config.example.json 을 복사해 config.scanner.json 의 universe.mode 를 "scanner" 로 1줄 수정
+# 집 PC(점점) 08:30~08:50 실호출 검증(1회) — 응답 키·제외 코드·후보 출력 확인
+python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.scanner.json scan --once --source kis
+# 09:05~15:20 섀도 실행(스캔 3분 + 감시 1분, 각각 별도 프로세스 — 서로 다른 잠금)
+python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.scanner.json scan --loop --source kis
+python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.scanner.json watch --loop --source kis --interval 60
 ```
 
 ## 규칙 요약
