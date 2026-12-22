@@ -21,7 +21,7 @@ v0.2(2026-12-14 레드팀 후속 4건)에서 더해진 것
 """
 from __future__ import annotations
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 TRACK = "intraday-breakout-v0"
 MODE_NOTICE = "v0 REST 섀도 — 실주문 미연결(주문 0건 고정)"

@@ -116,17 +116,57 @@ class KisShadowFeed:
     cross_enabled: bool = True
     _index_rows: list[dict] = field(default_factory=list)
     _index_loaded: bool = False
+    _minute_cache: dict[str, tuple[float, list[Bar]]] = field(default_factory=dict)
+    _minute_last: dict[str, int] = field(default_factory=dict)
+    minute_cache_seconds: float = 20.0
+
+    def begin_cycle(self) -> None:
+        """한 감시 주기 시작 — 다음 봉 조회는 증분으로 새로 받게 캐시 시각만 무효화한다."""
+        self._minute_cache = {key: (-1e18, value[1])
+                              for key, value in self._minute_cache.items()}
 
     def quote(self, symbol: str) -> Quote | None:
         return self.feed.quote(symbol)
 
     def minute_bars(self, symbol: str) -> list[Bar]:
-        return self.feed.minute_bars_paged(symbol)
+        if self.cfg is None or not getattr(self.cfg, "is_scanner", False):
+            return self.feed.minute_bars_paged(symbol)
+        # 스캐너 감시 모드(뮤즈·무극이 지적: 하루 치 재페이지 금지):
+        # 주기 첫 조회는 마지막 봉 이후만 증분 1콜, 같은 주기 두 번째 호출은 메모 캐시(0콜).
+        import time
+        now = time.monotonic()
+        hit = self._minute_cache.get(symbol)
+        if hit is not None and now - hit[0] < float(self.minute_cache_seconds):
+            return list(hit[1])
+        hour = now_kst().strftime("%H%M%S")
+        last = int(self._minute_last.get(symbol, 0))
+        if last <= 0:
+            fresh = self.feed.minute_bars_paged(symbol, max_calls=14)
+        else:
+            fresh = self.feed.minute_bars_since(symbol, after_hhmm=last, hour=hour,
+                                                max_calls=4)
+        merged = {int(bar.hhmm): bar for bar in (hit[1] if hit else ())}
+        for bar in fresh:
+            merged[int(bar.hhmm)] = bar
+        bars = [merged[key] for key in sorted(merged)]
+        self._minute_cache[symbol] = (now, bars)
+        if bars:
+            self._minute_last[symbol] = max(bars[-1].hhmm,
+                                            int(self._minute_last.get(symbol, 0)))
+        return list(bars)
 
     def daily_rows(self, symbol: str) -> list[dict]:
         today = now_kst().date()
         start = today.replace(year=today.year - 1).strftime("%Y%m%d")
-        return self.feed.daily_bars(symbol, start, today.strftime("%Y%m%d"))
+        end = today.strftime("%Y%m%d")
+        if self.cfg is not None and getattr(self.cfg, "is_scanner", False):
+            # 스캐너 감시 모드: 일봉 1일 1캐시 — 분마다 같은 일봉을 다시 받지 않는다
+            from .scanner import cached_daily_rows
+            rows, _fetched = cached_daily_rows(
+                self.cfg.scanner_cache_path, today.isoformat(), symbol,
+                lambda: self.feed.daily_bars(symbol, start, end))
+            return rows
+        return self.feed.daily_bars(symbol, start, end)
 
     def cross_daily(self, symbol: str) -> list[dict]:
         """부 소스(네이버) 일봉 — 대조용. 실패하면 빈 목록(대조 생략, 단일 소스로 기록)."""

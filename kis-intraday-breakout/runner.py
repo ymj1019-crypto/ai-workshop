@@ -20,6 +20,7 @@ import argparse
 import json
 import sys
 import time
+from datetime import date, datetime
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
@@ -29,7 +30,7 @@ if str(_HERE) not in sys.path:
 from intraday import MODE_NOTICE, TRACK, __version__  # noqa: E402
 from intraday import clock  # noqa: E402
 from intraday import config as config_mod  # noqa: E402
-from intraday import errors, feed_naver, guard, replay, simulator, watch  # noqa: E402
+from intraday import errors, feed_naver, guard, replay, scanner, simulator, watch  # noqa: E402
 from intraday.clock import now_kst, today_kst  # noqa: E402
 from intraday.config import SYMBOLS, Config, ConfigError, symbol_name  # noqa: E402
 from intraday.shadow import ShadowLog, summarize  # noqa: E402
@@ -114,6 +115,26 @@ def cmd_doctor(cfg: Config, args) -> int:
           f"{exposure.to_dict()['by_symbol']}")
     for warning in exposure.warnings:
         print(f"  ! {warning}")
+    print(f"  유니버스 모드: {cfg.universe.mode} (정적 {', '.join(cfg.universe.static_symbols)})"
+          + (" · scanner 당일 감시목록 허용" if cfg.is_scanner else " · 화이트리스트 고정"))
+    if cfg.is_scanner:
+        sc = cfg.universe.scanner
+        print(f"  스캐너: 소스 {','.join(sc.sources)} · 시장 {','.join(sc.market_codes)} · "
+              f"상위 {sc.top_n} · 스캔 {sc.scan_interval_sec}s · RVOL≥{sc.rvol_prefilter_min:g} · "
+              f"등락 {sc.min_change_pct:g}~{sc.max_change_pct:g}% · 거래대금≥{sc.min_turnover_krw:,.0f}원")
+        watch_symbols = cfg.watch_symbols(today_kst())
+        listing = scanner.load_watchlist(
+            cfg.watchlist_path(today_kst()), day=today_kst(),
+            max_top_n=config_mod.HARD_WATCH_TOP_N, producer=scanner.WATCHLIST_PRODUCER,
+            now=now_kst(), ttl_min=sc.watch_file_ttl_min)
+        state = ("없음" if listing is None else
+                 (f"유효 {len(listing.symbols)}종목" if listing.valid else f"거부({listing.error})"))
+        print(f"  당일 감시목록: {state} · 허용 {len(watch_symbols)}종목 → {cfg.watchlist_path(today_kst())}")
+    # 동시 실행 잠금 상태(뮤즈 P0 #5)
+    lock_status = Store(cfg.state_path).run_lock_status()
+    print(f"  동시 실행 잠금({cfg.state_path / 'run.lock'}): "
+          + (f"기록 PID {lock_status.get('pid')} · 모드 {lock_status.get('mode')}"
+             if lock_status else "기록 없음"))
     print(f"  실주문 코드: 없음 (v0 섀도 — {MODE_NOTICE})")
     return errors.EXIT_OK
 
@@ -173,35 +194,130 @@ def cmd_rehearsal(cfg: Config, args) -> int:
 
 
 def cmd_watch(cfg: Config, args) -> int:
+    universe_arg = str(getattr(args, "universe", "") or "").strip().lower()
+    if universe_arg:
+        if universe_arg not in config_mod.SCANNER_MODES:
+            raise ConfigError(f"--universe 는 static 또는 scanner 입니다: {universe_arg!r}")
+        cfg.universe.mode = universe_arg
     guard.v0_shadow_gate(cfg, cli_live=bool(getattr(args, "live", False)))
     store = Store(cfg.state_path).ensure()
     day = args.date or today_kst()
+    mode = "scanner" if cfg.is_scanner else "static"
 
-    if args.source == "kis":
-        from intraday import feed_rest
-        feed = watch.KisShadowFeed(cfg=cfg, feed=feed_rest.build_feed(cfg))
-    else:
-        feed = watch.NaverShadowFeed(symbols=cfg.symbols, index_path=_index_sample_path(cfg))
+    with store.run_lock(mode, note="watch"):
+        if args.source == "kis":
+            from intraday import feed_rest, ratelimit
+            pacer = None
+            if cfg.is_scanner:
+                # 감시 우선 예약 버킷(뮤즈 P0 #2) — 스캔 버킷(2/s)과 따로 4/s 를 쓴다
+                watch_pacer, _scan = ratelimit.make_pacers(
+                    cfg.api, cooldown_file=cfg.resolve(cfg.api.cooldown_file))
+                pacer = watch_pacer
+            feed = watch.KisShadowFeed(cfg=cfg, feed=feed_rest.build_feed(cfg, pacer=pacer))
+        else:
+            feed = watch.NaverShadowFeed(symbols=cfg.symbols, index_path=_index_sample_path(cfg))
 
-    log = ShadowLog(cfg.log_path, day, prefix="shadow")
-    print(guard.mode_line(cfg))
-    if cfg.shared_lock_path != cfg.state_path:
-        print("[주의] 공유 락이 이 트랙의 state/ 밖에 있습니다 — 섀도 실행도 그 락을 점유해 "
-              "스윙 트랙의 실주문을 막을 수 있습니다. 실전 단계에서만 쓰세요.")
-    print(f"[감시] {day} · 소스 {feed.name} · 주기 {args.interval}s · {'단발' if args.once else '반복'}")
+        log = ShadowLog(cfg.log_path, day, prefix="shadow")
+        print(guard.mode_line(cfg))
+        print(f"[유니버스] {cfg.universe.mode} · 종목 {', '.join(cfg.symbols) or '없음'}")
+        if cfg.shared_lock_path != cfg.state_path:
+            print("[주의] 공유 락이 이 트랙의 state/ 밖에 있습니다 — 섀도 실행도 그 락을 점유해 "
+                  "스윙 트랙의 실주문을 막을 수 있습니다. 실전 단계에서만 쓰세요.")
+        print(f"[감시] {day} · 소스 {feed.name} · 주기 {args.interval}s · {'단발' if args.once else '반복'}")
 
-    while True:
-        if isinstance(feed, watch.NaverShadowFeed):
-            feed.refresh()
-        run = watch.run_once(cfg, feed, store, log, day=day,
-                             spread_ticks=args.spread_ticks)
-        print(watch.describe(run))
-        if args.once:
-            break
-        if not args.force and not clock.in_session():
-            print("[종료] 장 시간(09:00~15:30 KST)이 아닙니다. --force 로 무시할 수 있습니다.")
-            break
-        time.sleep(max(5, int(args.interval)))
+        while True:
+            if isinstance(feed, watch.NaverShadowFeed):
+                feed.refresh()
+            if hasattr(feed, "begin_cycle"):
+                feed.begin_cycle()
+            run = watch.run_once(cfg, feed, store, log, day=day,
+                                 spread_ticks=args.spread_ticks)
+            print(watch.describe(run))
+            if args.once:
+                break
+            if not args.force and not clock.in_session():
+                print("[종료] 장 시간(09:00~15:30 KST)이 아닙니다. --force 로 무시할 수 있습니다.")
+                break
+            time.sleep(max(5, int(args.interval)))
+    return errors.EXIT_OK
+
+
+def _scanner_provider(cfg: Config, args):
+    """`--source fixture|kis` 에 맞는 스캐너 데이터 소스를 만든다(네트워크는 kis 만)."""
+    if args.source == "fixture":
+        fixture_path = Path(args.fixture) if args.fixture else (cfg.sample_path / "scanner-fixture.json")
+        if not fixture_path.exists():
+            raise errors.ConfigBlocked(f"fixture 파일이 없습니다: {fixture_path}")
+        return scanner.FixtureProvider(scanner.load_fixture(fixture_path))
+    from intraday import feed_rest
+    # 순위 API 는 모의 미지원 → 실전 도메인 조회 전용으로 배선(주문 경로 없음, DRY_RUN 잠금 유지)
+    feed = feed_rest.build_feed(cfg, live_domain=True)
+    return scanner.KisScannerProvider(cfg, feed)
+
+
+def _in_scan_window(cfg: Config) -> bool:
+    if not clock.is_weekday():
+        return False
+    moment = now_kst()
+    hhmm = moment.hour * 100 + moment.minute
+    sc = cfg.universe.scanner
+    return clock.in_window(hhmm, clock.to_hhmm(sc.scan_start), clock.to_hhmm(sc.scan_end))
+
+
+def cmd_scan(cfg: Config, args) -> int:
+    """시장 전체 스캐너 — `scan --once --source fixture|kis` / `scan --loop`."""
+    guard.v0_shadow_gate(cfg, cli_live=bool(getattr(args, "live", False)))
+    day = str(args.date or today_kst())
+    provider = _scanner_provider(cfg, args)
+    base_interval = int(args.interval) if int(getattr(args, "interval", 0) or 0) > 0 \
+        else int(cfg.universe.scanner.scan_interval_sec)
+    if not cfg.is_scanner:
+        print("[안내] universe.mode=static — watch 파일은 만들어지지만 감시 허용 집합에는 "
+              "반영되지 않습니다(scanner 모드에서만 허용).")
+    rate_limit_streak = 0
+    last_result = None
+    clock_fn = None
+    if args.date or args.hhmm:
+        base = now_kst()
+        fixed_day = date.fromisoformat(day) if args.date else base.date()
+        fixed_hhmm = int(args.hhmm) if args.hhmm else (base.hour * 100 + base.minute)
+        fixed_moment = datetime(fixed_day.year, fixed_day.month, fixed_day.day,
+                                fixed_hhmm // 100, fixed_hhmm % 100, tzinfo=clock.KST)
+        clock_fn = lambda: fixed_moment
+    # 스캔 루프는 감시 루프(state/run.lock)와 **함께** 돌 수 있어야 한다(설계 §3.2·§4.2).
+    # 스캔은 progress·circuit 을 건드리지 않고 state/scanner/ 만 쓰므로, 캐시 전용 잠금
+    # (state/scanner/run.lock)으로 스캔 프로세스 중복만 막는다. 감시 루프끼리(static vs
+    # scanner)는 state/run.lock 이 막는다.
+    scan_store = Store(cfg.scanner_cache_path).ensure()
+    with scan_store.run_lock("scan-cache", note="scan"):
+        print(guard.mode_line(cfg))
+        scanner_obj = scanner.Scanner(cfg, provider, clock_fn=clock_fn)
+        while True:
+            result = scanner_obj.run_cycle(day=day,
+                                           hhmm=(int(args.hhmm) if args.hhmm else None))
+            last_result = result
+            print(scanner.describe(result))
+            if args.once:
+                break
+            if result.api_error_kind == "rate_limit":
+                rate_limit_streak += 1
+            else:
+                rate_limit_streak = 0
+            interval = base_interval
+            if rate_limit_streak > 0:
+                # EGW00201 수신 → 다음 스캔 간격을 최대 3배까지 늘린다(뮤즈 권고)
+                interval = min(base_interval * 3,
+                               int(base_interval * (2 ** rate_limit_streak)))
+                print(f"[간격 연장] EGW00201/429 수신 {rate_limit_streak}회 연속 — "
+                      f"다음 스캔까지 {interval}s")
+            if args.force is False and not _in_scan_window(cfg):
+                print(f"[종료] 스캔 시간창({cfg.universe.scanner.scan_start}~"
+                      f"{cfg.universe.scanner.scan_end} KST 평일)이 아닙니다. "
+                      "--force 로 무시할 수 있습니다.")
+                break
+            time.sleep(max(10, interval))
+    if last_result is not None and last_result.api_error:
+        return errors.EXIT_QUOTE_FAILED
     return errors.EXIT_OK
 
 
@@ -250,6 +366,18 @@ def build_parser() -> argparse.ArgumentParser:
     watch_p.add_argument("--date", default="")
     watch_p.add_argument("--force", action="store_true", help="장 시간이 아니어도 계속")
     watch_p.add_argument("--spread-ticks", type=int, default=1)
+    watch_p.add_argument("--universe", choices=("static", "scanner"), default="",
+                         help="유니버스 모드 덮어쓰기(생략 시 설정값)")
+
+    scan_p = sub.add_parser("scan", help="시장 전체 급등·돌파 스캐너(조회 전용)")
+    scan_p.add_argument("--once", action="store_true", help="한 사이클만")
+    scan_p.add_argument("--loop", action="store_true", help="스캔 루프(기본 간격 180초)")
+    scan_p.add_argument("--source", choices=("fixture", "kis"), default="fixture")
+    scan_p.add_argument("--fixture", default="", help="fixture JSON 경로(기본 sample/scanner-fixture.json)")
+    scan_p.add_argument("--date", default="", help="YYYY-MM-DD (기본 오늘)")
+    scan_p.add_argument("--hhmm", type=int, default=0, help="기준 시각 HHMM 고정(검증·테스트용)")
+    scan_p.add_argument("--interval", type=int, default=0, help="루프 간격(초, 0=설정값)")
+    scan_p.add_argument("--force", action="store_true", help="스캔 시간창이 아니어도 계속")
 
     report = sub.add_parser("report", help="섀도 로그 요약")
     report.add_argument("--date", default="")
@@ -277,7 +405,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[설정 오류] {exc} (종료코드 {errors.EXIT_CONFIG})")
         return errors.EXIT_CONFIG
     handler = {"doctor": cmd_doctor, "fetch": cmd_fetch, "rehearsal": cmd_rehearsal,
-               "watch": cmd_watch, "report": cmd_report}[args.command]
+               "watch": cmd_watch, "scan": cmd_scan, "report": cmd_report}[args.command]
     try:
         return handler(cfg, args)
     except errors.Blocked as exc:

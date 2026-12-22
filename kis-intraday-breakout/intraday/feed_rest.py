@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from .bars1m import Bar
-from .config import Config, require_symbol
+from .config import Config, require_symbol, require_universe_symbol
 from .errors import LiveBlocked, QuoteFailed
 
 # ---------------------------------------------------------------- TR·경로
@@ -30,19 +30,47 @@ TR_PRICE = "FHKST01010100"
 TR_MINUTE = "FHKST03010200"
 TR_DAILY = "FHKST03010100"
 TR_INDEX_DAILY = "FHKUP03500100"
+# 순위분석(시장 전체 스캐너) — 조회 전용 GET. 주문 TR·경로는 추가하지 않는다.
+TR_RANK_VOLUME = "FHPST01710000"       # 거래대금/거래량 순위 (volume-rank)
+TR_RANK_FLUCTUATION = "FHPST01700000"  # 등락률 순위 (fluctuation)
+TR_RANK_VOLUME_POWER = "FHPST01680000"  # 체결강도 상위 (volume-power) — 선택(PR #43 Stage0 5콜)
 
 PATH_PRICE = "/uapi/domestic-stock/v1/quotations/inquire-price"
 PATH_MINUTE = "/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice"
 PATH_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
 PATH_INDEX_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice"
+PATH_RANK_VOLUME = "/uapi/domestic-stock/v1/quotations/volume-rank"
+PATH_RANK_FLUCTUATION = "/uapi/domestic-stock/v1/ranking/fluctuation"
+PATH_RANK_VOLUME_POWER = "/uapi/domestic-stock/v1/ranking/volume-power"
 
-READ_ONLY_TRS = frozenset({TR_PRICE, TR_MINUTE, TR_DAILY, TR_INDEX_DAILY})
-READ_ONLY_PATHS = frozenset({PATH_PRICE, PATH_MINUTE, PATH_DAILY, PATH_INDEX_DAILY})
+READ_ONLY_TRS = frozenset({TR_PRICE, TR_MINUTE, TR_DAILY, TR_INDEX_DAILY,
+                           TR_RANK_VOLUME, TR_RANK_FLUCTUATION, TR_RANK_VOLUME_POWER})
+READ_ONLY_PATHS = frozenset({PATH_PRICE, PATH_MINUTE, PATH_DAILY, PATH_INDEX_DAILY,
+                             PATH_RANK_VOLUME, PATH_RANK_FLUCTUATION,
+                             PATH_RANK_VOLUME_POWER})
 
 BASE_URL_LIVE = "https://openapi.koreainvestment.com:9443"
 BASE_URL_PAPER = "https://openapivts.koreainvestment.com:29443"
 
 TOKEN_SAFETY_MARGIN_S = 600
+
+# 재시도 가능한 오류 코드·HTTP 상태(스캐너 백오프가 판정한다)
+RETRY_MSG_CODES = frozenset({"EGW00201", "EGW00300"})
+
+
+class KisCallError(QuoteFailed):
+    """KIS 조회 호출 오류 — 재시도 판정용 msg_cd·http_status 를 함께 싣는다."""
+
+    def __init__(self, message: str, *, msg_cd: str = "", http_status: int = 200):
+        super().__init__(message)
+        self.msg_cd = str(msg_cd or "")
+        self.http_status = int(http_status or 200)
+
+    @property
+    def retryable(self) -> bool:
+        code = self.msg_cd.upper()
+        return (code in RETRY_MSG_CODES or self.http_status == 429
+                or self.http_status >= 500)
 
 
 # ---------------------------------------------------------------- 파라미터
@@ -111,8 +139,9 @@ class Quote:
 def parse_quote(symbol: str, envelope: Mapping[str, Any]) -> Quote:
     """inquire-price 응답 → Quote. 필수 값이 비면 QuoteFailed(진입 판정 생략)."""
     if str(envelope.get("rt_cd")) != "0":
-        raise QuoteFailed(f"현재가 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
-                          f"msg={envelope.get('msg1')}")
+        raise KisCallError(f"현재가 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
+                           f"msg={envelope.get('msg1')}",
+                           msg_cd=str(envelope.get("msg_cd") or ""))
     out = envelope.get("output") or {}
     if not isinstance(out, Mapping):
         raise QuoteFailed(f"현재가 응답 형식이 아닙니다({symbol})")
@@ -135,8 +164,9 @@ def parse_quote(symbol: str, envelope: Mapping[str, Any]) -> Quote:
 def parse_minute_bars(symbol: str, envelope: Mapping[str, Any]) -> list[Bar]:
     """inquiry-time-itemchartprice 응답 → 봉 목록(오름차순). KIS 는 최신이 앞에 온다."""
     if str(envelope.get("rt_cd")) != "0":
-        raise QuoteFailed(f"1분봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
-                          f"msg={envelope.get('msg1')}")
+        raise KisCallError(f"1분봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
+                           f"msg={envelope.get('msg1')}",
+                           msg_cd=str(envelope.get("msg_cd") or ""))
     rows = envelope.get("output2") or []
     if not isinstance(rows, Iterable):
         raise QuoteFailed(f"1분봉 응답 형식이 아닙니다({symbol})")
@@ -179,8 +209,9 @@ def parse_daily_rows(envelope: Mapping[str, Any], *, symbol: str = "") -> list[d
     빈 날짜 행(자리표시자)·종가 0 행은 버린다.
     """
     if str(envelope.get("rt_cd")) != "0":
-        raise QuoteFailed(f"일봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
-                          f"msg={envelope.get('msg1')}")
+        raise KisCallError(f"일봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
+                           f"msg={envelope.get('msg1')}",
+                           msg_cd=str(envelope.get("msg_cd") or ""))
     rows: list[dict] = []
     for raw in envelope.get("output2") or []:
         if not isinstance(raw, Mapping):
@@ -207,8 +238,9 @@ def parse_index_rows(envelope: Mapping[str, Any], *, symbol: str = "") -> list[d
     `watch --once --source kis` 로 한 번 확인해야 한다(README §한계).
     """
     if str(envelope.get("rt_cd")) != "0":
-        raise QuoteFailed(f"지수 일봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
-                          f"msg={envelope.get('msg1')}")
+        raise KisCallError(f"지수 일봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
+                           f"msg={envelope.get('msg1')}",
+                           msg_cd=str(envelope.get("msg_cd") or ""))
     rows: list[dict] = []
     for raw in envelope.get("output2") or []:
         if not isinstance(raw, Mapping):
@@ -253,18 +285,64 @@ def token_from_swing_cache(swing_state_dir: str | Path, *,
     return token
 
 
+def token_cache_needs_refresh(swing_state_dir: str | Path, *,
+                              now: float | None = None) -> bool:
+    """스윙 토큰 캐시가 만료 임박(안전 여유 10분 이내)인가 — 재로드 훅 판단용."""
+    path = Path(swing_state_dir) / "token_cache.json"
+    if not path.exists():
+        return False
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        expires_at = float(data.get("expires_at") or 0)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return False
+    current = time.time() if now is None else float(now)
+    return expires_at > 0 and expires_at <= current + TOKEN_SAFETY_MARGIN_S
+
+
+def token_cache_expires_at(swing_state_dir: str | Path) -> float:
+    """스윙 토큰 캐시의 만료 시각(epoch). 없거나 깨졌으면 0."""
+    path = Path(swing_state_dir) / "token_cache.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return float(data.get("expires_at") or 0)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return 0.0
+
+
 # ---------------------------------------------------------------- 전송(조회 전용)
 class ReadOnlyTransport:
     """GET 만 보내는 전송기. TR·경로 화이트리스트를 벗어나면 `LiveBlocked`."""
 
     def __init__(self, *, app_key: str = "", app_secret: str = "", access_token: str = "",
                  timeout: float = 5.0,
-                 opener: Callable[..., Any] | None = None):
+                 opener: Callable[..., Any] | None = None,
+                 token_reloader: Callable[[], str] | None = None,
+                 token_check: Callable[[], bool] | None = None,
+                 max_token_reloads: int = 2):
         self.app_key = app_key
         self.app_secret = app_secret
         self.access_token = access_token
         self.timeout = float(timeout)
         self._opener = opener or urllib.request.urlopen
+        self.token_reloader = token_reloader
+        self.token_check = token_check
+        self.max_token_reloads = max(0, int(max_token_reloads))
+        self.token_reloads = 0
+
+    def _reload_token(self, *, allowed: int) -> bool:
+        """토큰 재로드 훅 — env·스윙 토큰 캐시를 다시 읽는다(발급 POST 없음)."""
+        if self.token_reloader is None or allowed <= 0:
+            return False
+        try:
+            token = str(self.token_reloader() or "").strip()
+        except Exception:  # noqa: BLE001 — 재로드 실패는 기존 토큰으로 계속/오류 분류
+            return False
+        if not token:
+            return False
+        self.access_token = token
+        self.token_reloads += 1
+        return True
 
     def __call__(self, base_url: str, path: str, tr_id: str,
                  params: Mapping[str, Any] | None = None, body: Any = None) -> dict:
@@ -278,26 +356,60 @@ class ReadOnlyTransport:
                 f"조회 화이트리스트 밖 호출입니다: tr_id={tr_id!r} path={path!r} — "
                 "주문 TR 은 v0 에 존재하지 않습니다."
             )
-        if not self.access_token:
-            raise QuoteFailed("KIS 접근토큰이 없습니다 — KIS_ACCESS_TOKEN 또는 스윙 토큰 캐시가 필요합니다.")
         query = urllib.parse.urlencode({k: v for k, v in (params or {}).items()})
         url = f"{base_url}{path}?{query}" if query else f"{base_url}{path}"
-        headers = {"authorization": f"Bearer {self.access_token}", "appkey": self.app_key,
-                   "appsecret": self.app_secret, "tr_id": tr_id, "custtype": "P",
-                   "Accept": "application/json"}
-        request = urllib.request.Request(url, headers=headers, method="GET")
-        try:
-            with self._opener(request, timeout=self.timeout) as response:
-                payload = response.read()
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:  # type: ignore[attr-defined]
-            raise QuoteFailed(f"KIS 조회 전송 오류: {exc}") from exc
-        try:
-            data = json.loads(payload.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise QuoteFailed(f"KIS 응답이 JSON 이 아닙니다: {exc}") from exc
-        if not isinstance(data, dict):
-            raise QuoteFailed("KIS 응답 형식이 아닙니다.")
-        return data
+        reloads_left = self.max_token_reloads
+        refreshed_early = False
+        while True:
+            if not self.access_token:
+                if self._reload_token(allowed=reloads_left):
+                    reloads_left -= 1
+                else:
+                    raise QuoteFailed("KIS 접근토큰이 없습니다 — KIS_ACCESS_TOKEN 또는 스윙 토큰 캐시가 필요합니다.")
+            # 만료 임박(캐시 10분 여유) 이면 호출 전에 한 번 조용히 재로드
+            if not refreshed_early and self.token_check is not None and reloads_left > 0:
+                refreshed_early = True
+                try:
+                    if self.token_check():
+                        if self._reload_token(allowed=reloads_left):
+                            reloads_left -= 1
+                except Exception:  # noqa: BLE001 — 점검 실패는 조회를 막지 않는다
+                    pass
+            headers = {"authorization": f"Bearer {self.access_token}", "appkey": self.app_key,
+                       "appsecret": self.app_secret, "tr_id": tr_id, "custtype": "P",
+                       "Accept": "application/json"}
+            request = urllib.request.Request(url, headers=headers, method="GET")
+            try:
+                with self._opener(request, timeout=self.timeout) as response:
+                    payload = response.read()
+            except urllib.error.HTTPError as exc:  # URLError 하위 — 먼저 잡아 상태코드를 남긴다
+                status = int(exc.code or 0)
+                if status == 401:
+                    if self._reload_token(allowed=reloads_left):
+                        reloads_left -= 1
+                        continue
+                    raise KisCallError(
+                        f"KIS 조회 인증 오류 401 — 토큰 재로드 실패(접근토큰 만료 추정, 스윙 캐시 갱신 필요)",
+                        msg_cd="EGW00123", http_status=401) from exc
+                raise KisCallError(f"KIS 조회 HTTP 오류 {exc.code}: {exc.reason}",
+                                   http_status=status) from exc
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:  # type: ignore[attr-defined]
+                raise QuoteFailed(f"KIS 조회 전송 오류: {exc}") from exc
+            try:
+                data = json.loads(payload.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                raise QuoteFailed(f"KIS 응답이 JSON 이 아닙니다: {exc}") from exc
+            if not isinstance(data, dict):
+                raise QuoteFailed("KIS 응답 형식이 아닙니다.")
+            msg_cd = str(data.get("msg_cd") or "").upper()
+            if msg_cd == "EGW00123":
+                if self._reload_token(allowed=reloads_left):
+                    reloads_left -= 1
+                    continue
+                raise KisCallError(
+                    f"KIS 접근토큰 만료(EGW00123) — 토큰 재로드 실패(msg={data.get('msg1')})",
+                    msg_cd=msg_cd)
+            return data
 
 
 def _hhmm_of(value: str) -> int:
@@ -316,14 +428,48 @@ class RestFeed:
     def _call(self, path: str, tr_id: str, params: Mapping[str, Any]) -> dict:
         return self.transport(self.base_url, path, tr_id, params, None)
 
+    def _require(self, symbol: str) -> str:
+        """유니버스 게이트 — static 이면 기존 화이트리스트 그대로, scanner 면 당일 감시목록까지."""
+        if self.cfg is not None:
+            return require_universe_symbol(self.cfg, symbol)
+        return require_symbol(symbol)
+
     def quote(self, symbol: str) -> Quote:
-        require_symbol(symbol)
+        self._require(symbol)
         return parse_quote(symbol, self._call(PATH_PRICE, TR_PRICE, price_params(symbol)))
 
     def minute_bars(self, symbol: str, hour: str = "153000") -> list[Bar]:
-        require_symbol(symbol)
+        self._require(symbol)
         return parse_minute_bars(symbol, self._call(PATH_MINUTE, TR_MINUTE,
                                                     minute_params(symbol, hour)))
+
+    def minute_bars_since(self, symbol: str, after_hhmm: int = 0, *, hour: str = "153000",
+                          max_calls: int = 4, floor: str = "0900") -> list[Bar]:
+        """**증분** 1분봉 — `after_hhmm` 이후 봉만 모은다(스캐너 감시용, 1콜이 보통).
+
+        기존 `minute_bars_paged` 는 하루 치를 매번 거슬러 올라간다. 이 함수는 현재 시각
+        (`hour`)부터 페이지를 내려가며 마지막 처리 봉(`after_hhmm`)에 닿으면 멈춘다.
+        장 시작 직후·오래 끊긴 뒤에만 추가 페이지가 나간다(최대 `max_calls`).
+        """
+        threshold = max(int(after_hhmm), _hhmm_of(floor) - 1)
+        collected: dict[int, Bar] = {}
+        stamp = str(hour)
+        previous_oldest: int | None = None
+        for _ in range(max(1, int(max_calls))):
+            page = self.minute_bars(symbol, stamp)
+            if not page:
+                break
+            oldest = min(bar.hhmm for bar in page)
+            for bar in page:
+                if int(bar.hhmm) > threshold:
+                    collected[bar.hhmm] = bar
+            if oldest <= threshold + 1:
+                break
+            if previous_oldest is not None and oldest >= previous_oldest:
+                break                        # 같은 페이지 반복 — 무한 호출 방지
+            previous_oldest = oldest
+            stamp = f"{oldest // 100:02d}{oldest % 100:02d}00"
+        return [collected[key] for key in sorted(collected)]
 
     def minute_bars_paged(self, symbol: str, *, max_calls: int = 14,
                           floor: str = "0900") -> list[Bar]:
@@ -351,9 +497,21 @@ class RestFeed:
 
     def daily_bars(self, symbol: str, start: str, end: str) -> list[dict]:
         """종목 일봉 — 반환 키는 네이버 파서와 같다(`date/open/high/low/close/volume`)."""
-        require_symbol(symbol)
+        self._require(symbol)
         return parse_daily_rows(self._call(PATH_DAILY, TR_DAILY,
                                           daily_params(symbol, start, end)), symbol=symbol)
+
+    def rank_volume(self, params: Mapping[str, Any]) -> dict:
+        """거래대금/거래량 순위 원본 응답(GET, 조회 전용). 시장 단위 조회라 종목 게이트 없음."""
+        return self._call(PATH_RANK_VOLUME, TR_RANK_VOLUME, params)
+
+    def rank_fluctuation(self, params: Mapping[str, Any]) -> dict:
+        """등락률 순위 원본 응답(GET, 조회 전용)."""
+        return self._call(PATH_RANK_FLUCTUATION, TR_RANK_FLUCTUATION, params)
+
+    def rank_volume_power(self, params: Mapping[str, Any]) -> dict:
+        """체결강도 상위 원본 응답(GET, 조회 전용 — 기본 꺼짐, volume_power=true 일 때만)."""
+        return self._call(PATH_RANK_VOLUME_POWER, TR_RANK_VOLUME_POWER, params)
 
     def index_daily(self, start: str, end: str, *, index_code: str = "1001") -> list[dict]:
         """지수 일봉(기본 코스닥 1001) — 시장 필터 상태 계산용 조회 전용 호출."""
@@ -363,8 +521,15 @@ class RestFeed:
 
 
 def build_feed(cfg: Config, *, environ: Mapping[str, str] | None = None,
-               opener: Callable[..., Any] | None = None) -> RestFeed:
-    """환경변수 + 스윙 토큰 캐시(읽기 전용)로 조회 피드를 만든다. 토큰이 없으면 QuoteFailed."""
+               opener: Callable[..., Any] | None = None, pacer=None,
+               live_domain: bool = False) -> RestFeed:
+    """환경변수 + 스윙 토큰 캐시(읽기 전용)로 조회 피드를 만든다. 토큰이 없으면 QuoteFailed.
+
+    토큰 재로드 훅(뮤즈 P0 #4): 장중 401·`EGW00123`(토큰 만료)이나 만료 임박(10분 이내)이
+    보이면 env·스윙 토큰 캐시 파일을 **다시 읽어**(발급 POST 없음) 1회 재시도한다. 그래도
+    실패하면 `KisCallError(msg_cd="EGW00123")` 로 오류를 분류해 내보낸다(스캔은 직전 감시
+    목록 유지, 감시 루프는 종료코드 14 로 fail-closed).
+    """
     env = os.environ if environ is None else environ
     token = token_from_env(env) or token_from_swing_cache(cfg.swing_state_path)
     if not token:
@@ -373,8 +538,23 @@ def build_feed(cfg: Config, *, environ: Mapping[str, str] | None = None,
             f"토큰 캐시({cfg.swing_state_path / 'token_cache.json'})가 유효해야 합니다. "
             "v0 는 토큰을 발급하지 않습니다(주문·인증 POST 없음)."
         )
+
+    def reload_token() -> str:
+        return token_from_env(env) or token_from_swing_cache(cfg.swing_state_path)
+
+    def check_token() -> bool:
+        if token_from_env(env):
+            return False
+        return token_cache_needs_refresh(cfg.swing_state_path)
+
     transport = ReadOnlyTransport(app_key=str(env.get("KIS_APP_KEY") or ""),
                                   app_secret=str(env.get("KIS_APP_SECRET") or ""),
-                                  access_token=token, opener=opener)
-    base_url = BASE_URL_LIVE if cfg.env == "live" else BASE_URL_PAPER
+                                  access_token=token, opener=opener,
+                                  token_reloader=reload_token, token_check=check_token)
+    if pacer is not None:
+        from .ratelimit import PacedTransport
+        transport = PacedTransport(transport, pacer)
+    # 순위 API 는 모의투자 미지원 → 스캐너는 실전 도메인 **조회 전용**으로만 호출한다
+    # (live_domain=True. 실주문 잠금은 guard.v0_shadow_gate 가 그대로 막는다).
+    base_url = BASE_URL_LIVE if (live_domain or cfg.env == "live") else BASE_URL_PAPER
     return RestFeed(cfg=cfg, transport=transport, base_url=base_url)

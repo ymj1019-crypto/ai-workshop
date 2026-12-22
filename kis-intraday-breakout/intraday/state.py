@@ -18,8 +18,19 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
+
+try:                     # POSIX 전용 파일 잠금(프로세스가 죽으면 OS 가 자동 해제)
+    import fcntl
+except ImportError:      # pragma: no cover - Windows
+    fcntl = None
+try:                     # Windows 전용
+    import msvcrt
+except ImportError:      # pragma: no cover - POSIX
+    msvcrt = None
 
 from .errors import DuplicateBlocked
 from .exit_rules import Position
@@ -42,6 +53,81 @@ class Store:
     def ensure(self) -> "Store":
         self.dir.mkdir(parents=True, exist_ok=True)
         return self
+
+    # ------------------------------------------------------------ 동시 실행 잠금(P0 #5)
+    @property
+    def run_lock_path(self) -> Path:
+        return self.dir / "run.lock"
+
+    def run_lock_status(self) -> dict:
+        """지금 `run.lock` 에 적힌 내용(읽기 전용, 사람이 보는 용도)."""
+        try:
+            data = json.loads(self.run_lock_path.read_text(encoding="utf-8"))
+            return dict(data) if isinstance(data, dict) else {}
+        except (OSError, json.JSONDecodeError):
+            return {}
+
+    @contextmanager
+    def run_lock(self, mode: str, *, note: str = ""):
+        """static·scanner 가 같은 state/ 를 동시에 쓰지 못하게 한다(뮤즈 P0 #5).
+
+        `state/run.lock` 에 OS 파일 잠금(fcntl.flock / msvcrt.locking)을 비차단으로 잡고
+        PID·모드·시작 시각을 적는다. 다른 프로세스(또는 같은 프로세스의 다른 핸들)가 이미
+        잡고 있으면 `DuplicateBlocked`(종료코드 12). 프로세스가 죽으면 OS 가 잠금을 풀어
+        주므로 남은 잠금 파일 때문에 영구히 막히지 않는다.
+        """
+        self.dir.mkdir(parents=True, exist_ok=True)
+        path = self.run_lock_path
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o644)
+        locked = False
+        try:
+            if fcntl is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    locked = True
+                except OSError:
+                    locked = False
+            elif msvcrt is not None:  # pragma: no cover - Windows
+                try:
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    locked = True
+                except OSError:
+                    locked = False
+            else:  # pragma: no cover - 파일 잠금이 없는 플랫폼
+                raise OSError("이 플랫폼에는 지원되는 파일 잠금(fcntl/msvcrt)이 없습니다.")
+            if not locked:
+                try:
+                    holder = json.loads(Path(path).read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    holder = {}
+                raise DuplicateBlocked(
+                    f"동시 실행 잠금이 이미 잡혀 있습니다: {path.name} "
+                    f"(PID {holder.get('pid', '?')} · 모드 {holder.get('mode', '?')} · "
+                    f"시작 {holder.get('started_at', '?')}) — static 과 scanner 는 같은 state/ 를 "
+                    "동시에 쓰지 않습니다(종료코드 12). 실행 중인 프로세스를 먼저 멈추세요."
+                )
+            payload = {"pid": os.getpid(), "mode": str(mode), "note": str(note or ""),
+                       "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.ftruncate(fd, 0)
+            os.write(fd, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            os.fsync(fd)
+            yield payload
+        finally:
+            if locked:
+                try:
+                    if fcntl is not None:
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                    elif msvcrt is not None:  # pragma: no cover - Windows
+                        os.lseek(fd, 0, os.SEEK_SET)
+                        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                except OSError:
+                    pass
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
     # ------------------------------------------------------------ 락
     def lock_path(self, day: str, key: str = "send") -> Path:
