@@ -53,12 +53,24 @@ class LiveGateTest(unittest.TestCase):
 
 
 class SymbolGuardTest(unittest.TestCase):
-    def test_whitelist_has_two_symbols(self):
-        guards.require_symbol(Config(), "468530")
-        guards.require_symbol(Config(), "445680")
+    def test_whitelist_has_five_symbols(self):
+        for code in ("468530", "445680", "397030", "475830", "141080"):
+            guards.require_symbol(Config(), code)
         with self.assertRaises(guards.SymbolGuardBlocked) as ctx:
             guards.require_symbol(Config(), "005930")
         self.assertEqual(ctx.exception.code, guards.EXIT_SYMBOL_GUARD)
+        self.assertIn("5종목 전용", ctx.exception.message)
+
+    def test_new_bio_symbols_share_same_caps(self):
+        """새 3종목도 종목당 40만·합산 80만 — 1원 초과 차단은 그대로."""
+        cfg = Config()
+        for code in ("397030", "475830", "141080"):
+            guards.require_caps(cfg, symbol=code, plan_amount_krw=400_000, used_total_krw=0)
+            with self.assertRaises(guards.CapExceeded):
+                guards.require_caps(cfg, symbol=code, plan_amount_krw=400_001, used_total_krw=0)
+            guards.require_caps(cfg, symbol=code, plan_amount_krw=400_000, used_total_krw=400_000)
+            with self.assertRaises(guards.CapExceeded):
+                guards.require_caps(cfg, symbol=code, plan_amount_krw=1, used_total_krw=800_000)
 
 
 class CapGuardTest(unittest.TestCase):
