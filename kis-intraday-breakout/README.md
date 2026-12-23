@@ -225,7 +225,14 @@ python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.do
 > **v0 기본값은 `shared_lock_dir: "state"`(자기 폴더)입니다.** 섀도 실행이 스윙의 실제 락을
 > 점유하면 스윙의 실주문을 막아버리기 때문입니다. 위 1번(구조적 동시 보유 차단)은 **실전
 > 단계에서 `shared_lock_dir` 을 `"../kis-protina-curiox/state"` 로 바꾸는 한 줄**로 켜집니다.
+> 파일 하나로 섀도·실전을 나누려면 환경변수 `INTRADAY_SHARED_LOCK_DIR=../kis-protina-curiox/state`
+> 를 섀도 실행에는 넘기지 않고 실전에만 넘기면 됩니다.
 > v0 에서 이미 켜져 있는 것은 2·3번(노출·예산)입니다.
+>
+> **합산 캡 fail-closed(`swing_exposure_strict`)** — 기본 `false` 는 v0 섀도 호환입니다.
+> `true`(또는 환경변수 `INTRADAY_SWING_EXPOSURE_STRICT=1`)면 스윙 state 의 누락·손상·읽기 실패·
+> 비정상 값(음수·비수치·비유한)을 **노출 불명**으로 보고 예산을 0으로 두어 신규 진입을 보류합니다
+> (`Budget.blocked=true`, `blocked_reason="swing_exposure_unknown"`). 실전 승격 전 켜야 합니다.
 
 ## 종료코드
 
@@ -331,9 +338,11 @@ C1~C9·F1~F7 각 조건의 통과/차단, E1~E7 우선순위(E1 > E4 같은 봉)
 - 확인된 동작: 디렉터리 없음 → 0 + 경고 / 파일 JSON 깨짐 → 0 + 경고 +
   `tests/test_state_sleeve.py::test_missing_dir_is_zero_with_warning`·`test_corrupt_position_is_warning`
   이 **현재 동작을 고정**하고 있습니다.
-- **승격 전 보완점**: `state/` 가 없거나 읽기 실패가 있으면 **진입을 막는 fail-closed** 로
-  바꿔야 합니다(`sleeve` 에 `strict=True` 옵션을 두고 `watch`/실전 경로에서 켜기). 지금 바꾸면
-  기존 테스트·섀도 동작이 함께 바뀌므로 **이번 PR 에서는 메모만** 남겼습니다.
+- **반영됨(옵션)**: `Config.swing_exposure_strict`(기본 `false` = 현행 섀도 동작 유지)와 환경변수
+  `INTRADAY_SWING_EXPOSURE_STRICT=1` 을 추가했습니다. `true` 면 `read_swing_exposure()` 의
+  `warnings` 를 노출 불명(`ok=False`)으로 보고 `compute_budget()` 이 예산 0·`blocked=true` 로
+  신규 진입을 보류합니다(기존 `test_missing_dir_is_zero_with_warning`·`test_corrupt_position_is_warning`
+  은 기본 `false` 에서 그대로 통과하며 `StrictExposureTest` 가 fail-closed 를 고정).
 
 ### 2) `config.py:219` — 동시 보유 락 공유가 **기본 OFF**
 
@@ -344,10 +353,10 @@ C1~C9·F1~F7 각 조건의 통과/차단, E1~E7 우선순위(E1 > E4 같은 봉)
 
 - 확인된 동작: `doctor` 가 `공유 락 위치 …/kis-intraday-breakout/state` 와
   `! 공유 락이 이 트랙의 state/ 밖을 가리킵니다` 경고를 출력하는 것으로 확인됩니다.
-- **승격 전 보완점**: 실전 G2 진입 시 `shared_lock_dir` 을 `"../kis-protina-curiox/state"` 로
-  바꿔야 락 공유가 켜집니다. 이때 섀도도 스윙의 락을 점유하게 되므로 **섀도·실전 설정을 따로
-  두는 것**(환경변수 `INTRADAY_SHARED_LOCK_DIR` 등)을 권합니다. 또한 위 1)의 fail-open 과
-  같이 켜야 "락은 잡았는데 예산은 0으로 계산" 같은 어긋남이 생기지 않습니다.
+- **반영됨(옵션)**: 환경변수 `INTRADAY_SHARED_LOCK_DIR` 을 추가해 설정 파일을 바꾸지 않고
+  실행별로 락 위치를 분리할 수 있습니다(빈 값 무시, 셸에서 섀도 실행에만 덜 넘김). 실전 G2 진입 시
+  `INTRADAY_SHARED_LOCK_DIR=../kis-protina-curiox/state` 와 `INTRADAY_SWING_EXPOSURE_STRICT=1` 을
+  **함께** 켜야 "락은 잡았는데 예산은 0으로 계산" 같은 어긋남이 생기지 않습니다.
 
 ## 다음 단계
 

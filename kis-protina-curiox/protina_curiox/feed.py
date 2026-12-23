@@ -26,6 +26,38 @@ MIN_INDEX_BARS = 60
 CLOSE_CONFIRM = time(15, 30)      # 정규장 종가 확정 시각(KST)
 
 
+def previous_session_date(today: date) -> date:
+    """`today` 의 직전 평일(월~금). 휴장일 달력은 없어 주말만 건너뛴다."""
+    ref = today - timedelta(days=1)
+    while ref.weekday() >= 5:
+        ref -= timedelta(days=1)
+    return ref
+
+
+def expected_last_bar_date(now: datetime | None = None) -> str:
+    """지금 시점에 마지막 **확정** 일봉이 가져야 하는 날짜(직전 평일, YYYY-MM-DD)."""
+    moment = now or now_kst()
+    return previous_session_date(moment.date()).isoformat()
+
+
+def ensure_fresh_bars(bars: Sequence[Bar], *, now: datetime | None = None,
+                      what: str = "일봉") -> list[Bar]:
+    """마지막 확정 봉이 직전 거래일(직전 평일)인지 확인한다 — 오래된 봉으로 신호·주문하지 않는다.
+
+    휴장일 달력이 없어 휴장 다음 날은 보수적으로 막힐 수 있다(fail-closed). 봉은 그대로 돌려준다.
+    """
+    if not bars:
+        raise QuoteFailed(f"{what} 이 비어 있습니다 — 봉 신선도 확인 불가(종료코드 14).")
+    expected = expected_last_bar_date(now)
+    last = str(bars[-1].date)
+    if last != expected:
+        raise QuoteFailed(
+            f"{what} 마지막 확정 봉이 {last} 입니다 — 직전 거래일 {expected} 기준으로 "
+            "오래되었거나 비정상입니다(신선도 가드, 종료코드 14)."
+        )
+    return list(bars)
+
+
 # ---------------------------------------------------------------- 정규화
 def _num(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
@@ -202,6 +234,7 @@ class LiveFeed:
                 raise QuoteFailed(
                     f"{symbol} 일봉 {len(bars)}개 — 최소 {MIN_BARS}개가 필요합니다({exc})."
                 ) from exc
+            ensure_fresh_bars(bars, what=f"{symbol} 일봉")
             self._prices[symbol] = bars
         return self._prices[symbol]
 
@@ -209,8 +242,11 @@ class LiveFeed:
         if self._market is None:
             rows = self.client.index_bars(self.cfg.market_symbol,
                                           sessions=MIN_INDEX_BARS + 20)
-            self._market = trim_unconfirmed(normalize_index_rows(
+            market = trim_unconfirmed(normalize_index_rows(
                 rows, symbol=self.cfg.market_symbol))
+            if market:
+                ensure_fresh_bars(market, what="지수 일봉")
+            self._market = market
         return self._market
 
     def quote(self, symbol: str) -> Quote:

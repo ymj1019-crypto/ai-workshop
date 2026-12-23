@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -304,6 +305,11 @@ class TokenCache:
         }
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        # 토큰 파일은 소유자만 읽을 수 있게(0600) — POSIX. Windows 에서는 읽기전용 비트만 의미.
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
         tmp.replace(self.path)
 
     def clear(self) -> None:

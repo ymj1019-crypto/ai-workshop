@@ -168,15 +168,39 @@ def dd_max_positions(dd_pct, params=None):
     return dict(DEFAULTS, **(params or {}))["max_positions"]
 
 
+def is_cold_start(day_pnl_pct=None, week_pnl_pct=None, dd_pct=None):
+    """손익·DD 관측값이 모두 None 인 '초기(관측 전)' 상태인지."""
+    return day_pnl_pct is None and week_pnl_pct is None and dd_pct is None
+
+
 def entry_gate(*, day_pnl_pct=None, week_pnl_pct=None, loss_streak=0,
                dd_pct=None, sector=None, positions=None, params=None):
     """신규 진입 직전 종합 판정. 하나라도 막으면 allowed=False.
 
-    반환: {"allowed": bool, "multiplier": float, "max_positions": int, "reasons": [str, ...]}
+    **콜드스타트 분리**: 일간·주간 손익과 DD 가 모두 None 이면(시스템 초기·첫 관측 전)
+    이를 '당일 손익 미확인'·'주 손익 미확인'·'DD 0% 중단' 등 차단 사유 4개로 만들지 않고
+    `cold_start=True` 인 중립 초기 상태(multiplier 1.0, 정상 슬롯)로 따로 반환한다.
+    손익·DD 중 하나라도 관측값이 오면 기존 게이트를 그대로 적용한다(미관측 입력은 차단).
+
+    반환: {"allowed": bool, "cold_start": bool, "multiplier": float, "max_positions": int,
+           "reasons": [str, ...], "note": str}
     """
     p = dict(DEFAULTS, **(params or {}))
     positions = positions or []
     reasons = []
+
+    if is_cold_start(day_pnl_pct, week_pnl_pct, dd_pct):
+        note = "초기(관측 전) — 일간·주간 손익·DD 미관측, 중립 기준 적용"
+        ls = loss_streak_gate(loss_streak, p)
+        if not ls["allowed"]:
+            reasons.append(ls["reason"])
+        if sector is not None and not sector_cap_ok(sector, positions, p):
+            reasons.append("섹터 상한(%s) 초과: %s" % (p["sector_max_names"], sector))
+        max_pos = dd_max_positions(0.0, p)
+        if len(positions) >= max_pos:
+            reasons.append("슬롯 가득(%d/%d)" % (len(positions), max_pos))
+        return {"allowed": not reasons, "cold_start": True, "multiplier": 1.0,
+                "max_positions": max_pos, "reasons": reasons, "note": note}
 
     d = daily_entry_gate(day_pnl_pct, p)
     if not d["allowed"]:
@@ -196,8 +220,8 @@ def entry_gate(*, day_pnl_pct=None, week_pnl_pct=None, loss_streak=0,
     if len(positions) >= max_pos:
         reasons.append("슬롯 가득(%d/%d)" % (len(positions), max_pos))
 
-    return {"allowed": not reasons, "multiplier": mult,
-            "max_positions": max_pos, "reasons": reasons}
+    return {"allowed": not reasons, "cold_start": False, "multiplier": mult,
+            "max_positions": max_pos, "reasons": reasons, "note": ""}
 
 
 def apply_multiplier(size, multiplier):

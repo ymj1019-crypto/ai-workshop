@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""kis-protina-curiox 실행기 — 프로티나(468530) + 큐리옥스바이오시스템즈(445680) 2종목 전용.
+"""kis-protina-curiox 실행기 — 코스닥 바이오 5종목 전용
+(프로티나 468530 · 큐리옥스 445680 · 에이프릴바이오 397030 · 오름테라퓨틱 475830 · 리가켐바이오 141080).
 
 두 가지 실행 모드
   * **섀도/계획(기본)**: `DRY_RUN=true`(기본) · `ALLOW_LIVE` 없음 → 주문 0건.
@@ -46,7 +47,10 @@ from protina_curiox.config import (  # noqa: E402
 from protina_curiox.indicators import Bar, BarError, atr_series, ma_series  # noqa: E402
 from protina_curiox.kis import KisClient, NoTransport  # noqa: E402
 
-DEFAULT_PRICES = [str(_HERE / "sample" / f"{code}_20261210.json") for code in SYMBOLS]
+# 기본 오프라인 샘플은 저장소에 실제 파일이 있는 종목만 쓴다(새 3종목 샘플은 아직 없음 → NO_DATA 로
+# 표시되고, 실데이터는 `--source live` 로 조회한다). 화이트리스트 자체는 SYMBOLS 5종목 전부다.
+DEFAULT_PRICES = [str(_HERE / "sample" / f"{code}_20261210.json")
+                  for code in SYMBOLS if (_HERE / "sample" / f"{code}_20261210.json").exists()]
 DEFAULT_MARKET = str(_HERE / "sample" / "kosdaq_20261210.json")
 
 SHADOW_NOTICE = "섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)"
@@ -165,7 +169,7 @@ def print_plan(cfg: Config, decision, entry_plan, *, budget: float | None = None
 
 def print_portfolio(cfg: Config, decisions: dict, positions: dict, exposure: dict,
                     total_exposure: float) -> None:
-    print(f"=== 2종목 현황 — {cfg.cap_mode} 모드 (종목당 상한 {cfg.effective_per_symbol_cap:,.0f}원 / "
+    print(f"=== {len(cfg.symbols)}종목 현황 — {cfg.cap_mode} 모드 (종목당 상한 {cfg.effective_per_symbol_cap:,.0f}원 / "
           f"합산 상한 {cfg.effective_total_cap:,.0f}원) ===")
     for code in cfg.symbols:
         decision = decisions.get(code)
@@ -644,6 +648,13 @@ def cmd_send(cfg: Config, args) -> int:
                 print(f"  payload {payload['tr_id']} {payload['body']}")
         print(f"[차단] {NO_CREDS_NOTICE}")
         return guards.EXIT_TRANSPORT_UNKNOWN
+    # send 경로에는 watch 루프의 세션 검사가 따로 없다 — 실주문 직전에 장 시간(평일 09:05~15:20)을
+    # 다시 확인해 주말·장외 주문 시도를 막는다.
+    moment = kis.now_kst()
+    if not in_session(moment):
+        print(f"[차단] 장 시간(평일 09:05~15:20 KST)이 아닙니다({moment:%Y-%m-%d %H:%M}) — "
+              "실주문을 보내지 않습니다(주문 0건).")
+        return guards.EXIT_OUTSIDE_SESSION
     return _send_buys(cfg, store, day, client, plans, total_exposure, feed_obj)
 
 
@@ -863,11 +874,18 @@ def enforce_live_cli_guards(cfg: Config, args, *, default_config: str | None = N
     * `--day`    : 오늘(KST)만. 다른 날짜는 당일 락·장부를 비켜 가 중복 주문을 연다.
     * `--config` : 기본 `config.json` 만. 남의 state_dir·설정으로 갈아타지 못하게 한다.
     * `--no-market-filter`·`--allow-breakout` : 거부(설정 파일로만 바꾼다).
+    * `--force`  : 거부. 장 시간(평일 09:05~15:20 KST) 밖 감시를 강제 실행해 주말·장외 주문
+                   경로로 들어가는 것을 막는다.
 
     섀도/계획 실행(DRY_RUN=true, 잠금 닫힘)은 그대로 쓸 수 있다 — 재현·검증이 그 모드의 일이다.
     """
     if not live_intent(cfg):
         return
+    if getattr(args, "force", False):
+        raise ConfigError(
+            "실전 모드에서는 --force 를 쓸 수 없습니다 — 평일 09:05~15:20(KST) 장 시간 밖에 "
+            "감시를 강제 실행하면 주말·장외 주문 시도 경로가 열립니다."
+        )
     today = state_mod.today_kst()
     day = getattr(args, "day", None)
     if day and str(day) != today:
@@ -895,13 +913,13 @@ COMMANDS = ("plan", "portfolio", "status", "eval", "send", "watch")
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kis-protina-curiox",
-                                     description="프로티나·큐리옥스 2종목 전용 계획기/실행기")
+                                     description="코스닥 바이오 5종목 전용 계획기/실행기")
     parser.add_argument("--config", default=str(_HERE / "config.json"), help="config.json 경로")
     sub = parser.add_subparsers(dest="command")
 
     def common(p):
         p.add_argument("--prices", action="append", default=None,
-                       help="일봉 JSON 경로(여러 번 지정 가능, 기본: sample 2종목)")
+                       help="일봉 JSON 경로(여러 번 지정 가능, 기본: sample 보유 종목)")
         p.add_argument("--market", default=DEFAULT_MARKET, help="코스닥 지수 일봉 JSON")
         p.add_argument("--source", default="sample", choices=["sample", "live"],
                        help="데이터 소스 — sample(기본, 오프라인) 또는 live(KIS 조회)")
@@ -918,7 +936,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--strict", action="store_true", help="차단 시에도 종료코드 반환")
     p_plan.set_defaults(func=cmd_plan)
 
-    p_port = sub.add_parser("portfolio", help="2종목 현황 한 화면")
+    p_port = sub.add_parser("portfolio", help="5종목 현황 한 화면")
     common(p_port)
     p_port.set_defaults(func=cmd_portfolio)
 

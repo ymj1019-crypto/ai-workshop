@@ -1,4 +1,4 @@
-"""kis-protina-curiox — 프로티나(468530) + 큐리옥스(445680) 전용 매매기.
+"""kis-protina-curiox — 코스닥 바이오 5종목(프로티나·큐리옥스·에이프릴바이오·오름테라퓨틱·리가켐바이오) 전용 매매기.
 
 이 패키지는 **기존 매매 코드(kis-trader-v3, kis-us-dual-mom, us-swing-backtest)와
 코드·설정·상태·로그를 공유하지 않는다.**

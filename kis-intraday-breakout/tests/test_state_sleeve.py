@@ -214,5 +214,108 @@ class ExposureTest(TempCase):
         self.assertTrue(exposure.warnings)
 
 
+class StrictExposureTest(TempCase):
+    """swing_exposure_strict=True — 스윙 노출 불명이면 합산 캡 fail-closed."""
+
+    def setUp(self):
+        super().setUp()
+        self.swing = self.cfg.swing_state_path
+        self.swing.mkdir(parents=True, exist_ok=True)
+        self.store = Store(self.cfg.state_path).ensure()
+        self.cfg.swing_exposure_strict = True
+
+    def test_healthy_exposure_is_ok(self):
+        (self.swing / "position-468530.json").write_text(
+            json.dumps({"symbol": "468530", "qty": 2, "avg_price": 70_000}), encoding="utf-8")
+        exposure = read_swing_exposure(self.swing, ("468530",), DAY)
+        self.assertTrue(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store, exposure)
+        self.assertFalse(budget.blocked)
+        self.assertAlmostEqual(budget.budget_krw, 260_000)
+
+    def test_strict_blocks_when_dir_missing(self):
+        missing = self.tmp / "nope"
+        exposure = read_swing_exposure(missing, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store, exposure)
+        self.assertTrue(budget.blocked)
+        self.assertEqual(budget.blocked_reason, "swing_exposure_unknown")
+        self.assertEqual(budget.budget_krw, 0.0)
+
+    def test_strict_blocks_when_position_corrupt(self):
+        (self.swing / "position-468530.json").write_text("{bad json", encoding="utf-8")
+        exposure = read_swing_exposure(self.swing, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertTrue(budget.blocked)
+        self.assertEqual(budget.budget_krw, 0.0)
+
+    def test_strict_blocks_when_path_not_dir(self):
+        file_path = self.tmp / "not-a-dir"
+        file_path.write_text("x", encoding="utf-8")
+        exposure = read_swing_exposure(file_path, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store, exposure)
+        self.assertTrue(budget.blocked)
+
+    def test_strict_blocks_on_negative_qty(self):
+        (self.swing / "position-468530.json").write_text(
+            json.dumps({"symbol": "468530", "qty": -5, "avg_price": 70_000}), encoding="utf-8")
+        exposure = read_swing_exposure(self.swing, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        self.assertTrue(any("비정상 값" in w for w in exposure.warnings))
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertTrue(budget.blocked)
+
+    def test_strict_blocks_on_non_numeric_amount(self):
+        (self.swing / f"orders-{DAY}.jsonl").write_text(
+            json.dumps({"symbol": "445680", "side": "buy", "state": "sent",
+                        "amount_krw": "nan?"}) + "\n", encoding="utf-8")
+        exposure = read_swing_exposure(self.swing, ("445680",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "445680", DAY, self.store)
+        self.assertTrue(budget.blocked)
+
+    def test_strict_blocks_on_infinite_price(self):
+        (self.swing / "position-468530.json").write_text(
+            json.dumps({"symbol": "468530", "qty": 1, "avg_price": "Infinity"}),
+            encoding="utf-8")
+        exposure = read_swing_exposure(self.swing, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertTrue(budget.blocked)
+
+    def test_strict_blocks_on_unreadable_journal(self):
+        (self.swing / f"orders-{DAY}.jsonl").mkdir()
+        exposure = read_swing_exposure(self.swing, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertTrue(budget.blocked)
+
+    def test_strict_blocks_on_malformed_journal_row(self):
+        (self.swing / f"orders-{DAY}.jsonl").write_text("not-json\n", encoding="utf-8")
+        exposure = read_swing_exposure(self.swing, ("468530",), DAY)
+        self.assertFalse(exposure.ok)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertTrue(budget.blocked)
+
+    def test_strict_flag_off_keeps_legacy(self):
+        self.cfg.swing_exposure_strict = False
+        missing = self.tmp / "nope"
+        budget = compute_budget(self.cfg, "468530", DAY, self.store,
+                                read_swing_exposure(missing, ("468530",), DAY))
+        self.assertFalse(budget.blocked)
+        self.assertAlmostEqual(budget.budget_krw, 400_000)
+
+    def test_strict_with_existing_own_usage_also_blocked(self):
+        self.store.record_order(DAY, {"symbol": "468530", "state": "filled",
+                                      "amount_krw": 100_000})
+        missing = self.tmp / "nope"
+        budget = compute_budget(self.cfg, "468530", DAY, self.store,
+                                read_swing_exposure(missing, ("468530",), DAY))
+        self.assertTrue(budget.blocked)
+        self.assertEqual(budget.budget_krw, 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

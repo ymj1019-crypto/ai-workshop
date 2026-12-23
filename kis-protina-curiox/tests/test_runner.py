@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -69,6 +70,17 @@ class PortfolioCliTest(unittest.TestCase):
         """모든 주요 출력 첫 줄에 섀도/계획 전용 문구가 있어야 한다."""
         _code, out, _err = run([])
         self.assertIn("[모드] 섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)", out)
+
+    def test_default_lists_all_five_symbols_and_keeps_caps(self):
+        code, out, _err = run([])
+        self.assertEqual(code, 0)
+        for name, symbol in (("에이프릴바이오", "397030"), ("오름테라퓨틱", "475830"),
+                             ("리가켐바이오", "141080")):
+            self.assertIn(f"{name}({symbol})", out)
+        # 기존 샘플이 없는 새 3종목은 NO_DATA 로 표시(가짜 샘플을 만들지 않는다)
+        self.assertEqual(out.count("신호 NO_DATA"), 3)
+        self.assertIn("종목당 상한 400,000원", out)
+        self.assertIn("합산 상한 800,000원", out)
 
 
 class PlanCliTest(unittest.TestCase):
@@ -166,8 +178,10 @@ class SendCliTest(unittest.TestCase):
             argv = ["send", "--source", "live", "--symbol", "468530",
                     "--as-of", "2026-12-09", "--no-market-filter"]
             creds_env = {"KIS_APP_KEY": "k", "KIS_APP_SECRET": "s", "KIS_CANO": "1"}
+            in_session = datetime.datetime(2026, 12, 10, 10, 0, tzinfo=runner.kis.KST)
             with mock.patch.dict(os.environ, creds_env, clear=True), \
                     mock.patch.object(runner, "build_feed", sample), \
+                    mock.patch.object(runner.kis, "now_kst", lambda: in_session), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
                 code, out, _err = run_cmd(cfg, argv)
                 self.assertEqual(code, 0, out)
@@ -183,6 +197,7 @@ class SendCliTest(unittest.TestCase):
             # 같은 조건으로 다시 돌려도 당일 락·장부 때문에 두 번 나가지 않는다
             with mock.patch.dict(os.environ, creds_env, clear=True), \
                     mock.patch.object(runner, "build_feed", sample), \
+                    mock.patch.object(runner.kis, "now_kst", lambda: in_session), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
                 code, out, _err = run_cmd(cfg, argv)
                 self.assertEqual(code, guards.EXIT_OK)

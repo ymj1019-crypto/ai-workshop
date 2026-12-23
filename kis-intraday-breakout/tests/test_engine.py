@@ -265,6 +265,18 @@ class FillAndLockTest(TempCase):
         self.assertEqual(engine.circuit.lock_blocks, 1)
         self.assertEqual(engine.circuit.entries, 0)
 
+    def test_strict_unknown_swing_exposure_blocks_entry(self):
+        # swing-state 디렉터리가 없는 상태(노출 불명)에서 strict 면 진입이 보류된다
+        self.assertFalse(self.cfg.swing_state_path.exists())
+        self.cfg.swing_exposure_strict = True
+        engine, events = run_day(self.cfg, self.sample, DAY_WIN, self.store)
+        self.assertEqual(kinds(events, "entry"), [])
+        minute = [event for event in kinds(events, "minute") if event.get("reason") == "CAP"]
+        self.assertTrue(minute)
+        self.assertTrue(minute[0]["budget"]["blocked"])
+        self.assertEqual(minute[0]["budget"]["blocked_reason"], "swing_exposure_unknown")
+        self.assertFalse(engine.exposure.ok)
+
     def test_budget_consumed_by_swing_blocks_entry(self):
         swing = self.cfg.swing_state_path
         swing.mkdir(parents=True, exist_ok=True)

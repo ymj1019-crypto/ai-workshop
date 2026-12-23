@@ -16,6 +16,7 @@ v0(섀도)의 `shared_lock_dir` 기본값은 **자기 `state/`** 다. 섀도 실
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -34,13 +35,31 @@ class SwingExposure:
     files: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
 
+    @property
+    def ok(self) -> bool:
+        """노출을 확정할 수 있었는가 — 경고(누락·손상·읽기 실패·비정상 값)가 하나라도 있으면 불명."""
+        return not self.warnings
+
     def get(self, symbol: str) -> float:
         return float(self.by_symbol.get(str(symbol), 0.0))
 
     def to_dict(self) -> dict:
         return {"by_symbol": {k_: round(v) for k_, v in self.by_symbol.items()},
                 "total": round(self.total), "files": list(self.files),
-                "warnings": list(self.warnings)}
+                "ok": self.ok, "warnings": list(self.warnings)}
+
+
+def _nonneg_number(value, *, label: str, warnings: list[str]) -> float | None:
+    """0 이상의 유한한 수인지 검사한다. 아니면 경고를 남기고 None."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        warnings.append(f"비정상 값: {label} = {value!r}")
+        return None
+    if not math.isfinite(number) or number < 0:
+        warnings.append(f"비정상 값: {label} = {value!r}")
+        return None
+    return number
 
 
 def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(SYMBOLS),
@@ -50,6 +69,10 @@ def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(
     * 포지션 파일: `qty × avg_price` (이월 보유 포함 — 스윙은 20일 보유한다).
     * 당일 장부: `side=buy` 이고 `state in SENT_STATES` 인 줄의 `amount_krw`.
     * 종목별로 둘 중 **큰 값**을 쓴다(포지션이 아직 파일에 안 생긴 순간에도 이중 계산이 없다).
+
+    누락·손상·읽기 실패·비정상 값은 `warnings` 에 남고 `ok=False` 가 된다. 이 상태를
+    `compute_budget` 이 어떻게 다루는지는 `Config.swing_exposure_strict` 가 정한다
+    (True = fail-closed, 예산 0으로 신규 진입 보류 / False = v0 섀도 호환, 사용액 0으로 계산).
     """
     base = Path(state_dir)
     warnings: list[str] = []
@@ -60,26 +83,43 @@ def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(
         warnings.append(f"스윙 state 디렉터리가 없습니다: {base} — 스윙 사용액 0으로 계산")
         return SwingExposure(by_symbol={s: 0.0 for s in symbols}, total=0.0, files=(),
                              warnings=tuple(warnings))
+    if not base.is_dir():
+        warnings.append(f"스윙 state 경로가 디렉터리가 아닙니다: {base} — 스윙 사용액 0으로 계산")
+        return SwingExposure(by_symbol={s: 0.0 for s in symbols}, total=0.0, files=(),
+                             warnings=tuple(warnings))
 
     position_amount: dict[str, float] = {}
     for path in sorted(base.glob("position-*.json")):
         code = path.stem.replace("position-", "")
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             warnings.append(f"포지션 파일을 읽지 못했습니다: {path.name} ({exc})")
             continue
-        qty = float(data.get("qty") or 0)
-        price = float(data.get("avg_price") or data.get("entry_price") or 0)
-        position_amount[code] = max(position_amount.get(code, 0.0), qty * price)
+        if not isinstance(data, dict):
+            warnings.append(f"포지션 파일 형식 오류: {path.name}")
+            continue
+        qty = _nonneg_number(data.get("qty"), label=f"{path.name}.qty", warnings=warnings)
+        price_value = data.get("avg_price")
+        if price_value is None:
+            price_value = data.get("entry_price")
+        price = _nonneg_number(price_value, label=f"{path.name}.avg_price", warnings=warnings)
         files.append(path.name)
+        if qty is None or price is None:
+            continue
+        position_amount[code] = max(position_amount.get(code, 0.0), qty * price)
 
     order_amount: dict[str, float] = {}
     if day:
         journal = base / f"orders-{day}.jsonl"
         if journal.exists():
             files.append(journal.name)
-            for line in journal.read_text(encoding="utf-8").splitlines():
+            try:
+                text = journal.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as exc:
+                warnings.append(f"장부 파일을 읽지 못했습니다: {journal.name} ({exc})")
+                text = ""
+            for line in text.splitlines():
                 line = line.strip()
                 if not line:
                     continue
@@ -88,6 +128,9 @@ def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(
                 except json.JSONDecodeError:
                     warnings.append(f"장부 줄을 읽지 못했습니다: {journal.name}")
                     continue
+                if not isinstance(row, dict):
+                    warnings.append(f"장부 줄 형식 오류: {journal.name}")
+                    continue
                 if row.get("state") not in SENT_STATES:
                     continue
                 side = str(row.get("side") or "buy")
@@ -95,8 +138,13 @@ def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(
                     continue
                 code = str(row.get("symbol") or "")
                 if not code:
+                    warnings.append(f"장부 줄에 symbol 이 없습니다: {journal.name}")
                     continue
-                order_amount[code] = order_amount.get(code, 0.0) + float(row.get("amount_krw") or 0)
+                amount = _nonneg_number(row.get("amount_krw"),
+                                        label=f"{journal.name}.amount_krw", warnings=warnings)
+                if amount is None:
+                    continue
+                order_amount[code] = order_amount.get(code, 0.0) + amount
 
     for code in set(symbols) | set(position_amount) | set(order_amount):
         by_symbol[code] = max(position_amount.get(code, 0.0), order_amount.get(code, 0.0))
@@ -115,6 +163,8 @@ class Budget:
     swing_total_krw: float = 0.0
     own_symbol_krw: float = 0.0
     own_total_krw: float = 0.0
+    blocked: bool = False
+    blocked_reason: str = ""
 
     def to_dict(self) -> dict:
         return {"symbol": self.symbol, "budget_krw": round(self.budget_krw),
@@ -123,16 +173,30 @@ class Budget:
                 "swing_symbol_krw": round(self.swing_symbol_krw),
                 "swing_total_krw": round(self.swing_total_krw),
                 "own_symbol_krw": round(self.own_symbol_krw),
-                "own_total_krw": round(self.own_total_krw)}
+                "own_total_krw": round(self.own_total_krw),
+                "blocked": self.blocked, "blocked_reason": self.blocked_reason}
 
 
 def compute_budget(cfg: Config, symbol: str, day: str, own: Store,
-                   swing: SwingExposure | None = None) -> Budget:
-    """`min(40만 − 그 종목 사용액, 80만 − 합산 사용액)` (설계 부록 A)."""
+                   swing: SwingExposure | None = None, *,
+                   strict: bool | None = None) -> Budget:
+    """`min(40만 − 그 종목 사용액, 80만 − 합산 사용액)` (설계 부록 A).
+
+    `strict`(기본은 `cfg.swing_exposure_strict`)가 True 이고 스윙 노출을 확정할 수 없으면
+    (`swing.ok is False`) 예산을 0으로 두고 `blocked=True` 로 표시해 신규 진입을 보류한다.
+    fail-open 상태에서 80만 합산 상한이 깨지는 경로를 막는 것이 목적이다.
+    """
     symbol = str(symbol)
     swing = swing or read_swing_exposure(cfg.swing_state_path, cfg.symbols, day)
     own_symbol = own.symbol_totals(day, symbol).amount_krw
     own_total = own.daily_totals(day).amount_krw
+    use_strict = bool(getattr(cfg, "swing_exposure_strict", False)) if strict is None else bool(strict)
+
+    if use_strict and not swing.ok:
+        return Budget(symbol=symbol, budget_krw=0.0, per_symbol_left=0.0, total_left=0.0,
+                      swing_symbol_krw=swing.get(symbol), swing_total_krw=swing.total,
+                      own_symbol_krw=own_symbol, own_total_krw=own_total,
+                      blocked=True, blocked_reason="swing_exposure_unknown")
 
     per_symbol_used = swing.get(symbol) + own_symbol
     total_used = swing.total + own_total

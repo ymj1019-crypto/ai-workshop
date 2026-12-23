@@ -194,6 +194,27 @@ class PathTest(TempCase):
         cfg = config_mod.load_config(None, {"INTRADAY_SWING_STATE_DIR": "/tmp/x"})
         self.assertEqual(cfg.swing_state_dir, "/tmp/x")
 
+    def test_env_overrides_shared_lock_dir(self):
+        cfg = config_mod.load_config(None, {"INTRADAY_SHARED_LOCK_DIR": "../swing/state"})
+        self.assertEqual(cfg.shared_lock_dir, "../swing/state")
+        # 빈 값은 무시하고 기본값 유지
+        cfg2 = config_mod.load_config(None, {"INTRADAY_SHARED_LOCK_DIR": "  "})
+        self.assertEqual(cfg2.shared_lock_dir, "state")
+
+    def test_swing_exposure_strict_default_false_and_env(self):
+        cfg = config_mod.load_config(None, {})
+        self.assertFalse(cfg.swing_exposure_strict)
+        cfg2 = config_mod.load_config(None, {"INTRADAY_SWING_EXPOSURE_STRICT": "1"})
+        self.assertTrue(cfg2.swing_exposure_strict)
+
+    def test_swing_exposure_strict_from_file(self):
+        path = self.tmp / "config.json"
+        path.write_text(json.dumps({"swing_exposure_strict": True}), encoding="utf-8")
+        cfg = config_mod.load_config(path, {})
+        self.assertTrue(cfg.swing_exposure_strict)
+        cfg2 = config_mod.load_config(path, {"INTRADAY_SWING_EXPOSURE_STRICT": "false"})
+        self.assertFalse(cfg2.swing_exposure_strict)
+
     def test_symbol_guard(self):
         self.assertEqual(config_mod.require_symbol("468530"), "468530")
         with self.assertRaises(ConfigError):

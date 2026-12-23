@@ -807,5 +807,91 @@ class TestRisk(unittest.TestCase):
         self.assertEqual(risk.apply_multiplier(size, 0.0)["qty"], 0)
 
 
+# ---------------- 주의급 결함 6건 보완 회귀 테스트 ----------------
+class TestWarningDefects(unittest.TestCase):
+    def test_1_empty_response_is_not_ok(self):
+        self.assertEqual(scanner.classify_response(None), "error")
+        self.assertEqual(scanner.classify_response({}), "error")
+        self.assertEqual(scanner.classify_response({"msg_cd": "OK"}), "error")   # rt_cd 누락
+        self.assertEqual(scanner.classify_response({"rt_cd": ""}), "error")
+        self.assertEqual(scanner.classify_response({"rt_cd": None}), "error")
+        self.assertEqual(scanner.classify_response({"rt_cd": "0"}), "ok")
+        self.assertEqual(scanner.classify_response({"rt_cd": "0", "msg_cd": "MCA05918"}), "empty")
+        self.assertEqual(scanner.classify_response({"msg_cd": "EGW00201"}), "retry")
+        with self.assertRaises(scanner.KisError):
+            scanner.check_response(None)
+
+    def test_2_score_reachable_without_strength(self):
+        s = sv3.score_candidate(sector_mom20=15, rs20=-15, vol_mult=2.0,
+                                tday_rltv=None, flow_days=1.5, trend_ok=True)
+        self.assertIn("strength", s["missing"])
+        self.assertEqual(s["available_weight"], 85.0)
+        self.assertGreaterEqual(s["total"], 60.0)      # 체결강도 없이도 합격선 도달
+        self.assertTrue(sv3.score_passes(s["total"]))
+        full = sv3.score_candidate(sector_mom20=30, rs20=-30, vol_mult=3.0,
+                                   tday_rltv=120, flow_days=3, trend_ok=True)
+        self.assertEqual(full["missing"], [])
+        self.assertAlmostEqual(full["total"], 100.0)
+
+    def test_3_cold_start_is_separate_state(self):
+        res = risk.entry_gate()
+        self.assertTrue(res["cold_start"])
+        self.assertTrue(res["allowed"], res)
+        self.assertEqual(res["multiplier"], 1.0)
+        self.assertEqual(res["max_positions"], 5)
+        self.assertEqual(res["reasons"], [])
+        self.assertIn("초기", res["note"])
+        # 관측값이 하나라도 None 이면 기존처럼 차단
+        partial = risk.entry_gate(day_pnl_pct=None, week_pnl_pct=0.0, dd_pct=-1.0)
+        self.assertFalse(partial["cold_start"])
+        self.assertFalse(partial["allowed"])
+        # 콜드스타트라도 연패·슬롯·섹터 상한은 그대로 막는다
+        self.assertFalse(risk.entry_gate(loss_streak=5)["allowed"])
+        self.assertFalse(risk.entry_gate(positions=[{"sector": "x"}] * 5)["allowed"])
+
+    def test_4_60_bars_aligns_with_min_history(self):
+        self.assertEqual(scanner.MIN_HISTORY_DAYS, 60)
+        bars = path_bars()[-60:]
+        self.assertEqual(len(bars), 60)
+        res = sv3.strategy_b_signal(bars, rising_index(), 5.0, regime="normal")
+        self.assertFalse(any("일봉 이력 부족" in r for r in res["reasons"]), res["reasons"])
+        short = sv3.strategy_b_signal(bars[-59:], rising_index(), 5.0, regime="normal")
+        self.assertTrue(any("일봉 이력 부족" in r for r in short["reasons"]), short["reasons"])
+
+    def test_5_short_index_is_explicit_data_error(self):
+        regime = sv3.market_regime(make_bars([100] * 5))
+        self.assertEqual(regime["state"], "caution")     # 안전하게 진입은 막되
+        self.assertEqual(regime["code"], sv3.INDEX_HISTORY_SHORT)
+        self.assertTrue(regime["data_insufficient"])
+        self.assertEqual(regime["bars"], 5)
+        res = sv3.strategy_b_signal(path_bars(), rising_index(), 5.0, regime=regime)
+        self.assertFalse(res["signal"])
+        self.assertIn(sv3.INDEX_HISTORY_SHORT, res["reasons"][0])
+        normal = sv3.market_regime(rising_index(40))
+        self.assertEqual(normal["code"], "NORMAL")
+        self.assertFalse(normal["data_insufficient"])
+
+    def test_6_etf_metadata_none_is_not_zero(self):
+        bare = sector.EtfInfo(code="396500", name="TIGER 반도체TOP10")
+        self.assertEqual(sector.etf_missing_metadata(bare),
+                         ["aum_eok", "avg_turnover_eok", "spread_pct", "premium_pct"])
+        check = sector.etf_filter_check(bare)
+        self.assertFalse(check["ok"])
+        self.assertFalse(check["metadata_complete"])
+        self.assertTrue(any("미확인" in r for r in check["reasons"]))
+        self.assertFalse(any("AUM 미달" in r for r in check["reasons"]))
+        zero = sector.EtfInfo(code="396500", name="TIGER 반도체TOP10", product="ETF",
+                              kind="국내주식형", aum_eok=0.0, avg_turnover_eok=0.0,
+                              spread_pct=0.0, premium_pct=0.0)
+        self.assertTrue(any("AUM 미달" in r for r in sector.etf_filter_reasons(zero)))
+        full = sector.EtfInfo(code="396500", name="TIGER 반도체TOP10", product="ETF",
+                              kind="국내주식형", aum_eok=5_000, avg_turnover_eok=200,
+                              spread_pct=0.1, premium_pct=0.1)
+        check_full = sector.etf_filter_check(full)
+        self.assertTrue(check_full["ok"])
+        self.assertTrue(check_full["metadata_complete"])
+        self.assertEqual(check_full["missing"], [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -40,10 +40,21 @@ class DefaultSafetyTest(unittest.TestCase):
         self.assertEqual(HARD_CAP_TOTAL_KRW, 800_000)
         self.assertEqual(HARD_CAP_TOTAL_KRW, HARD_CAP_PER_SYMBOL_KRW * 2)
 
-    def test_symbol_whitelist_is_two(self):
+    def test_symbol_whitelist_is_five(self):
         cfg = load_config(None, env={})
-        self.assertEqual(set(cfg.symbols), {"468530", "445680"})
+        self.assertEqual(set(cfg.symbols), {"468530", "445680", "397030", "475830", "141080"})
         self.assertEqual(SYMBOLS["445680"], "큐리옥스바이오시스템즈")
+        self.assertEqual(SYMBOLS["397030"], "에이프릴바이오")
+        self.assertEqual(SYMBOLS["475830"], "오름테라퓨틱")
+        self.assertEqual(SYMBOLS["141080"], "리가켐바이오")
+
+    def test_three_bio_symbols_added_without_raising_caps(self):
+        """코스닥 바이오 3종목 추가 — 종목당 40만·합산 80만 하드캡은 그대로(올리지 않는다)."""
+        cfg = load_config(None, env={})
+        self.assertEqual(HARD_CAP_PER_SYMBOL_KRW, 400_000)
+        self.assertEqual(HARD_CAP_TOTAL_KRW, 800_000)
+        self.assertEqual(cfg.effective_total_cap, 800_000)
+        self.assertEqual(cfg.effective_per_symbol_cap, 400_000)
 
     def test_live_requires_all_three(self):
         cfg = load_config(None, env={"KIS_ENV": "live", "DRY_RUN": "false"})
