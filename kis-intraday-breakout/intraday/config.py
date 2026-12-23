@@ -360,6 +360,7 @@ class Config:
     sample_dir: str = "sample"
     swing_state_dir: str = "../kis-protina-curiox/state"
     shared_lock_dir: str = "state"        # v0 섀도 기본값은 자기 state/ (스윙 락을 점유하지 않는다)
+    swing_exposure_strict: bool = False   # True = 스윙 노출 불명(누락·손상·읽기 실패·비정상 값) 시 합산 캡 fail-closed
     base_dir: str = ""                    # 상대경로 해석 기준(비우면 이 패키지의 부모)
     blackouts: list[BlackoutWindow] = field(
         default_factory=lambda: list(DEFAULT_BLACKOUTS))   # 이벤트 블랙아웃 달력
@@ -982,6 +983,10 @@ def load_config(path: str | os.PathLike | None = None,
             for key in ("state_dir", "log_dir", "sample_dir", "swing_state_dir", "shared_lock_dir"):
                 if key in raw:
                     setattr(cfg, key, str(raw[key]))
+            if "swing_exposure_strict" in raw:
+                cfg.swing_exposure_strict = _as_bool(raw.get("swing_exposure_strict"),
+                                                     name="swing_exposure_strict",
+                                                     default=cfg.swing_exposure_strict)
             if "dry_run" in raw and _as_bool(raw.get("dry_run"), name="dry_run", default=True) is False:
                 raise ConfigError(
                     "config.json 의 dry_run=false 는 잠금을 열지 못합니다 — 실전은 환경변수로만: "
@@ -1063,4 +1068,12 @@ def load_config(path: str | os.PathLike | None = None,
                                     default=cfg.max_total_krw, hard_cap=HARD_CAP_TOTAL_KRW)
     if "INTRADAY_SWING_STATE_DIR" in environ:
         cfg.swing_state_dir = str(environ["INTRADAY_SWING_STATE_DIR"])
+    if "INTRADAY_SHARED_LOCK_DIR" in environ:
+        value = str(environ["INTRADAY_SHARED_LOCK_DIR"]).strip()
+        if value:
+            cfg.shared_lock_dir = value
+    if "INTRADAY_SWING_EXPOSURE_STRICT" in environ:
+        cfg.swing_exposure_strict = _as_bool(environ.get("INTRADAY_SWING_EXPOSURE_STRICT"),
+                                             name="INTRADAY_SWING_EXPOSURE_STRICT",
+                                             default=cfg.swing_exposure_strict)
     return cfg
