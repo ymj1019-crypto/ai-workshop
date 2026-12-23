@@ -53,7 +53,7 @@ python3 kis-intraday-breakout/runner.py scan --once --source fixture          # 
 python3 kis-intraday-breakout/runner.py scan --once --source kis              # 집 PC 실호출 검증용
 python3 kis-intraday-breakout/runner.py watch --loop --source kis --universe scanner --interval 60
 python3 kis-intraday-breakout/runner.py report                    # 오늘 섀도 로그 요약
-python3 -m unittest discover -s kis-intraday-breakout/tests -v    # 테스트 410개
+python3 -m unittest discover -s kis-intraday-breakout/tests -v    # 테스트 437개
 ```
 
 `--source shadow` 는 네이버 공개 분봉(인증 없음), `--source kis` 는 KIS REST 조회입니다.
