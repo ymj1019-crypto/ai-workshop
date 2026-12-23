@@ -31,6 +31,20 @@ SYMBOLS: dict[str, str] = {
     "468530": "프로티나",
     "445680": "큐리옥스바이오시스템즈",
 }
+# 고정 감시 추가 허용 목록 — 기본 static 화이트리스트(SYMBOLS 2종목)와 별도다.
+# `universe.fixed_watch_symbols` 로 명시해야만 감시 종목에 들어가며(기본 []), 기본 설정은 그대로 2종목이다.
+# 034020 두산에너빌리티: **코스피·기계** — 코스닥 60일선 필터(^KQ11 MA60)를 적용하지 않는다
+# (gates.gates_for_market 가 market_filter=NOT_APPLICABLE 로 태그).
+FIXED_WATCH_SYMBOLS: dict[str, str] = {
+    "034020": "두산에너빌리티",
+}
+# 종목별 시장 — 코스닥이 아닌 종목에 코스닥 지수 필터를 오적용하지 않기 위한 표.
+# 표에 없는 종목(스캐너 동적 종목 등)은 기존 동작 그대로 KOSDAQ 으로 본다.
+SYMBOL_MARKETS: dict[str, str] = {
+    "468530": "KOSDAQ",
+    "445680": "KOSDAQ",
+    "034020": "KOSPI",
+}
 MARKET_INDEX_SYMBOL = "^KQ11"            # 코스닥(업종 1001)
 SESSIONS_PER_DAY = 390                   # 09:00~15:30 = 390분. RVOL 시간가중 분모.
 TRUTHY = {"1", "true", "yes", "y", "on"}
@@ -52,7 +66,13 @@ class ConfigError(ValueError):
 
 
 def symbol_name(code: str) -> str:
-    return SYMBOLS.get(str(code), str(code))
+    code = str(code)
+    return SYMBOLS.get(code) or FIXED_WATCH_SYMBOLS.get(code) or code
+
+
+def symbol_market(code: str) -> str:
+    """종목 시장 — KOSDAQ | KOSPI. 표에 없으면 기존 동작대로 KOSDAQ."""
+    return SYMBOL_MARKETS.get(str(code), "KOSDAQ")
 
 
 def require_symbol(symbol: str) -> str:
@@ -64,20 +84,28 @@ def require_symbol(symbol: str) -> str:
 
 
 def require_universe_symbol(cfg: "Config | None", symbol: str, day: str | None = None) -> str:
-    """유니버스 게이트 — static 이면 기존 화이트리스트와 **완전히 같다**.
+    """유니버스 게이트 — 기본 static 은 기존 화이트리스트(468530·445680)와 **완전히 같다**.
 
-    scanner 모드에서만 정적 2종목 + 당일 스캐너 감시목록(`state/scanner/watch-{day}.json`,
-    검증 통과분)을 허용한다. 목록 밖 종목은 계속 `ConfigError` 로 거부한다.
+    * cfg 가 없으면 기존 화이트리스트 2종목만 허용한다.
+    * 그 밖에는 `cfg.allowed_symbols(day)` — 정적 2종목 ∪ 설정된 `fixed_watch_symbols`
+      (예: 034020 두산에너빌리티) ∪ (scanner 모드면) 당일 감시목록·S0 후보 — 만 허용한다.
+      목록 밖 종목은 계속 `ConfigError` 로 거부한다.
     """
     code = str(symbol).strip()
-    if cfg is None or not cfg.is_scanner:
+    if cfg is None:
         return require_symbol(code)
     if code in cfg.allowed_symbols(day):
         return code
+    extra = ", ".join(cfg.universe.fixed_watch_symbols) or "없음"
+    if cfg.is_scanner:
+        raise ConfigError(
+            f"당일 스캐너 감시목록 밖 종목입니다: {code!r} — scanner 모드에서도 정적 화이트리스트"
+            f"(468530·445680)·고정 감시({extra}) 또는 당일 스캐너 산출물"
+            f"(watch-{{day}}.json·candidates-{{day}}.json)에 있는 종목만 조회합니다: {day or today_kst()}"
+        )
     raise ConfigError(
-        f"당일 스캐너 감시목록 밖 종목입니다: {code!r} — scanner 모드에서도 정적 화이트리스트"
-        f"(468530·445680) 또는 당일 스캐너 산출물(watch-{{day}}.json·candidates-{{day}}.json)에 "
-        f"있는 종목만 조회합니다: {day or today_kst()}"
+        f"화이트리스트 밖 종목입니다: {code!r} — 정적 화이트리스트(468530·445680)와 설정된 고정 감시"
+        f"({extra})만 허용합니다."
     )
 
 
@@ -302,10 +330,17 @@ class ScannerConfig:
 
 @dataclass
 class UniverseConfig:
-    """유니버스 스위치 — 기본 static(기존 2종목 화이트리스트 동작 100% 불변)."""
+    """유니버스 스위치 — 기본 static(기존 2종목 화이트리스트 동작 100% 불변).
+
+    * `static_symbols` — 기존 화이트리스트(기본 468530·445680). 2종목 밖으로 늘릴 수 없다.
+    * `fixed_watch_symbols` — **고정 감시 추가 목록**(기본 []). `FIXED_WATCH_SYMBOLS`(현재 034020
+      두산에너빌리티 코스피·기계)에 있는 종목만 넣을 수 있다. 기본값이 비어 있어 기본 static
+      종목·동작은 그대로다. 예시 설정은 `config.doosan.json`.
+    """
 
     mode: str = "static"              # static | scanner
     static_symbols: list[str] = field(default_factory=lambda: list(SYMBOLS))
+    fixed_watch_symbols: list[str] = field(default_factory=list)
     scanner: ScannerConfig = field(default_factory=ScannerConfig)
 
 
@@ -381,12 +416,17 @@ class Config:
 
     @property
     def symbols(self) -> tuple[str, ...]:
-        """감시 종목 — static 이면 기존 화이트리스트 그대로, scanner 면 + 당일 감시목록."""
-        static = tuple(self.universe.static_symbols)
+        """감시 종목 — 정적 화이트리스트 + 설정된 고정 감시(+ scanner 모드면 당일 감시목록).
+
+        기본값(`fixed_watch_symbols=[]`, mode=static)에서는 기존 2종목 그대로다.
+        """
+        fixed = tuple(code for code in self.universe.fixed_watch_symbols
+                      if code not in self.universe.static_symbols)
+        base = tuple(self.universe.static_symbols) + fixed
         if not self.is_scanner:
-            return static
-        extra = tuple(code for code in self.watch_symbols() if code not in static)
-        return static + extra
+            return base
+        extra = tuple(code for code in self.watch_symbols() if code not in base)
+        return base + extra
 
     @property
     def scanner_cache_path(self) -> Path:
@@ -428,8 +468,8 @@ class Config:
                                       producer=WATCHLIST_PRODUCER)
 
     def allowed_symbols(self, day: str | None = None) -> set[str]:
-        """scanner 모드 허용 집합 — 정적 2종목 ∪ 당일 감시목록 ∪ 당일 S0 후보."""
-        allow = set(self.universe.static_symbols)
+        """허용 집합 — 정적 화이트리스트 ∪ 고정 감시 ∪ (scanner 모드) 당일 감시목록·S0 후보."""
+        allow = set(self.universe.static_symbols) | set(self.universe.fixed_watch_symbols)
         if self.is_scanner:
             allow |= set(self.watch_symbols(day))
             allow |= set(self.candidate_symbols(day))
@@ -747,7 +787,7 @@ def _parse_universe(raw: Any) -> UniverseConfig:
         return base
     if not isinstance(raw, Mapping):
         raise ConfigError("universe 는 객체여야 합니다.")
-    unknown = set(raw) - {"mode", "static_symbols", "scanner"}
+    unknown = set(raw) - {"mode", "static_symbols", "fixed_watch_symbols", "scanner"}
     if unknown:
         raise ConfigError(f"universe 에 알 수 없는 키가 있습니다: {', '.join(sorted(unknown))}")
     mode = str(raw.get("mode", base.mode)).strip().lower()
@@ -755,7 +795,11 @@ def _parse_universe(raw: Any) -> UniverseConfig:
         raise ConfigError(f"universe.mode 는 {' 또는 '.join(SCANNER_MODES)} 여야 합니다: {mode!r}")
     static_symbols = [str(code).strip() for code in _str_list(
         raw.get("static_symbols"), name="universe.static_symbols", default=base.static_symbols)]
+    fixed_watch = [str(code).strip() for code in _str_list(
+        raw.get("fixed_watch_symbols"), name="universe.fixed_watch_symbols",
+        default=base.fixed_watch_symbols)]
     return UniverseConfig(mode=mode, static_symbols=list(dict.fromkeys(static_symbols)),
+                          fixed_watch_symbols=list(dict.fromkeys(fixed_watch)),
                           scanner=_parse_scanner(raw.get("scanner")))
 
 
@@ -820,6 +864,13 @@ def _validate_universe(universe: UniverseConfig) -> None:
             f"universe.static_symbols 에 화이트리스트 밖 종목이 있습니다: {', '.join(outside)} — "
             "정적 화이트리스트는 468530·445680 밖으로 늘릴 수 없습니다(동적 종목은 scanner 모드의 "
             "당일 감시목록으로만)."
+        )
+    bad_fixed = [code for code in universe.fixed_watch_symbols if code not in FIXED_WATCH_SYMBOLS]
+    if bad_fixed:
+        raise ConfigError(
+            f"universe.fixed_watch_symbols 에 고정 감시 허용 목록 밖 종목이 있습니다: "
+            f"{', '.join(bad_fixed)} — 허용: {', '.join(f'{c}({n})' for c, n in FIXED_WATCH_SYMBOLS.items())}"
+            " (그 밖의 종목은 scanner 모드의 당일 감시목록으로만)."
         )
     scanner = universe.scanner
     if not scanner.sources:

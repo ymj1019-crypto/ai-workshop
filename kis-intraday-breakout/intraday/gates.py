@@ -30,13 +30,16 @@
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable, Mapping, Sequence
 
 MARKET_FILTER_WINDOW = 60          # 코스닥 60거래일 이동평균
 MARKET_FILTER_ON = "ON"
 MARKET_FILTER_OFF = "OFF"
 MARKET_FILTER_UNKNOWN = "UNKNOWN"
+# 코스닥 60일선 필터를 적용하지 않는 시장(예: 코스피 034020 두산에너빌리티)의 태그.
+# 코스닥 지수 ON/OFF 를 코스피 종목에 오적용하지 않기 위해 지수 값 없이 이 태그만 남긴다.
+MARKET_FILTER_NOT_APPLICABLE = "NOT_APPLICABLE"
 
 BUCKET_NORMAL = "normal"
 BUCKET_RESTRICTED = "restricted"
@@ -333,3 +336,16 @@ def build_day_gates(date: str, index_rows: Iterable[Mapping[str, object]] | None
                     market=market_filter_state(index_rows or [], date, window=window),
                     blackout=blackout_state(date, windows), index_source=index_source,
                     invalid_reason=invalid_sample_reason(day))
+
+
+def gates_for_market(gates: DayGates, market: str) -> DayGates:
+    """종목 시장에 맞춘 게이트 태그.
+
+    시장이 KOSDAQ 이 아니면(예: 코스피 034020) 코스닥 60일선 필터를 적용하지 않고
+    `market_filter="NOT_APPLICABLE"`, 지수 값(0)으로 태그한다. 블랙아웃·무효 표본 판정은 그대로 둔다.
+    sample_bucket 은 `known` 이 아니므로 `unverified` 가 된다(KOSDAQ 필터 정상 통과로 세지 않는다).
+    """
+    if str(market).upper() == "KOSDAQ":
+        return gates
+    return replace(gates, market=MarketState(state=MARKET_FILTER_NOT_APPLICABLE,
+                                             window=gates.market.window, date=gates.market.date))

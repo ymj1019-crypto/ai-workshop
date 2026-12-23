@@ -25,11 +25,11 @@ from pathlib import Path
 
 from .bars1m import Bar
 from .clock import fmt
-from .config import Config, symbol_name
+from .config import Config, symbol_market, symbol_name
 from .engine import DayContext, Engine
 from .feed_naver import DailyStats, SymbolSample, daily_stats
-from .gates import BUCKET_NORMAL, SAMPLE_BUCKETS, build_day_gates, invalid_sample_reason, \
-    resolve_prev_close
+from .gates import BUCKET_NORMAL, SAMPLE_BUCKETS, build_day_gates, gates_for_market, \
+    invalid_sample_reason, resolve_prev_close
 from .limits import STOP_KINDS, CircuitBreaker
 from .shadow import ShadowLog
 from .state import Store
@@ -262,12 +262,14 @@ def _run_day(cfg: Config, samples: dict[str, SymbolSample], date: str, store: St
         check = resolve_prev_close(sample.daily, None, date,
                                    tolerance_pct=cfg.gates.prev_close_tolerance_pct,
                                    primary_source=_source_tag(sample))
+        # 종목 시장별 게이트 태그 — 코스피 종목에는 코스닥 60일선 필터를 오적용하지 않는다.
+        symbol_gates = gates_for_market(gates, symbol_market(symbol))
         contexts[symbol] = DayContext(
             symbol=symbol, date=date,
             prev_close=check.prev_close if check.prev_close > 0 else stats.prev_close,
             prev_high=stats.prev_high,
             avg_volume_20=stats.avg_volume_20, avg_turnover_20=stats.avg_turnover_20,
-            ma5=stats.ma5, day_open=day_open, gates=gates,
+            ma5=stats.ma5, day_open=day_open, gates=symbol_gates,
             prev_close_source=check.source or _source_tag(sample),
             prev_close_alt=check.secondary_close, prev_close_agreement=check.agreement,
             prev_close_conflict=check.conflict)

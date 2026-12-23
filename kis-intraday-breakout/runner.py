@@ -85,7 +85,9 @@ def cmd_doctor(cfg: Config, args) -> int:
     guard.v0_shadow_gate(cfg, cli_live=bool(getattr(args, "live", False)))
     print(f"kis-intraday-breakout {__version__} ({TRACK})")
     print(guard.mode_line(cfg))
-    print(f"  종목 {', '.join(f'{code}:{name}' for code, name in SYMBOLS.items())}")
+    print(f"  종목 {', '.join(f'{code}:{symbol_name(code)}' for code in cfg.symbols)}"
+          + (f" (고정 감시 {', '.join(cfg.universe.fixed_watch_symbols)})"
+             if cfg.universe.fixed_watch_symbols else ""))
     print(f"  상한 종목당 {cfg.effective_per_symbol_cap:,.0f}원 · 합산 {cfg.effective_total_cap:,.0f}원 "
           f"(하드캡 {config_mod.HARD_CAP_PER_SYMBOL_KRW:,.0f}/{config_mod.HARD_CAP_TOTAL_KRW:,.0f})")
     print(f"  일일 손실 한도 {cfg.daily_loss_limit_krw:,.0f}원 "
