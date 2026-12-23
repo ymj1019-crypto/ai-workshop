@@ -24,11 +24,11 @@ from typing import Protocol
 
 from .bars1m import Bar
 from .clock import fmt, now_kst, today_kst
-from .config import Config, symbol_name
+from .config import Config, symbol_market, symbol_name
 from .engine import DayContext, Engine
 from .feed_naver import SymbolSample, daily_stats, load_index_rows
 from .feed_rest import Quote, RestFeed
-from .gates import build_day_gates, resolve_prev_close
+from .gates import build_day_gates, gates_for_market, resolve_prev_close
 from .shadow import ShadowLog
 from .state import Store
 
@@ -233,6 +233,8 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
         if day_open <= 0 and bars:
             day_open = float(bars[0].open)
         vi_triggers = 1 if (quote is not None and quote.vi_code not in ("", "0")) else 0
+        # 종목 시장별 게이트 태그 — 코스피(034020)에는 코스닥 60일선 필터를 오적용하지 않는다.
+        symbol_gates = gates_for_market(gates, symbol_market(symbol))
         contexts[symbol] = DayContext(
             symbol=symbol, date=day,
             prev_close=check.prev_close if check.prev_close > 0 else stats.prev_close,
@@ -240,7 +242,7 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
             avg_volume_20=stats.avg_volume_20, avg_turnover_20=stats.avg_turnover_20,
             ma5=stats.ma5, day_open=day_open, vi_triggers=vi_triggers,
             halted=bool(quote.halted) if quote is not None else False,
-            gates=gates, prev_close_source=check.source or primary_source,
+            gates=symbol_gates, prev_close_source=check.source or primary_source,
             prev_close_alt=check.secondary_close,
             prev_close_agreement=check.agreement,
             prev_close_conflict=check.conflict)

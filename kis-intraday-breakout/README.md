@@ -29,7 +29,7 @@
 
 | 항목 | 값 | 강제 위치 |
 |---|---|---|
-| 종목 화이트리스트 | `468530`, `445680` | `config.require_symbol` (조회·계획 모두) |
+| 종목 화이트리스트 | `468530`, `445680` (+ 설정한 `universe.fixed_watch_symbols`, 기본 없음) | `config.require_symbol`·`require_universe_symbol` (조회·계획 모두) |
 | 종목당 상한 | **400,000원** | `HARD_CAP_PER_SYMBOL_KRW` — 설정으로 올릴 수 없음 |
 | 합산 상한 | **800,000원** | `HARD_CAP_TOTAL_KRW` — 스윙 트랙과 **합산 공유** |
 | 일일 손실 한도 | 16,000원 (80만 × 2.0%) | S3 |
@@ -100,6 +100,13 @@ kis-intraday-breakout/
 * **`universe.mode`** — 기본 `static`(기존 468530·445680 화이트리스트 **100% 불변**). `scanner` 로 바꾸면
   정적 2종목 + 당일 스캐너 산출물(`state/scanner/watch-{day}.json`, `candidates-{day}.json`)에 있는 종목만
   `require_universe_symbol` 이 허용한다. 감시 루프가 도는 종목(`cfg.symbols`)은 정적 2종목 + watch 목록뿐이다.
+* **고정 감시 추가(`universe.fixed_watch_symbols`, 기본 `[]`)** — 기본 static 2종목은 그대로 두고, 감시할
+  종목을 설정으로만 추가한다. 허용 목록은 `config.FIXED_WATCH_SYMBOLS`(현재 **`034020` 두산에너빌리티**,
+  코스피·기계)뿐이며 static 화이트리스트를 늘리는 용도가 아니다. 예시 설정 **`config.doosan.json`**
+  (`fixed_watch_symbols: ["034020"]`)으로 `doctor`/`watch`/`plan` 에서 3종목 감시가 된다.
+  **034020 은 코스피라 코스닥 60일선 필터를 적용하지 않는다** — `gates_for_market()` 이
+  `market_filter: "NOT_APPLICABLE"`(지수 값 0)로 태그하며 `sample_bucket` 은 `unverified` 다(코스닥 필터
+  정상 통과 표본으로 세지 않음). 블랙아웃·무효 표본 판정은 그대로다. 종목당 40만·합산 80만 상한 불변.
 * **KIS 순위분석(조회 전용 GET)** — `FHPST01710000`(거래대금순위 `/quotations/volume-rank`) ·
   `FHPST01700000`(등락률순위 `/ranking/fluctuation`). `READ_ONLY_TRS` 에만 추가했고 주문 TR·경로 0건 그대로.
 * **2단계 분리** — S0(0콜): 등락 +1~+10% · 가격 5,000~150,000원 · 당일 거래대금 ≥30억 · ETF/ETN/스팩/관리/
@@ -143,6 +150,18 @@ python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.sc
 python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.scanner.json watch --loop --source kis --interval 60
 ```
 
+### 두산에너빌리티(034020) 고정 감시 추가 (별도 설정 예시)
+
+```bash
+# 기본 config.example.json(468530·445680)은 바뀌지 않는다 — 따로 예시 config 를 쓴다
+python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.doosan.json doctor
+python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.doosan.json watch --once --source kis
+```
+
+`config.doosan.json` = `config.example.json` + `universe.fixed_watch_symbols: ["034020"]`. 코스피 종목이라
+`market_filter` 는 `NOT_APPLICABLE` 로 태그되고 코스닥 60일선 필터는 오적용되지 않는다. `DRY_RUN=true`·
+종목당 40만·합산 80만·`--live` 종료코드 9 는 그대로다.
+
 ## 규칙 요약
 
 **진입 C1~C9 (모두 참일 때 1회)**
@@ -171,10 +190,10 @@ python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.sc
 
 | 필드 | 값 |
 |---|---|
-| `market_filter` | `ON` / `OFF` / `UNKNOWN` (코스닥 종가 vs 60거래일선) |
+| `market_filter` | `ON` / `OFF` / `UNKNOWN` (코스닥 종가 vs 60거래일선) · 코스피 종목(034020)은 `NOT_APPLICABLE` |
 | `market_close` · `market_ma60` · `market_sessions` | 판정에 쓴 값(직전 확정 일봉까지) |
 | `blackout` · `blackout_name` · `blackout_window` | 이벤트 블랙아웃 창(기본 AET 2026 = 2026-12-07~12-18) |
-| `sample_bucket` | `normal` / `restricted`(필터 OFF 또는 블랙아웃) / `unverified`(필터 모름) |
+| `sample_bucket` | `normal` / `restricted`(필터 OFF 또는 블랙아웃) / `unverified`(필터 모름·코스피 `NOT_APPLICABLE`) |
 | `invalid_sample` | 무효 표본 여부(2026-12-14) — 사유는 `gates.INVALID_SAMPLE_DATES` |
 
 **청산 E1~E7 (위에서 먼저 닿는 것)**

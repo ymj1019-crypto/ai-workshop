@@ -1,0 +1,187 @@
+{
+  "market_symbol": "^KQ11",
+  "max_per_symbol_krw": 400000,
+  "max_total_krw": 800000,
+  "state_dir": "state",
+  "log_dir": "logs",
+  "sample_dir": "sample",
+  "swing_state_dir": "../kis-protina-curiox/state",
+  "shared_lock_dir": "state",
+  "entry": {
+    "rvol_min": 3.0,
+    "rvol_min_open": 5.0,
+    "open_rvol_until": "09:30",
+    "turnover_window_min": 3,
+    "turnover_ratio_min": 3.0,
+    "breakout_buffer_pct": 0.3,
+    "pullback_min_pct": 0.8,
+    "pullback_lookback_min": 20,
+    "max_change_pct": 10.0,
+    "require_above_ma5": true,
+    "max_spread_ticks": 3,
+    "session_start": "09:05",
+    "last_entry": "14:30",
+    "buy_buffer_pct": 0.3
+  },
+  "chase": {
+    "max_change_pct": 10.0,
+    "high_band_pct": 0.1,
+    "up_streak_min": 3,
+    "pullback_min_pct": 0.8,
+    "open_guard_start": "09:00",
+    "open_guard_end": "09:05",
+    "vi_cooldown_min": 30,
+    "vi_max_per_day": 2,
+    "halt_empty_bars": 3,
+    "ask_qty_multiple": 3.0
+  },
+  "exit": {
+    "stop_pct": 1.2,
+    "ref_break_pct": 0.3,
+    "vwap_break_bars": 2,
+    "tp1_pct": 1.8,
+    "tp1_fraction": 0.5,
+    "trail_start_pct": 2.5,
+    "trail_gap_pct": 0.8,
+    "momentum_timeout_min": 20,
+    "momentum_min_pct": 0.5,
+    "flat_start": "15:15",
+    "flat_end": "15:20",
+    "exit_widen_ticks": 2,
+    "exit_repost_seconds": 30,
+    "exit_max_attempts": 3
+  },
+  "limits": {
+    "max_entries_per_day": 3,
+    "max_per_symbol": 2,
+    "max_consecutive_stops": 2,
+    "max_daily_loss_pct": 2.0,
+    "stall_seconds": 3,
+    "quote_fail_limit": 3
+  },
+  "orders": {
+    "ord_dvsn": "00",
+    "max_spread_ticks": 3,
+    "min_order_qty": 1
+  },
+  "costs": {
+    "commission_pct": 0.015,
+    "tax_pct": 0.2,
+    "slippage_ticks": 1
+  },
+  "gates": {
+    "market_filter_window": 60,
+    "prev_close_tolerance_pct": 0.3,
+    "index_market": "KOSDAQ",
+    "index_code": "1001"
+  },
+  "blackouts": [
+    {
+      "name": "AET 2026 (프로티나 학회 12/13~16)",
+      "start": "2026-12-07",
+      "end": "2026-12-18",
+      "note": "계약 공시가 아닌 BD 활동 — D−5~D+2 신규 금지 권고(레드팀 §5 C1)"
+    }
+  ],
+  "universe": {
+    "mode": "static",
+    "static_symbols": [
+      "468530",
+      "445680"
+    ],
+    "fixed_watch_symbols": [
+      "034020"
+    ],
+    "scanner": {
+      "sources": [
+        "value_rank",
+        "fluctuation"
+      ],
+      "volume_power": false,
+      "extra_volume_sorts": [],
+      "market_codes": [
+        "0000"
+      ],
+      "scan_interval_sec": 180,
+      "filter_interval_sec": 15,
+      "rank_sort": {
+        "volume": "3",
+        "fluctuation": "1"
+      },
+      "top_n": 5,
+      "s1_candidate_cap": 30,
+      "watch_ttl_min": 20,
+      "min_change_pct": 1.0,
+      "max_change_pct": 10.0,
+      "min_price": 5000,
+      "max_price": 150000,
+      "min_turnover_krw": 3000000000,
+      "min_avg_turnover_krw": 3000000000,
+      "rvol_prefilter_min": 1.5,
+      "min_volume": 0,
+      "min_history_days": 60,
+      "div_cls_code": "1",
+      "trgt_exls_code": "000000111111",
+      "exclude_names": [
+        "스팩",
+        "SPAC",
+        "KODEX",
+        "TIGER",
+        "ACE",
+        "KOSEF",
+        "HANARO",
+        "SOL",
+        "KBSTAR",
+        "RISE",
+        "TIMEFOLIO",
+        "ARIRANG",
+        "리츠",
+        "REIT",
+        "선박투자",
+        "인프라투자",
+        "ETN"
+      ],
+      "exclude_codes": [],
+      "exclude_code_prefixes": [
+        "5",
+        "9"
+      ],
+      "exclude_preferred_suffixes": [
+        "5",
+        "7",
+        "9"
+      ],
+      "cache_dir": "state/scanner",
+      "scan_start": "09:05",
+      "scan_end": "15:20",
+      "watch_file_ttl_min": 60,
+      "min_turnover_time_weighted": false,
+      "min_turnover_floor_krw": 500000000,
+      "max_gap_pct": 0.0
+    }
+  },
+  "api": {
+    "profile": "scanner_4",
+    "rate_per_sec": 4.0,
+    "burst": 2,
+    "min_spacing_ms": 120,
+    "max_retries": 3,
+    "backoff_cap_s": 5.0,
+    "cooldown_s": 1.0,
+    "watch_rate_per_sec": 3.0,
+    "scan_rate_per_sec": 1.0,
+    "cooldown_file": "state/scanner/cooldown.json",
+    "automation_rate_per_sec": 12.0,
+    "automation_burst": 3,
+    "reserve_rate_per_sec": 1.5
+  },
+  "_mode": "v0 REST 섀도 — 실주문 코드 없음(주문 TR·주문 경로·주문 본문 생성 함수 0개). --live 또는 DRY_RUN=false 는 종료코드 9로 거부합니다.",
+  "_note": "종목당 40만·합산 80만 원은 스윙 트랙(kis-protina-curiox)과 **합산으로 공유**하는 하드캡입니다. 올릴 수 없고 내릴 수만 있습니다. dry_run·KIS_ENV·ALLOW_LIVE 는 이 파일에서 읽지 않습니다(환경변수만) — dry_run=false 를 적으면 설정 오류(2)입니다. 퍼센트는 0.8 = 0.8% 입니다.",
+  "_shared_lock": "shared_lock_dir 를 '../kis-protina-curiox/state' 로 바꾸면 스윙 트랙과 같은 이름의 락({day}-send-{종목}.lock)을 점유해 같은 종목 동시 보유를 구조적으로 막습니다. v0 섀도 기본값은 자기 state/ 입니다 — 섀도가 스윙의 실주문을 막지 않게 하기 위해서입니다. 실전 단계에서만 바꾸세요.",
+  "_gates": "레드팀 지적 3·4번 설정. market_filter_window=코스닥 60일선 창, prev_close_tolerance_pct=KIS 전일 종가와 네이버 일봉의 허용 오차(넘으면 그날 그 종목 진입 차단, D1). 시장 필터는 진입 필수 조건이 아니고 태그·집계 분리용입니다.",
+  "_blackouts": "이벤트 블랙아웃 창(시작·끝 포함). 사건에 blackout 태그로 남고 그 기간 표본은 성과 집계에서 restricted 로 분리됩니다. 진입을 막지 않습니다.",
+  "_universe": "유니버스 스위치. 기본 static(468530·445680 화이트리스트 100% 불변). scanner 로 바꾸면 정적 2종목 + 당일 스캐너 산출물(state/scanner/watch-{day}.json, producer·generated_at·SHA-256 검증 통과분)만 조회합니다. static_symbols 는 화이트리스트 밖으로 늘릴 수 없습니다. fixed_watch_symbols 는 고정 감시 추가 목록(기본 [], 허용: 034020 두산에너빌리티 코스피·기계)으로 별도 예시 config.doosan.json 참고 — 코스피 종목에는 코스닥 60일선 필터를 적용하지 않고 market_filter=NOT_APPLICABLE 로 태그합니다.",
+  "_scanner": "스캔 임계값(모두 1줄 설정으로 조정). 오늘 첫 섀도 기본값 = PR #42 안전 퍼널(순위 2콜/3분 → S1 상위 30 상세 → 감시 상위 5·1분). PR #43 확장으로 바로 전환(코드 수정 없이 config 만): Stage0 5콜/60초 = market_codes [\"0001\",\"1001\"] + volume_power true + scan_interval_sec 60, 추가 축은 extra_volume_sorts [\"1\",\"4\"], 감시풀 확장은 top_n(최대 100)·s1_candidate_cap(최대 150). 단 PR #43 의 M=20·15초 티어·Stage3 확인·2워커 우선순위 큐는 다음 PR 범위(이번 구현은 PR #42 퍼널). rank_sort.fluctuation 은 FID_PRC_CLS_CODE 로 1=전일 종가 대비(설계 §1.1). trgt_exls_code 자릿수·avrg_vol 기간 의미·모의 지원 여부는 집 PC 실호출 검증 전까지 미확인 — 그 전에는 스캔 결과를 성과로 해석하지 않습니다. min_turnover_time_weighted·max_gap_pct 는 뮤즈 권고 옵션(기본 꺼짐).",
+  "_api": "KIS REST 유량. 기본 scanner_4(PR #43 초기 1~2주 권고) = 스캔·감시 합 4/s·burst 2·최소 간격 120ms. 감시(watch_rate 3/s)와 스캔(scan_rate 1/s) 버킷을 분리해 스캔이 몰려도 감시가 밀리지 않는다. 4주 무오류 후 profile 을 scanner_8(8/s·burst 2, 감시 6/s·스캔 2/s)로 1줄 전환. 자동화 전체 캡 12/s·burst 3 과 기존 트랙·주문·수동 예비 1.5/s 는 PR #43 기준으로 검증만 한다(이 트랙 밖 프로세스는 이 설정을 모른다). EGW00201/429 는 cooldown_s 동안 전역 쿨다운하고 cooldown_file 로 프로세스 간 공유한다.",
+  "_doosan": "두산에너빌리티(034020, 코스피·기계) 고정 감시 추가 예시. universe.mode=static 그대로, 기본 static_symbols(468530·445680) 불변, fixed_watch_symbols 에 034020 만 추가한다. 034020 은 코스피라 코스닥 60일선 필터(^KQ11 MA60)를 적용하지 않고 market_filter=NOT_APPLICABLE 로 태그한다(sample_bucket 은 unverified — KOSDAQ 필터 정상 통과 표본으로 세지 않는다). 종목당 40만·합산 80만 상한·DRY_RUN=true·--live 종료코드 9 불변. 실행: python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.doosan.json doctor"
+}

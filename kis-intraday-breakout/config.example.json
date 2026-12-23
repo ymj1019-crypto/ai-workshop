@@ -89,6 +89,7 @@
       "468530",
       "445680"
     ],
+    "fixed_watch_symbols": [],
     "scanner": {
       "sources": [
         "value_rank",
@@ -177,7 +178,7 @@
   "_shared_lock": "shared_lock_dir 를 '../kis-protina-curiox/state' 로 바꾸면 스윙 트랙과 같은 이름의 락({day}-send-{종목}.lock)을 점유해 같은 종목 동시 보유를 구조적으로 막습니다. v0 섀도 기본값은 자기 state/ 입니다 — 섀도가 스윙의 실주문을 막지 않게 하기 위해서입니다. 실전 단계에서만 바꾸세요.",
   "_gates": "레드팀 지적 3·4번 설정. market_filter_window=코스닥 60일선 창, prev_close_tolerance_pct=KIS 전일 종가와 네이버 일봉의 허용 오차(넘으면 그날 그 종목 진입 차단, D1). 시장 필터는 진입 필수 조건이 아니고 태그·집계 분리용입니다.",
   "_blackouts": "이벤트 블랙아웃 창(시작·끝 포함). 사건에 blackout 태그로 남고 그 기간 표본은 성과 집계에서 restricted 로 분리됩니다. 진입을 막지 않습니다.",
-  "_universe": "유니버스 스위치. 기본 static(468530·445680 화이트리스트 100% 불변). scanner 로 바꾸면 정적 2종목 + 당일 스캐너 산출물(state/scanner/watch-{day}.json, producer·generated_at·SHA-256 검증 통과분)만 조회합니다. static_symbols 는 화이트리스트 밖으로 늘릴 수 없습니다.",
+  "_universe": "유니버스 스위치. 기본 static(468530·445680 화이트리스트 100% 불변). scanner 로 바꾸면 정적 2종목 + 당일 스캐너 산출물(state/scanner/watch-{day}.json, producer·generated_at·SHA-256 검증 통과분)만 조회합니다. static_symbols 는 화이트리스트 밖으로 늘릴 수 없습니다. fixed_watch_symbols 는 고정 감시 추가 목록(기본 [], 허용: 034020 두산에너빌리티 코스피·기계)으로 별도 예시 config.doosan.json 참고 — 코스피 종목에는 코스닥 60일선 필터를 적용하지 않고 market_filter=NOT_APPLICABLE 로 태그합니다.",
   "_scanner": "스캔 임계값(모두 1줄 설정으로 조정). 오늘 첫 섀도 기본값 = PR #42 안전 퍼널(순위 2콜/3분 → S1 상위 30 상세 → 감시 상위 5·1분). PR #43 확장으로 바로 전환(코드 수정 없이 config 만): Stage0 5콜/60초 = market_codes [\"0001\",\"1001\"] + volume_power true + scan_interval_sec 60, 추가 축은 extra_volume_sorts [\"1\",\"4\"], 감시풀 확장은 top_n(최대 100)·s1_candidate_cap(최대 150). 단 PR #43 의 M=20·15초 티어·Stage3 확인·2워커 우선순위 큐는 다음 PR 범위(이번 구현은 PR #42 퍼널). rank_sort.fluctuation 은 FID_PRC_CLS_CODE 로 1=전일 종가 대비(설계 §1.1). trgt_exls_code 자릿수·avrg_vol 기간 의미·모의 지원 여부는 집 PC 실호출 검증 전까지 미확인 — 그 전에는 스캔 결과를 성과로 해석하지 않습니다. min_turnover_time_weighted·max_gap_pct 는 뮤즈 권고 옵션(기본 꺼짐).",
   "_api": "KIS REST 유량. 기본 scanner_4(PR #43 초기 1~2주 권고) = 스캔·감시 합 4/s·burst 2·최소 간격 120ms. 감시(watch_rate 3/s)와 스캔(scan_rate 1/s) 버킷을 분리해 스캔이 몰려도 감시가 밀리지 않는다. 4주 무오류 후 profile 을 scanner_8(8/s·burst 2, 감시 6/s·스캔 2/s)로 1줄 전환. 자동화 전체 캡 12/s·burst 3 과 기존 트랙·주문·수동 예비 1.5/s 는 PR #43 기준으로 검증만 한다(이 트랙 밖 프로세스는 이 설정을 모른다). EGW00201/429 는 cooldown_s 동안 전역 쿨다운하고 cooldown_file 로 프로세스 간 공유한다."
 }
