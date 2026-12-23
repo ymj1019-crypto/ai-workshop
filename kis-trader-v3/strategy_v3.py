@@ -338,11 +338,12 @@ def score_candidate(sector_mom20=None, rs20=None, vol_mult=None, tday_rltv=None,
     - flow     : 외국인+기관 연속 순매수 일수 0~3일을 0~10으로
     - trend    : MA5>MA20>MA60이면 10점
 
-    **결측 축 보정 규칙**: 라이브 전용 축(strength·flow 등)의 입력이 `None`(미수집)이면
-    0점으로 깎지 않고 그 축의 가중을 빼고 **남은 축 가중 합에 대해 100점 만점으로 환산**한다
-    (`total = parts 합 / available_weight × 100`). 모든 입력이 있으면 기존 배점 그대로다.
-    체결강도가 없어도 60점(합격선) 도달이 가능해진다.
-    반환에는 `available_weight` 와 `missing`(결측 축 이름 목록)을 함께 남긴다.
+    **결측 축 규칙(PR #53 후속 P1)**: 라이브 전용 축(strength·flow 등)의 입력이 `None`(미수집)이면
+    그 축은 0점으로 두고 **원래 총 가중치(기본 100) 분모를 그대로 유지**한다. 남은 축만으로
+    100점 만점 재환산하지 않으므로 결측 축이 있어도 점수가 부풀지 않는다. 결측 축이 있으면
+    `incomplete_axes=True` 로 표시하고 `missing`·`available_weight`·`max_possible` 를 함께 남긴다.
+    검증된 축만으로 60점(합격선)에 도달하는 것은 그대로 가능하다
+    (strength·flow 결측 시 검증 축 상한 75점).
     """
     w = dict(FACTOR_WEIGHTS, **(weights or {}))
     parts = {}
@@ -388,13 +389,12 @@ def score_candidate(sector_mom20=None, rs20=None, vol_mult=None, tday_rltv=None,
     total_weight = float(sum(w.values()))
     available_weight = total_weight - float(sum(w[name] for name in missing))
     raw = sum(parts.values())
-    if available_weight > 0 and missing:
-        total = raw / available_weight * total_weight
-    else:
-        total = raw
-    total = max(0.0, min(total, 100.0))
+    # 결측 축은 0점·원래 총 가중치 분모 유지 — 남은 축으로 100점 재환산하지 않는다(점수 부풀림 방지).
+    total = max(0.0, min(raw, 100.0))
     return {"total": total, "parts": parts, "missing": missing,
-            "available_weight": available_weight}
+            "available_weight": available_weight, "total_weight": total_weight,
+            "max_possible": max(0.0, min(available_weight, 100.0)),
+            "incomplete_axes": bool(missing)}
 
 
 def score_passes(score, params=None):
