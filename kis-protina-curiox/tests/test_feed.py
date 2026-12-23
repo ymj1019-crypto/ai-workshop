@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import datetime
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import _support
@@ -146,6 +147,14 @@ class SampleFeedTest(unittest.TestCase):
 
 
 class LiveFeedTest(unittest.TestCase):
+    # 테스트 봉은 2026-12-10 까지 — 그 다음 날 장중(12-11 10:00 KST)을 기준 시각으로 고정한다.
+    NOW = datetime.datetime(2026, 12, 11, 10, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=9)))
+
+    def setUp(self):
+        patcher = mock.patch.object(feed, "now_kst", lambda: self.NOW)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _feed(self, client, cfg=None):
         return feed.LiveFeed(client, cfg or Config(), sessions=200)
 
@@ -176,6 +185,38 @@ class LiveFeedTest(unittest.TestCase):
     def test_short_index_history_blocks_entries(self):
         with self.assertRaises(MarketFilterBlocked):
             self._feed(FakeClient(index=index_rows(20))).load(Config())
+
+
+class FreshnessTest(unittest.TestCase):
+    KST = datetime.timezone(datetime.timedelta(hours=9))
+
+    def _at(self, day, hour=10):
+        return datetime.datetime(2026, 12, day, hour, 0, tzinfo=self.KST)
+
+    def test_expected_last_bar_is_previous_weekday(self):
+        # 2026-12-23 수 → 12-22 화, 12-21 월 → 12-18 금
+        self.assertEqual(feed.expected_last_bar_date(self._at(23)), "2026-12-22")
+        self.assertEqual(feed.expected_last_bar_date(self._at(21)), "2026-12-18")
+        self.assertEqual(feed.expected_last_bar_date(self._at(20)), "2026-12-18")   # 일요일
+
+    def test_fresh_bars_pass_and_stale_bars_fail(self):
+        good = [feed.Bar(date="2026-12-22", open=1, high=1, low=1, close=1, volume=1)]
+        self.assertEqual(feed.ensure_fresh_bars(good, now=self._at(23)), good)
+        stale = [feed.Bar(date="2026-12-18", open=1, high=1, low=1, close=1, volume=1)]
+        with self.assertRaises(QuoteFailed) as ctx:
+            feed.ensure_fresh_bars(stale, now=self._at(23))
+        self.assertIn("신선도", str(ctx.exception))
+        with self.assertRaises(QuoteFailed):
+            feed.ensure_fresh_bars([], now=self._at(23))
+
+    def test_livefeed_rejects_stale_stock_bars(self):
+        client = FakeClient()
+        livefeed = feed.LiveFeed(client, Config(), sessions=200)
+        # 기준 시각을 봉 마지막 날(12-10)보다 1주일 뒤로 두면 신선도 가드가 막는다
+        later = datetime.datetime(2026, 12, 18, 10, 0, tzinfo=self.KST)
+        with mock.patch.object(feed, "now_kst", lambda: later):
+            with self.assertRaises(QuoteFailed):
+                livefeed.bars("468530")
 
 
 if __name__ == "__main__":
