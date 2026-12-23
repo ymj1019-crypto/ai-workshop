@@ -31,6 +31,7 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(cfg.limits.max_consecutive_stops, 2)
         self.assertEqual(cfg.limits.max_daily_loss_pct, 2.0)
         self.assertEqual(cfg.orders.ord_dvsn, "00")
+        self.assertEqual(cfg.costs.tax_pct, 0.20)
 
     def test_daily_loss_limit_is_two_percent_of_total_cap(self):
         cfg = config_mod.load_config(None, {})
@@ -53,6 +54,7 @@ class DefaultsTest(unittest.TestCase):
         self.assertEqual(cfg.entry.rvol_min, raw["entry"]["rvol_min"])
         self.assertEqual(cfg.exit.stop_pct, raw["exit"]["stop_pct"])
         self.assertEqual(cfg.limits.max_entries_per_day, raw["limits"]["max_entries_per_day"])
+        self.assertEqual(cfg.costs.tax_pct, raw["costs"]["tax_pct"])
 
 
 class HardCapTest(TempCase):
