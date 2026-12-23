@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 # ---------------- ETF 필터 기본값 ----------------
 ETF_MIN_TURNOVER_EOK = 30.0            # 20일 일평균 거래대금 하한(억 원)
@@ -49,15 +50,20 @@ ALLOWED_KINDS = ("국내주식형",)
 
 @dataclass(frozen=True)
 class EtfInfo:
-    """ETF 한 종목의 판정용 정보. 수치는 실행기가 매일 채웁니다."""
+    """ETF 한 종목의 판정용 정보. 수치는 실행기가 매일 채웁니다.
+
+    메타 수치의 기본값은 `None`(미수집=미확인)입니다. 이전에는 0.0 기본값이라
+    메타를 채우지 않은 ETF 가 "AUM 0억·거래대금 0억"으로 보여 A(ETF 위성)에서
+    영구 탈락했다. `None` 은 0과 구분해 '미확인' 사유로 드러낸다.
+    """
     code: str
     name: str = ""
     product: str = "ETF"              # ETF / ETN
     kind: str = "국내주식형"          # 국내주식형 / 해외주식형 / 채권형 / ...
-    aum_eok: float = 0.0              # 순자산(억 원)
-    avg_turnover_eok: float = 0.0     # 20일 일평균 거래대금(억 원)
-    spread_pct: float = 0.0           # 호가 스프레드(%)
-    premium_pct: float = 0.0          # iNAV 괴리율(%). 부호 무관 절댓값으로 판정
+    aum_eok: Optional[float] = None            # 순자산(억 원) — None = 메타 미수집
+    avg_turnover_eok: Optional[float] = None   # 20일 일평균 거래대금(억 원) — None = 미수집
+    spread_pct: Optional[float] = None         # 호가 스프레드(%) — None = 미수집
+    premium_pct: Optional[float] = None        # iNAV 괴리율(%) — None = 미수집
 
 
 def is_domestic_equity_spot(info):
@@ -95,26 +101,53 @@ def etf_time_allowed(hhmm):
     return ETF_WINDOW_OPEN <= t <= ETF_WINDOW_CLOSE
 
 
+ETF_META_FIELDS = ("aum_eok", "avg_turnover_eok", "spread_pct", "premium_pct")
+
+
+def etf_missing_metadata(info):
+    """메타 수치 중 미수집(None) 항목 이름 목록. 0.0 은 '실제 0'이지 미수집이 아니다."""
+    return [name for name in ETF_META_FIELDS if getattr(info, name, None) is None]
+
+
 def etf_filter_reasons(info, now_hhmm=None, *,
                        min_turnover_eok=ETF_MIN_TURNOVER_EOK,
                        min_aum_eok=ETF_MIN_AUM_EOK,
                        max_spread_pct=ETF_MAX_SPREAD_PCT,
                        max_premium_pct=ETF_MAX_PREMIUM_PCT):
-    """ETF 진입 불가 사유 목록. 비어 있으면 통과입니다."""
+    """ETF 진입 불가 사유 목록. 비어 있으면 통과입니다.
+
+    메타 미수집(None)은 '미달'과 구분해 '미확인' 사유로 남깁니다(확인 전 진입 금지).
+    """
     reasons = []
     if not is_domestic_equity_spot(info):
         reasons.append("국내주식형 현물 ETF 아님(레버리지·인버스·합성·해외·채권 등 제외)")
-    if info.aum_eok is None or info.aum_eok < min_aum_eok:
+    if info.aum_eok is None:
+        reasons.append("AUM 미확인(메타 미수집)")
+    elif info.aum_eok < min_aum_eok:
         reasons.append("AUM 미달(%s억 < %s억)" % (info.aum_eok, min_aum_eok))
-    if info.avg_turnover_eok is None or info.avg_turnover_eok < min_turnover_eok:
+    if info.avg_turnover_eok is None:
+        reasons.append("거래대금 미확인(메타 미수집)")
+    elif info.avg_turnover_eok < min_turnover_eok:
         reasons.append("거래대금 미달(%s억 < %s억)" % (info.avg_turnover_eok, min_turnover_eok))
-    if info.spread_pct is None or info.spread_pct > max_spread_pct:
+    if info.spread_pct is None:
+        reasons.append("스프레드 미확인(메타 미수집)")
+    elif info.spread_pct > max_spread_pct:
         reasons.append("스프레드 초과(%s%% > %s%%)" % (info.spread_pct, max_spread_pct))
-    if info.premium_pct is None or abs(info.premium_pct) > max_premium_pct:
+    if info.premium_pct is None:
+        reasons.append("괴리율 미확인(메타 미수집)")
+    elif abs(info.premium_pct) > max_premium_pct:
         reasons.append("괴리율 초과(|%s%%| > %s%%)" % (info.premium_pct, max_premium_pct))
     if now_hhmm is not None and not etf_time_allowed(now_hhmm):
         reasons.append("LP 호가 공백 시간대(%s) — 09:06~15:19만 허용" % now_hhmm)
     return reasons
+
+
+def etf_filter_check(info, now_hhmm=None, **kwargs):
+    """ETF 필터 상세 — {"ok", "reasons", "missing", "metadata_complete"}."""
+    reasons = etf_filter_reasons(info, now_hhmm, **kwargs)
+    missing = etf_missing_metadata(info)
+    return {"ok": not reasons, "reasons": reasons, "missing": missing,
+            "metadata_complete": not missing}
 
 
 def etf_tradable(info, now_hhmm=None, **kwargs):

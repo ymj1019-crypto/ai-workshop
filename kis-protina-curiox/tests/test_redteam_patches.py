@@ -192,11 +192,13 @@ class PositionCreationTest(unittest.TestCase):
             argv = ["send", "--source", "live", "--symbol", "468530",
                     "--as-of", "2026-12-09", "--no-market-filter"]
             out = io.StringIO()
+            in_session = datetime.datetime(2026, 12, 10, 10, 0, tzinfo=kis.KST)
             with mock.patch.dict(os.environ, {}, clear=True), \
                     mock.patch.object(runner, "build_feed",
                                       lambda cfg, args, client=None:
                                       feed.SampleFeed([PROTINA, CURIOX], MARKET,
                                                       as_of="2026-12-09")), \
+                    mock.patch.object(runner.kis, "now_kst", lambda: in_session), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: transport), \
                     contextlib.redirect_stdout(out):
                 code = runner.cmd_send(cfg, runner.build_parser().parse_args(argv))
@@ -358,6 +360,19 @@ class LiveCliGuardTest(unittest.TestCase):
             self._args(["send", "--day", "2026-12-09", "--no-market-filter",
                         "--allow-breakout"]))
 
+    def test_force_is_rejected_in_live_mode(self):
+        live = load_config(None, env={"KIS_ENV": "live", "DRY_RUN": "false", "ALLOW_LIVE": "true"})
+        with self.assertRaises(ConfigError) as ctx:
+            runner.enforce_live_cli_guards(live, self._args(["watch", "--once", "--force"]))
+        self.assertIn("--force", str(ctx.exception))
+        # DRY_RUN=false 만 충족해도(live_intent) 거부
+        partial = load_config(None, env={"DRY_RUN": "false"})
+        with self.assertRaises(ConfigError):
+            runner.enforce_live_cli_guards(partial, self._args(["watch", "--once", "--force"]))
+        # 섀도에서는 --force 그대로 허용
+        runner.enforce_live_cli_guards(load_config(None, env={}),
+                                       self._args(["watch", "--once", "--force"]))
+
     def test_main_returns_config_code_in_live_mode(self):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.dict(os.environ, {"KIS_ENV": "live", "DRY_RUN": "false",
@@ -366,6 +381,61 @@ class LiveCliGuardTest(unittest.TestCase):
                 code = runner.main(["send", "--no-market-filter"])
         self.assertEqual(code, guards.EXIT_CONFIG)
         self.assertIn("--no-market-filter", err.getvalue())
+
+    def test_main_rejects_force_watch_in_live_mode(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, {"KIS_ENV": "live", "DRY_RUN": "false",
+                                          "ALLOW_LIVE": "true"}, clear=True):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = runner.main(["watch", "--once", "--force"])
+        self.assertEqual(code, guards.EXIT_CONFIG)
+        self.assertIn("--force", err.getvalue())
+
+
+class SendSessionGuardTest(unittest.TestCase):
+    """cmd_send 실주문 직전 장 시간(평일 09:05~15:20 KST) 검사."""
+
+    def _run_send(self, moment):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = live_cfg(tmp)
+            transport = SpyTransport()
+            argv = ["send", "--source", "live", "--symbol", "468530",
+                    "--as-of", "2026-12-09", "--no-market-filter"]
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {}, clear=True), \
+                    mock.patch.object(runner, "build_feed",
+                                      lambda cfg, args, client=None:
+                                      feed.SampleFeed([PROTINA, CURIOX], MARKET,
+                                                      as_of="2026-12-09")), \
+                    mock.patch.object(runner.kis, "now_kst", lambda: moment), \
+                    mock.patch.object(runner, "_live_transport", lambda cfg, creds: transport), \
+                    contextlib.redirect_stdout(out):
+                code = runner.cmd_send(cfg, runner.build_parser().parse_args(argv))
+            rows = Path(tmp).glob("orders-*.jsonl")
+            locks = Path(tmp).glob("*.lock")
+            return code, out.getvalue(), transport.calls, list(rows), list(locks)
+
+    def test_weekend_send_is_blocked_with_code_17(self):
+        code, out, calls, rows, locks = self._run_send(
+            datetime.datetime(2026, 12, 12, 10, 0, tzinfo=kis.KST))    # 토요일 장중 시각
+        self.assertEqual(code, guards.EXIT_OUTSIDE_SESSION)
+        self.assertIn("장 시간", out)
+        self.assertEqual(calls, [])
+        self.assertEqual(rows, [])
+        self.assertEqual(locks, [])
+
+    def test_after_close_send_is_blocked(self):
+        code, _out, calls, _rows, _locks = self._run_send(
+            datetime.datetime(2026, 12, 10, 15, 21, tzinfo=kis.KST))
+        self.assertEqual(code, guards.EXIT_OUTSIDE_SESSION)
+        self.assertEqual(calls, [])
+
+    def test_in_session_send_still_passes(self):
+        code, _out, calls, rows, _locks = self._run_send(
+            datetime.datetime(2026, 12, 10, 10, 0, tzinfo=kis.KST))
+        self.assertEqual(code, guards.EXIT_OK)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(len(rows), 1)
 
 
 class EntryRangeValidationTest(unittest.TestCase):

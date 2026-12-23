@@ -10,7 +10,7 @@
 | `sector.py` | 섹터 바스켓 20일 모멘텀·상대강도, 클러스터 돌파(3종목+) 감지, 비레버리지 국내주식형 현물 ETF 필터(AUM·거래대금·스프레드·괴리율), LP 호가 공백 시간대(09:00~09:05, 15:20~15:30) 차단 |
 | `strategy_v3.py` | 시장 체제(normal/caution/danger), 전략 B(섹터 후발 눌림목), 전략 A(클러스터 섹터 ETF), 100점 팩터 점수, +3% 추격 금지, 고정 -7%/+20%/60일 청산 + 1R 이후 5분봉 VWAP 이탈 정리 |
 | `risk.py` | 계좌 1% 리스크 사이징(1회 약 21만 원, 상한 30만 원), 섹터 상한 2종목, 일 -1.5%/-3%·주 -4%·5연패 중단, DD 램프(-3%/-5%/-8%) |
-| `test_v3.py` | 위 4개 모듈의 단위 테스트 76개(네트워크·실계좌 불필요) |
+| `test_v3.py` | 위 4개 모듈의 단위 테스트 82개(네트워크·실계좌 불필요) |
 
 ## 테스트 실행
 
@@ -27,7 +27,7 @@ cd work/ai-workshop-repo/kis-trader-v3
 python3 -m unittest test_v3 -v
 ```
 
-2026-12-04 실행 결과: **76개 테스트 전부 통과**(`Ran 76 tests ... OK`).
+2026-12-04 실행 결과: **76개 테스트 전부 통과** → 2026-12-23 주의급 결함 6건 보완 회귀 6건 추가로 **82개 전부 통과**(`Ran 82 tests ... OK`).
 네트워크를 쓰지 않으므로 장 마감·휴장일에도 그대로 돌릴 수 있습니다.
 
 ## DRY_RUN 기본 원칙
@@ -69,6 +69,15 @@ REST 호출은 반드시 `scanner.TokenBucket` 하나를 통과시키고, 주문
 
 값은 모두 **설계 기준 가정치**입니다. 실계좌 금액·종목·수익률이 아니며, 게이트를
 통과하며 조정하는 출발점입니다.
+
+## 주의급 결함 6건 보완 (2026-12-23, 탭오이)
+
+1. `scanner.classify_response` — 빈 응답·비-dict·`rt_cd` 누락을 `ok`가 아니라 `error`로 분류(fail-closed).
+2. `strategy_v3.score_candidate` — 라이브 전용 축(체결강도·수급 등)이 `None`이면 0점으로 깎지 않고 그 가중을 빼서 남은 가중 합으로 100점 환산. 반환에 `missing`·`available_weight` 추가.
+3. `risk.entry_gate` — 일간·주간 손익·DD가 모두 `None`인 초기 상태는 차단 사유 4개가 아니라 `cold_start=True` 중립 상태로 분리(연패·슬롯·섹터 상한은 그대로 적용).
+4. `strategy_v3.strategy_b_signal` — `len(bars) < trend_ma_long`(60봉 허용)으로 `scanner.MIN_HISTORY_DAYS=60`과 정합.
+5. `strategy_v3.market_regime` — 지수 20봉 미만은 `code="INDEX_HISTORY_SHORT"`·`data_insufficient=True`로 명시(상태는 안전하게 caution 유지).
+6. `sector.EtfInfo` — 메타 수치 기본값을 `0.0`에서 `None`(미수집)으로 바꾸고 `etf_filter_check`·`etf_missing_metadata` 로 '미확인'과 '0 미달'을 구분.
 
 ## 아직 확인해야 하는 것
 

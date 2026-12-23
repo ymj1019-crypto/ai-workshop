@@ -238,22 +238,28 @@ def classify_response(payload, http_status=200):
 
     - HTTP 429 또는 5xx → 'retry'
     - msg_cd가 MCA05918(조회 결과 없음) → 'empty' (정상, 빈 목록으로 처리)
+    - 본문이 비었거나 dict가 아니거나 rt_cd가 없으면 'ok'가 아니라 'error'
+      (빈 응답·필드 누락을 성공으로 읽지 않는다 — fail-closed)
     - rt_cd == '0' → 'ok'
     - EGW00201/EGW00300 → 'retry', EGW00123 → 'token', 그 밖은 'error'
     """
     if http_status == 429 or http_status >= 500:
         return "retry"
-    data = payload if isinstance(payload, dict) else {}
-    msg_cd = str(data.get("msg_cd", "") or "")
-    rt_cd = str(data.get("rt_cd", "0") or "0")
+    if not isinstance(payload, dict) or not payload:
+        return "error"
+    msg_cd = str(payload.get("msg_cd", "") or "")
     if msg_cd in EMPTY_CODES:
         return "empty"
-    if rt_cd == "0":
-        return "ok"
     if msg_cd in RETRY_CODES:
         return "retry"
     if msg_cd in TOKEN_CODES:
         return "token"
+    rt_cd = payload.get("rt_cd")
+    if rt_cd is None or str(rt_cd).strip() == "":
+        # rt_cd 누락/빈 값 — 빈 응답을 'rt_cd 기본값 0(ok)' 으로 오분류하던 경로
+        return "error"
+    if str(rt_cd).strip() == "0":
+        return "ok"
     return "error"
 
 

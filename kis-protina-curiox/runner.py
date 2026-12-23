@@ -648,6 +648,13 @@ def cmd_send(cfg: Config, args) -> int:
                 print(f"  payload {payload['tr_id']} {payload['body']}")
         print(f"[차단] {NO_CREDS_NOTICE}")
         return guards.EXIT_TRANSPORT_UNKNOWN
+    # send 경로에는 watch 루프의 세션 검사가 따로 없다 — 실주문 직전에 장 시간(평일 09:05~15:20)을
+    # 다시 확인해 주말·장외 주문 시도를 막는다.
+    moment = kis.now_kst()
+    if not in_session(moment):
+        print(f"[차단] 장 시간(평일 09:05~15:20 KST)이 아닙니다({moment:%Y-%m-%d %H:%M}) — "
+              "실주문을 보내지 않습니다(주문 0건).")
+        return guards.EXIT_OUTSIDE_SESSION
     return _send_buys(cfg, store, day, client, plans, total_exposure, feed_obj)
 
 
@@ -867,11 +874,18 @@ def enforce_live_cli_guards(cfg: Config, args, *, default_config: str | None = N
     * `--day`    : 오늘(KST)만. 다른 날짜는 당일 락·장부를 비켜 가 중복 주문을 연다.
     * `--config` : 기본 `config.json` 만. 남의 state_dir·설정으로 갈아타지 못하게 한다.
     * `--no-market-filter`·`--allow-breakout` : 거부(설정 파일로만 바꾼다).
+    * `--force`  : 거부. 장 시간(평일 09:05~15:20 KST) 밖 감시를 강제 실행해 주말·장외 주문
+                   경로로 들어가는 것을 막는다.
 
     섀도/계획 실행(DRY_RUN=true, 잠금 닫힘)은 그대로 쓸 수 있다 — 재현·검증이 그 모드의 일이다.
     """
     if not live_intent(cfg):
         return
+    if getattr(args, "force", False):
+        raise ConfigError(
+            "실전 모드에서는 --force 를 쓸 수 없습니다 — 평일 09:05~15:20(KST) 장 시간 밖에 "
+            "감시를 강제 실행하면 주말·장외 주문 시도 경로가 열립니다."
+        )
     today = state_mod.today_kst()
     day = getattr(args, "day", None)
     if day and str(day) != today:

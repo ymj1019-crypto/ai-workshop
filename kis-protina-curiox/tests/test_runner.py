@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -177,8 +178,10 @@ class SendCliTest(unittest.TestCase):
             argv = ["send", "--source", "live", "--symbol", "468530",
                     "--as-of", "2026-12-09", "--no-market-filter"]
             creds_env = {"KIS_APP_KEY": "k", "KIS_APP_SECRET": "s", "KIS_CANO": "1"}
+            in_session = datetime.datetime(2026, 12, 10, 10, 0, tzinfo=runner.kis.KST)
             with mock.patch.dict(os.environ, creds_env, clear=True), \
                     mock.patch.object(runner, "build_feed", sample), \
+                    mock.patch.object(runner.kis, "now_kst", lambda: in_session), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
                 code, out, _err = run_cmd(cfg, argv)
                 self.assertEqual(code, 0, out)
@@ -194,6 +197,7 @@ class SendCliTest(unittest.TestCase):
             # 같은 조건으로 다시 돌려도 당일 락·장부 때문에 두 번 나가지 않는다
             with mock.patch.dict(os.environ, creds_env, clear=True), \
                     mock.patch.object(runner, "build_feed", sample), \
+                    mock.patch.object(runner.kis, "now_kst", lambda: in_session), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: spy):
                 code, out, _err = run_cmd(cfg, argv)
                 self.assertEqual(code, guards.EXIT_OK)
