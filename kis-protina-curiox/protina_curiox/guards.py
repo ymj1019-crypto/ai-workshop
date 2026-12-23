@@ -57,7 +57,7 @@ class LiveBlocked(GuardBlocked):
 
 
 class SymbolGuardBlocked(GuardBlocked):
-    """이 프로그램의 화이트리스트(468530·445680) 밖 종목이다."""
+    """이 프로그램의 화이트리스트(코스닥 5종목) 밖 종목이다."""
 
     code = EXIT_SYMBOL_GUARD
 
@@ -148,11 +148,11 @@ def require_dry_run_off(cfg: Config) -> None:
 
 # ---------------------------------------------------------------- 종목·금액
 def require_symbol(cfg: Config, symbol: str) -> None:
-    """화이트리스트 2종목 고정 — 목록에 없으면 조회도 주문도 하지 않는다."""
+    """화이트리스트 5종목 고정 — 목록에 없으면 조회도 주문도 하지 않는다."""
     if str(symbol) not in SYMBOLS:
         raise SymbolGuardBlocked(
             f"종목 가드 — 이 프로그램은 {', '.join(f'{c}({n})' for c, n in SYMBOLS.items())} "
-            f"2종목 전용입니다. 요청: {symbol}"
+            f"{len(SYMBOLS)}종목 전용입니다. 요청: {symbol}"
         )
 
 
@@ -175,7 +175,7 @@ def check_per_symbol_cap(cfg: Config, amount_krw: float, *, what: str = "계획 
               hard_cap=HARD_CAP_PER_SYMBOL_KRW)
 
 
-def check_total_cap(cfg: Config, amount_krw: float, *, what: str = "2종목 합산 매수대금") -> None:
+def check_total_cap(cfg: Config, amount_krw: float, *, what: str = "5종목 합산 매수대금") -> None:
     """합산 상한. 한 종목 계획이라도 **기존 보유 + 이번 계획**으로 본다."""
     check_cap(amount_krw, cap_krw=cfg.effective_total_cap, what=what,
               hard_cap=HARD_CAP_TOTAL_KRW)

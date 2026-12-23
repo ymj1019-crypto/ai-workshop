@@ -104,6 +104,28 @@ class EntryPlanTest(unittest.TestCase):
         with self.assertRaises(PlanInvalid):
             planner.build_entry_plan(self.cfg, snap(ma5=5_000_000, ma20=4_000_000), symbol="468530")
 
+    def test_one_share_unaffordable_is_blocked_not_cap_raised(self):
+        """40만 상한으로 1주도 못 사는 가격(예: 리가켐바이오 고가 구간)은 상한을 올리지 않고 차단한다."""
+        cfg = Config()
+        self.assertEqual(cfg.effective_per_symbol_cap, 400_000)
+        with self.assertRaises(PlanInvalid) as ctx:
+            planner.build_entry_plan(cfg, snap(ma5=450_000, ma20=430_000), symbol="141080")
+        self.assertIn("1주도 살 수 없습니다", str(ctx.exception))
+        # 1주 가격이 상한(40만)을 넘으면 상한도, 설정 상한도 그대로 유지된다
+        self.assertEqual(cfg.effective_per_symbol_cap, 400_000)
+        self.assertEqual(cfg.effective_total_cap, 800_000)
+
+    def test_new_symbol_plan_respects_400k_cap(self):
+        for code in ("397030", "475830", "141080"):
+            p = planner.build_entry_plan(self.cfg, snap(), symbol=code)
+            self.assertGreater(p.total_qty, 0)
+            self.assertLessEqual(p.total_amount, 400_000)
+
+    def test_one_share_fits_but_tranche_share_does_not_is_blocked(self):
+        """분할 몫(60%)이 1주에 못 미치면 기존 동작대로 계획 없음(차단) — 상한을 올리지 않는다."""
+        with self.assertRaises(PlanInvalid):
+            planner.build_entry_plan(self.cfg, snap(ma5=390_000, ma20=380_000), symbol="141080")
+
     def test_confirm_mode_second_tranche_is_above_first(self):
         p = planner.build_entry_plan(self.cfg, snap(), symbol="468530", mode="confirm")
         self.assertGreater(p.tranches[1].limit_price, p.tranches[0].limit_price)

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""kis-protina-curiox 실행기 — 프로티나(468530) + 큐리옥스바이오시스템즈(445680) 2종목 전용.
+"""kis-protina-curiox 실행기 — 코스닥 바이오 5종목 전용
+(프로티나 468530 · 큐리옥스 445680 · 에이프릴바이오 397030 · 오름테라퓨틱 475830 · 리가켐바이오 141080).
 
 두 가지 실행 모드
   * **섀도/계획(기본)**: `DRY_RUN=true`(기본) · `ALLOW_LIVE` 없음 → 주문 0건.
@@ -46,7 +47,10 @@ from protina_curiox.config import (  # noqa: E402
 from protina_curiox.indicators import Bar, BarError, atr_series, ma_series  # noqa: E402
 from protina_curiox.kis import KisClient, NoTransport  # noqa: E402
 
-DEFAULT_PRICES = [str(_HERE / "sample" / f"{code}_20261210.json") for code in SYMBOLS]
+# 기본 오프라인 샘플은 저장소에 실제 파일이 있는 종목만 쓴다(새 3종목 샘플은 아직 없음 → NO_DATA 로
+# 표시되고, 실데이터는 `--source live` 로 조회한다). 화이트리스트 자체는 SYMBOLS 5종목 전부다.
+DEFAULT_PRICES = [str(_HERE / "sample" / f"{code}_20261210.json")
+                  for code in SYMBOLS if (_HERE / "sample" / f"{code}_20261210.json").exists()]
 DEFAULT_MARKET = str(_HERE / "sample" / "kosdaq_20261210.json")
 
 SHADOW_NOTICE = "섀도/계획 전용 (주문 전송 미연결, DRY_RUN=true)"
@@ -165,7 +169,7 @@ def print_plan(cfg: Config, decision, entry_plan, *, budget: float | None = None
 
 def print_portfolio(cfg: Config, decisions: dict, positions: dict, exposure: dict,
                     total_exposure: float) -> None:
-    print(f"=== 2종목 현황 — {cfg.cap_mode} 모드 (종목당 상한 {cfg.effective_per_symbol_cap:,.0f}원 / "
+    print(f"=== {len(cfg.symbols)}종목 현황 — {cfg.cap_mode} 모드 (종목당 상한 {cfg.effective_per_symbol_cap:,.0f}원 / "
           f"합산 상한 {cfg.effective_total_cap:,.0f}원) ===")
     for code in cfg.symbols:
         decision = decisions.get(code)
@@ -909,13 +913,13 @@ COMMANDS = ("plan", "portfolio", "status", "eval", "send", "watch")
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="kis-protina-curiox",
-                                     description="프로티나·큐리옥스 2종목 전용 계획기/실행기")
+                                     description="코스닥 바이오 5종목 전용 계획기/실행기")
     parser.add_argument("--config", default=str(_HERE / "config.json"), help="config.json 경로")
     sub = parser.add_subparsers(dest="command")
 
     def common(p):
         p.add_argument("--prices", action="append", default=None,
-                       help="일봉 JSON 경로(여러 번 지정 가능, 기본: sample 2종목)")
+                       help="일봉 JSON 경로(여러 번 지정 가능, 기본: sample 보유 종목)")
         p.add_argument("--market", default=DEFAULT_MARKET, help="코스닥 지수 일봉 JSON")
         p.add_argument("--source", default="sample", choices=["sample", "live"],
                        help="데이터 소스 — sample(기본, 오프라인) 또는 live(KIS 조회)")
@@ -932,7 +936,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--strict", action="store_true", help="차단 시에도 종료코드 반환")
     p_plan.set_defaults(func=cmd_plan)
 
-    p_port = sub.add_parser("portfolio", help="2종목 현황 한 화면")
+    p_port = sub.add_parser("portfolio", help="5종목 현황 한 화면")
     common(p_port)
     p_port.set_defaults(func=cmd_portfolio)
 
