@@ -157,33 +157,46 @@ def relative_strength(stock_bars, index_bars, lookback=20):
 
 
 # ---------------- 1) 시장 체제 ----------------
+INDEX_HISTORY_SHORT = "INDEX_HISTORY_SHORT"      # 지수 봉 20개 미만 — 시장 판정 불가(데이터 오류)
+
+
 def market_regime(index_bars, params=None):
     """지수 일봉으로 normal / caution / danger를 판정합니다.
 
     normal : 지수 > 20일선 이고 당일 -1.5% 초과 하락이 아님 → 신규 매수 허용
     caution: 지수 <= 20일선 또는 당일 -1.5% 이하 → 신규 매수 중단(보유만 관리)
     danger : 지수 <= 20일선 **이고** 당일 -3% 이하 → 보유 전량 청산
+    데이터 오류: 지수 봉이 20개 미만이면 상태는 안전하게 caution 로 두되, 시장 판정과
+    구분되도록 `code="INDEX_HISTORY_SHORT"`, `data_insufficient=True` 를 함께 돌려줍니다
+    (조용히 시장 caution 으로 위장하지 않는다).
 
-    반환: {"state":..., "close":..., "ma20":..., "chg_pct":..., "reason":...}
+    반환: {"state":..., "code":..., "data_insufficient":..., "close":..., "ma20":...,
+           "chg_pct":..., "reason":...}
     """
     closes = [b["close"] for b in index_bars or []]
     if len(closes) < 20:
-        return {"state": "caution", "close": closes[-1] if closes else None,
-                "ma20": None, "chg_pct": None, "reason": "지수 20일선 계산 불가"}
+        return {"state": "caution", "code": INDEX_HISTORY_SHORT, "data_insufficient": True,
+                "bars": len(closes), "close": closes[-1] if closes else None,
+                "ma20": None, "chg_pct": None,
+                "reason": "지수 이력 부족(%d봉 < 20봉) — 20일선 계산 불가" % len(closes)}
     ma20 = sma(closes, 20)
     close = closes[-1]
     chg = change_pct(closes[-2], close) if len(closes) >= 2 else None
     below = close <= ma20
     if below and chg is not None and chg <= -3.0:
-        return {"state": "danger", "close": close, "ma20": ma20, "chg_pct": chg,
+        return {"state": "danger", "code": "DANGER", "data_insufficient": False,
+                "close": close, "ma20": ma20, "chg_pct": chg,
                 "reason": "20일선 아래 + 당일 %.2f%%" % chg}
     if below:
-        return {"state": "caution", "close": close, "ma20": ma20, "chg_pct": chg,
+        return {"state": "caution", "code": "CAUTION_BELOW_MA20", "data_insufficient": False,
+                "close": close, "ma20": ma20, "chg_pct": chg,
                 "reason": "20일선 아래(%.2f <= %.2f)" % (close, ma20)}
     if chg is not None and chg <= -1.5:
-        return {"state": "caution", "close": close, "ma20": ma20, "chg_pct": chg,
+        return {"state": "caution", "code": "CAUTION_DROP", "data_insufficient": False,
+                "close": close, "ma20": ma20, "chg_pct": chg,
                 "reason": "당일 -1.5%% 초과 하락(%.2f%%)" % chg}
-    return {"state": "normal", "close": close, "ma20": ma20, "chg_pct": chg,
+    return {"state": "normal", "code": "NORMAL", "data_insufficient": False,
+            "close": close, "ma20": ma20, "chg_pct": chg,
             "reason": "20일선 위 + 정상 등락"}
 
 
@@ -200,12 +213,19 @@ def strategy_b_signal(bars, index_bars, sector_mom20, regime=None, params=None):
     regime: market_regime() 결과 dict (또는 'normal' 문자열)
     """
     p = dict(PARAMS, **(params or {}))
+    regime_code = regime.get("code", "") if isinstance(regime, dict) else ""
     state = regime.get("state") if isinstance(regime, dict) else (regime or "normal")
     if state != "normal":
-        return _fail("시장 체제 %s — 신규 매수 중단" % state)
+        if regime_code == INDEX_HISTORY_SHORT or (isinstance(regime, dict)
+                                                   and regime.get("data_insufficient")):
+            return _fail("시장 체제 데이터 오류(%s) — 지수 이력 부족" % INDEX_HISTORY_SHORT,
+                         regime_code=INDEX_HISTORY_SHORT)
+        return _fail("시장 체제 %s — 신규 매수 중단" % state, regime_code=regime_code)
 
-    if not bars or len(bars) <= p["trend_ma_long"]:
-        return _fail("일봉 이력 부족(%s봉 <= %s봉)" % (len(bars or []), p["trend_ma_long"]))
+    # MA60 은 60봉이면 계산된다 — L1 최소 이력(scanner.MIN_HISTORY_DAYS=60)과 정합
+    # (이전에는 <= 60 이라 61봉부터만 통과해 60봉 종목이 항상 탈락하는 off-by-one 이었다).
+    if not bars or len(bars) < p["trend_ma_long"]:
+        return _fail("일봉 이력 부족(%s봉 < %s봉)" % (len(bars or []), p["trend_ma_long"]))
 
     closes = [b["close"] for b in bars]
     ma5 = sma(closes, p["trend_ma_short"])
@@ -317,28 +337,39 @@ def score_candidate(sector_mom20=None, rs20=None, vol_mult=None, tday_rltv=None,
     - strength : 체결강도 100 이상 15점, 90~100 8점
     - flow     : 외국인+기관 연속 순매수 일수 0~3일을 0~10으로
     - trend    : MA5>MA20>MA60이면 10점
+
+    **결측 축 보정 규칙**: 라이브 전용 축(strength·flow 등)의 입력이 `None`(미수집)이면
+    0점으로 깎지 않고 그 축의 가중을 빼고 **남은 축 가중 합에 대해 100점 만점으로 환산**한다
+    (`total = parts 합 / available_weight × 100`). 모든 입력이 있으면 기존 배점 그대로다.
+    체결강도가 없어도 60점(합격선) 도달이 가능해진다.
+    반환에는 `available_weight` 와 `missing`(결측 축 이름 목록)을 함께 남긴다.
     """
     w = dict(FACTOR_WEIGHTS, **(weights or {}))
     parts = {}
+    missing = []
 
     if sector_mom20 is None:
         parts["sector"] = 0.0
+        missing.append("sector")
     else:
         parts["sector"] = max(0.0, min(float(sector_mom20), 25.0)) / 25.0 * w["sector"]
 
     if rs20 is None:
         parts["late"] = 0.0
+        missing.append("late")
     else:
         parts["late"] = max(0.0, min(-float(rs20), 25.0)) / 25.0 * w["late"]
 
     if vol_mult is None:
         parts["volume"] = 0.0
+        missing.append("volume")
     else:
         ratio = (float(vol_mult) - 1.0) / 2.0      # 1배=0, 3배=1
         parts["volume"] = max(0.0, min(ratio, 1.0)) * w["volume"]
 
     if tday_rltv is None:
         parts["strength"] = 0.0
+        missing.append("strength")
     elif tday_rltv >= 100:
         parts["strength"] = float(w["strength"])
     elif tday_rltv >= 90:
@@ -348,13 +379,22 @@ def score_candidate(sector_mom20=None, rs20=None, vol_mult=None, tday_rltv=None,
 
     if flow_days is None:
         parts["flow"] = 0.0
+        missing.append("flow")
     else:
         parts["flow"] = max(0.0, min(float(flow_days), 3.0)) / 3.0 * w["flow"]
 
     parts["trend"] = float(w["trend"]) if trend_ok else 0.0
 
-    total = max(0.0, min(sum(parts.values()), 100.0))
-    return {"total": total, "parts": parts}
+    total_weight = float(sum(w.values()))
+    available_weight = total_weight - float(sum(w[name] for name in missing))
+    raw = sum(parts.values())
+    if available_weight > 0 and missing:
+        total = raw / available_weight * total_weight
+    else:
+        total = raw
+    total = max(0.0, min(total, 100.0))
+    return {"total": total, "parts": parts, "missing": missing,
+            "available_weight": available_weight}
 
 
 def score_passes(score, params=None):
