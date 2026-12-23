@@ -395,7 +395,7 @@ class Config:
     sample_dir: str = "sample"
     swing_state_dir: str = "../kis-protina-curiox/state"
     shared_lock_dir: str = "state"        # v0 섀도 기본값은 자기 state/ (스윙 락을 점유하지 않는다)
-    swing_exposure_strict: bool = False   # True = 스윙 노출 불명(누락·손상·읽기 실패·비정상 값) 시 합산 캡 fail-closed
+    swing_exposure_strict: bool = True    # True = 스윙 노출 불명(누락·손상·읽기 실패·비정상 값) 시 합산 캡 fail-closed (기본·실전 필수)
     base_dir: str = ""                    # 상대경로 해석 기준(비우면 이 패키지의 부모)
     blackouts: list[BlackoutWindow] = field(
         default_factory=lambda: list(DEFAULT_BLACKOUTS))   # 이벤트 블랙아웃 달력
@@ -1124,7 +1124,9 @@ def load_config(path: str | os.PathLike | None = None,
         if value:
             cfg.shared_lock_dir = value
     if "INTRADAY_SWING_EXPOSURE_STRICT" in environ:
-        cfg.swing_exposure_strict = _as_bool(environ.get("INTRADAY_SWING_EXPOSURE_STRICT"),
-                                             name="INTRADAY_SWING_EXPOSURE_STRICT",
-                                             default=cfg.swing_exposure_strict)
+        # 단조 강화만 허용한다 — env 의 false/0 이 설정 파일·기본값의 true 를 하향 완화하지 못한다.
+        env_strict = _as_bool(environ.get("INTRADAY_SWING_EXPOSURE_STRICT"),
+                              name="INTRADAY_SWING_EXPOSURE_STRICT",
+                              default=cfg.swing_exposure_strict)
+        cfg.swing_exposure_strict = bool(cfg.swing_exposure_strict or env_strict)
     return cfg

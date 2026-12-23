@@ -25,6 +25,10 @@ def make_config(base: Path, env: dict | None = None, **overrides) -> Config:
     cfg.shared_lock_dir = "state"
     for key, value in overrides.items():
         setattr(cfg, key, value)
+    # 기본 테스트 기준선은 '건강한 스윙 state(디렉터리 존재·보유 0)'다.
+    # 기본값이 swing_exposure_strict=True 이므로 디렉터리가 없으면 모든 진입이 fail-closed 로 막힌다.
+    # 장애·누락 시나리오는 각 테스트가 따로 만든다.
+    Path(cfg.swing_state_path).mkdir(parents=True, exist_ok=True)
     return cfg
 
 

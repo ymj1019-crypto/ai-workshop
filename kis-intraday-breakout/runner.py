@@ -101,8 +101,12 @@ def cmd_doctor(cfg: Config, args) -> int:
     print(f"  스윙 state(읽기전용) {cfg.swing_state_path} "
           f"{'있음' if cfg.swing_state_path.exists() else '없음'}")
     print(f"  공유 락 위치 {cfg.shared_lock_path}")
-    print(f"  스윙 노출 fail-closed {'켜짐' if cfg.swing_exposure_strict else '꺼짐'}"
-          " (INTRADAY_SWING_EXPOSURE_STRICT=1 또는 설정 swing_exposure_strict=true 로 켜짐)")
+    if cfg.swing_exposure_strict:
+        print("  스윙 노출 fail-closed 켜짐 — 스윙 노출 불명이면 합산 캡 예산 0·신규 진입 보류")
+    else:
+        print("  ! 스윙 노출 fail-closed 꺼짐 — fail-open(스윙 노출 불명을 0원으로 계산) · 실전 불가")
+        print("  ! 실전 불가: swing_exposure_strict=false 는 합산 80만 캡이 깨질 수 있는 fail-open 상태입니다. "
+              "설정 파일의 swing_exposure_strict 를 true 로 되돌리세요(환경변수 INTRADAY_SWING_EXPOSURE_STRICT 는 강화만 가능).")
     print(f"  공유 락 위치 환경변수 INTRADAY_SHARED_LOCK_DIR 로 분리 가능 "
           f"(현재 {'기본값' if str(cfg.shared_lock_dir) == 'state' else '지정됨'})")
     print(f"  게이트: 코스닥 {cfg.gates.index_market} {cfg.gates.market_filter_window}일선 태깅"
@@ -123,6 +127,8 @@ def cmd_doctor(cfg: Config, args) -> int:
         print(f"  ! {warning}")
     if cfg.swing_exposure_strict and not exposure.ok:
         print("  ! 스윙 노출 불명 — fail-closed 로 신규 진입 예산은 0입니다.")
+    if not cfg.swing_exposure_strict:
+        print("  ! 스윙 노출 fail-open 상태로 doctor 통과 — 실전 승격 불가(위 경고 확인).")
     print(f"  유니버스 모드: {cfg.universe.mode} (정적 {', '.join(cfg.universe.static_symbols)})"
           + (" · scanner 당일 감시목록 허용" if cfg.is_scanner else " · 화이트리스트 고정"))
     if cfg.is_scanner:

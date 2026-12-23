@@ -229,10 +229,13 @@ python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.do
 > 를 섀도 실행에는 넘기지 않고 실전에만 넘기면 됩니다.
 > v0 에서 이미 켜져 있는 것은 2·3번(노출·예산)입니다.
 >
-> **합산 캡 fail-closed(`swing_exposure_strict`)** — 기본 `false` 는 v0 섀도 호환입니다.
-> `true`(또는 환경변수 `INTRADAY_SWING_EXPOSURE_STRICT=1`)면 스윙 state 의 누락·손상·읽기 실패·
-> 비정상 값(음수·비수치·비유한)을 **노출 불명**으로 보고 예산을 0으로 두어 신규 진입을 보류합니다
-> (`Budget.blocked=true`, `blocked_reason="swing_exposure_unknown"`). 실전 승격 전 켜야 합니다.
+> **합산 캡 fail-closed(`swing_exposure_strict`)** — **기본 `true`** 입니다(PR #52 후속 P1).
+> 스윙 state 의 누락·손상·읽기 실패·비정상 값(음수·비수치·비유한)을 **노출 불명**으로 보고
+> 예산을 0으로 두어 신규 진입을 보류합니다(`Budget.blocked=true`,
+> `blocked_reason="swing_exposure_unknown"`). 환경변수 `INTRADAY_SWING_EXPOSURE_STRICT` 는
+> **강화(`1`/`true`)만** 가능하며 `false`/`0` 으로 설정 파일의 `true` 를 하향 완화하지 못합니다.
+> 설정 파일에서 `swing_exposure_strict: false` 를 명시한 경우에만 꺼지며, 그때 `doctor` 는
+> `fail-open` · `실전 불가` 경고를 출력합니다.
 
 ## 종료코드
 
@@ -325,7 +328,7 @@ C1~C9·F1~F7 각 조건의 통과/차단, E1~E7 우선순위(E1 > E4 같은 봉)
 | S3 기준 | 일일 손실 한도를 **80만 원(합산 상한)의 2%** 로 계산합니다. 슬리브 총액을 다르게 볼 여지가 있습니다. |
 | 락 공유 | v0 기본값은 자기 `state/` 입니다(위 §한도 공유 참고). 실전 전환 시 한 줄 변경 — 아래 §승격 전 보완 참고. |
 
-## 실전 승격 전 보완 2건 (레드팀 메모 · **이번 PR 에서 동작을 바꾸지 않음**)
+## 실전 승격 전 보완 2건 (PR #52 반영 · #52 후속 P1 에서 fail-closed 기본값 전환)
 
 ### 1) `sleeve.py:59-71` — 스윙 노출 읽기가 **fail-open**
 
@@ -338,11 +341,14 @@ C1~C9·F1~F7 각 조건의 통과/차단, E1~E7 우선순위(E1 > E4 같은 봉)
 - 확인된 동작: 디렉터리 없음 → 0 + 경고 / 파일 JSON 깨짐 → 0 + 경고 +
   `tests/test_state_sleeve.py::test_missing_dir_is_zero_with_warning`·`test_corrupt_position_is_warning`
   이 **현재 동작을 고정**하고 있습니다.
-- **반영됨(옵션)**: `Config.swing_exposure_strict`(기본 `false` = 현행 섀도 동작 유지)와 환경변수
-  `INTRADAY_SWING_EXPOSURE_STRICT=1` 을 추가했습니다. `true` 면 `read_swing_exposure()` 의
-  `warnings` 를 노출 불명(`ok=False`)으로 보고 `compute_budget()` 이 예산 0·`blocked=true` 로
-  신규 진입을 보류합니다(기존 `test_missing_dir_is_zero_with_warning`·`test_corrupt_position_is_warning`
-  은 기본 `false` 에서 그대로 통과하며 `StrictExposureTest` 가 fail-closed 를 고정).
+- **반영됨**: `Config.swing_exposure_strict` 는 **기본 `true`** 입니다(PR #52 후속 P1).
+  `read_swing_exposure()` 의 `warnings` 를 노출 불명(`ok=False`)으로 보고 `compute_budget()` 이
+  예산 0·`blocked=true` 로 신규 진입을 보류합니다. 환경변수
+  `INTRADAY_SWING_EXPOSURE_STRICT` 는 `config or env` 단조 강화 구조라 `false`/`0` 으로
+  `true` 를 완화하지 못합니다. `strict=False`(명시적 파일 opt-out)일 때는 `doctor` 가
+  `! 스윙 노출 fail-closed 꺼짐 — fail-open · 실전 불가` 경고를 강제로 출력합니다.
+  `StrictExposureTest` 가 기본값·하향 차단·`doctor` 표시를 고정하고, 구 fail-open 동작은
+  `test_strict_flag_off_keeps_legacy` 로만 남겼습니다.
 
 ### 2) `config.py:219` — 동시 보유 락 공유가 **기본 OFF**
 
@@ -355,8 +361,8 @@ C1~C9·F1~F7 각 조건의 통과/차단, E1~E7 우선순위(E1 > E4 같은 봉)
   `! 공유 락이 이 트랙의 state/ 밖을 가리킵니다` 경고를 출력하는 것으로 확인됩니다.
 - **반영됨(옵션)**: 환경변수 `INTRADAY_SHARED_LOCK_DIR` 을 추가해 설정 파일을 바꾸지 않고
   실행별로 락 위치를 분리할 수 있습니다(빈 값 무시, 셸에서 섀도 실행에만 덜 넘김). 실전 G2 진입 시
-  `INTRADAY_SHARED_LOCK_DIR=../kis-protina-curiox/state` 와 `INTRADAY_SWING_EXPOSURE_STRICT=1` 을
-  **함께** 켜야 "락은 잡았는데 예산은 0으로 계산" 같은 어긋남이 생기지 않습니다.
+  `INTRADAY_SHARED_LOCK_DIR=../kis-protina-curiox/state` 를 켜면 됩니다(fail-closed 는 이제 기본
+  `true` 라 따로 켤 필요가 없고, `INTRADAY_SWING_EXPOSURE_STRICT=1` 을 함께 넘겨도 동일합니다).
 
 ## 다음 단계
 

@@ -1,6 +1,8 @@
 """CLI — 종료코드·안전선·리허설 산출물. 네트워크를 쓰지 않는 경로만 검사한다."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import shutil
@@ -25,13 +27,44 @@ class CliTest(TempCase):
         raw["swing_state_dir"] = "swing-state"
         raw["shared_lock_dir"] = "state"
         self.config_path.write_text(json.dumps(raw), encoding="utf-8")
+        (self.tmp / "swing-state").mkdir(parents=True, exist_ok=True)
 
     def _main(self, *args, env=None):
         with mock.patch.dict(os.environ, env or {}, clear=False):
             return runner.main(["--config", str(self.config_path), *args])
 
+    def _doctor_output(self, *args, env=None):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, env or {}, clear=False):
+            with contextlib.redirect_stdout(out):
+                code = runner.main(["--config", str(self.config_path), *args])
+        return code, out.getvalue()
+
     def test_doctor_ok(self):
         self.assertEqual(self._main("doctor"), 0)
+
+    def test_doctor_shows_strict_enabled_by_default(self):
+        code, text = self._doctor_output("doctor")
+        self.assertEqual(code, 0)
+        self.assertIn("스윙 노출 fail-closed 켜짐", text)
+        self.assertNotIn("실전 불가", text)
+
+    def test_doctor_warns_and_marks_live_infeasible_when_strict_false(self):
+        raw = json.loads(self.config_path.read_text(encoding="utf-8"))
+        raw["swing_exposure_strict"] = False
+        self.config_path.write_text(json.dumps(raw), encoding="utf-8")
+        code, text = self._doctor_output("doctor")
+        self.assertEqual(code, 0)
+        self.assertIn("스윙 노출 fail-closed 꺼짐", text)
+        self.assertIn("fail-open", text)
+        self.assertIn("실전 불가", text)
+        self.assertIn("실전 승격 불가", text)
+
+    def test_doctor_strict_stays_on_when_env_tries_to_downgrade(self):
+        code, text = self._doctor_output("doctor", env={"INTRADAY_SWING_EXPOSURE_STRICT": "false"})
+        self.assertEqual(code, 0)
+        self.assertIn("스윙 노출 fail-closed 켜짐", text)
+        self.assertNotIn("실전 불가", text)
 
     def test_live_flag_is_refused(self):
         self.assertEqual(self._main("--live", "doctor"), 9)
