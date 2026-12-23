@@ -5,6 +5,8 @@
 from __future__ import annotations
 
 import json
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -124,6 +126,14 @@ class TokenCacheTest(unittest.TestCase):
             path = Path(tmp) / "token_cache.json"
             path.write_text("{not json", encoding="utf-8")
             self.assertIsNone(kis.TokenCache(path).load(base_url="x", app_key="k"))
+
+    @unittest.skipIf(os.name == "nt", "POSIX 권한 비트 검사")
+    def test_token_file_permission_is_0600(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = kis.TokenCache(Path(tmp) / "token_cache.json")
+            cache.save(base_url="https://x", app_key="k", token="tok", expires_at=10_000)
+            mode = stat.S_IMODE(cache.path.stat().st_mode)
+            self.assertEqual(mode, 0o600, oct(mode))
 
 
 class TokenProviderTest(unittest.TestCase):
