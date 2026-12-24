@@ -7,6 +7,7 @@
   "sample_dir": "sample",
   "swing_state_dir": "../kis-protina-curiox/state",
   "shared_lock_dir": "state",
+  "swing_exposure_strict": true,
   "entry": {
     "rvol_min": 3.0,
     "rvol_min_open": 5.0,

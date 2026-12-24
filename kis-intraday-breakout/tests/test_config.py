@@ -201,19 +201,31 @@ class PathTest(TempCase):
         cfg2 = config_mod.load_config(None, {"INTRADAY_SHARED_LOCK_DIR": "  "})
         self.assertEqual(cfg2.shared_lock_dir, "state")
 
-    def test_swing_exposure_strict_default_false_and_env(self):
+    def test_swing_exposure_strict_default_true_and_env_cannot_weaken(self):
         cfg = config_mod.load_config(None, {})
-        self.assertFalse(cfg.swing_exposure_strict)
+        self.assertTrue(cfg.swing_exposure_strict)          # 기본값 True (fail-closed)
         cfg2 = config_mod.load_config(None, {"INTRADAY_SWING_EXPOSURE_STRICT": "1"})
         self.assertTrue(cfg2.swing_exposure_strict)
+        # env 의 false/0 은 기본값 True 를 하향 완화하지 못한다 (단조 강화)
+        for value in ("false", "0", "no", "off"):
+            cfg3 = config_mod.load_config(None, {"INTRADAY_SWING_EXPOSURE_STRICT": value})
+            self.assertTrue(cfg3.swing_exposure_strict, value)
+        # 잘못된 값은 조용히 무시하지 않는다
+        with self.assertRaises(ConfigError):
+            config_mod.load_config(None, {"INTRADAY_SWING_EXPOSURE_STRICT": "maybe"})
 
     def test_swing_exposure_strict_from_file(self):
         path = self.tmp / "config.json"
-        path.write_text(json.dumps({"swing_exposure_strict": True}), encoding="utf-8")
+        path.write_text(json.dumps({"swing_exposure_strict": False}), encoding="utf-8")
         cfg = config_mod.load_config(path, {})
-        self.assertTrue(cfg.swing_exposure_strict)
-        cfg2 = config_mod.load_config(path, {"INTRADAY_SWING_EXPOSURE_STRICT": "false"})
-        self.assertFalse(cfg2.swing_exposure_strict)
+        self.assertFalse(cfg.swing_exposure_strict)       # 명시적 파일 opt-out 만 허용
+        cfg2 = config_mod.load_config(path, {"INTRADAY_SWING_EXPOSURE_STRICT": "true"})
+        self.assertTrue(cfg2.swing_exposure_strict)       # env 로 강화 가능
+        path.write_text(json.dumps({"swing_exposure_strict": True}), encoding="utf-8")
+        cfg3 = config_mod.load_config(path, {})
+        self.assertTrue(cfg3.swing_exposure_strict)
+        cfg4 = config_mod.load_config(path, {"INTRADAY_SWING_EXPOSURE_STRICT": "false"})
+        self.assertTrue(cfg4.swing_exposure_strict)       # env false 로 완화 불가
 
     def test_symbol_guard(self):
         self.assertEqual(config_mod.require_symbol("468530"), "468530")
