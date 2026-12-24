@@ -20,9 +20,15 @@ REST 호출을 감쌀 때 쓰는 계산·정책만 모아 둔 모듈이며, 표�
      여러 순위 소스의 합집합·중복 가산.
 
 주의
-  - `FID_TRGT_EXLS_CLS_CODE`(10자리 제외 코드)의 자릿수 순서는 자료마다 설명이 다릅니다.
-    기본값은 ETF·ETN·SPAC을 7·8·10번째로 보는 `0000001101`이며, 실호출로 반드시 재확인해야
-    합니다(리포트 §11 '남은 결정').
+  - 순위 API 파라미터는 공식 예제 저장소(koreainvestment/open-trading-api,
+    `examples_llm/domestic_stock/{volume_rank,fluctuation,volume_power}`) 규격에 맞췄습니다
+    (2026-12-24 확인 — PR #59의 `kis-intraday-breakout/intraday/scanner.py`와 같은 규격).
+  - `FID_TRGT_EXLS_CLS_CODE`(10자리 제외 코드)의 자릿수 순서는 공식 예제 도큐스트링 기준으로
+    1 투자위험/경고/주의 · 2 관리종목 · 3 정리매매 · 4 불성실공시 · 5 우선주 · 6 거래정지 ·
+    7 ETF · 8 ETN · 9 신용주문불가 · 10 SPAC 입니다. 기본값 `0000001101`은 7·8·10번째
+    (ETF·ETN·SPAC)만 1로 둔 **현금 전용 정책**(9 신용주문불가 제외 안 함)이며, PR #59의
+    `0000001111`과는 9번째 비트 하나만 다릅니다. 실호출 대조는 아직 이 값 그대로입니다
+    (2026-12-05 점점 `run_check` 거래대금 순위 1회에서 30건 수신).
   - 유량·한도는 2026-12-04 확인 기준입니다. 정책이 바뀌면 RATE_PROFILES만 고치면 됩니다.
 """
 from __future__ import annotations
@@ -55,20 +61,49 @@ MAX_CHANGE_PCT = 25.0          # 상한가(+30%) 근처는 다음 날 갭·VI �
 MIN_TURNOVER_EOK = 50.0        # 20일 평균 거래대금 50억 원
 MIN_HISTORY_DAYS = 60          # 상장·거래 이력 60거래일
 
-# ETF·ETN·SPAC 제외 (10자리, 제외할 자리에 1). 실호출 재확인 필요.
+# 대상 제외 구분 코드(10자리, 제외할 자리에 1) — 공식 예제 저장소 도큐스트링 기준 자리 순서:
+#   1 투자위험/경고/주의, 2 관리종목, 3 정리매매, 4 불성실공시, 5 우선주, 6 거래정지,
+#   7 ETF, 8 ETN, 9 신용주문불가, 10 SPAC
+# `0000001101` = 7 ETF · 8 ETN · 10 SPAC 제외, 9 신용주문불가는 제외하지 않음.
+# v3는 현금 전용(신용 주문 없음)이라 9번째 비트는 의미가 없어 0으로 둔다 — PR #59(인트라데이)의
+# `0000001111`(9 신용주문불가까지 제외)과의 차이는 이 9번째 비트 하나뿐인 **의도적 정책 차이**다.
 EXCLUDE_CODE_DEFAULT = "0000001101"
+
+# 공식 예제 규격 상수 (2026-12-24 koreainvestment/open-trading-api 확인)
+# 등락률 순위(FHPST01700000): FID_RANK_SORT_CLS_CODE 길이 2 — "0": 상승율순.
+# 4자리 "0000" 은 2026-12-24 집 PC 실호출에서
+# `OPSQ2002 ERROR INVALID INPUT_FILED_SIZE [FID_RANK_SORT_CLS_CODE] [4]` 로 거절됐다.
+FLUCTUATION_RANK_SORT_UP = "0"
+# 공식 문서가 0:전체 만 정의하는 칸 — 등락률 순위의 FID_INPUT_CNT_1·FID_TRGT_CLS_CODE·
+# FID_DIV_CLS_CODE, 체결강도 상위의 FID_TRGT_CLS_CODE·FID_TRGT_EXLS_CLS_CODE.
+RANK_TRGT_ALL = "0"
+
+
+def _volume_floor(min_volume):
+    """`FID_VOL_CNT`(거래량 ~ 하한, 주) — 0 이면 공란(전체 거래량)."""
+    floor = int(min_volume)
+    if floor < 0:
+        raise ValueError("min_volume은 0 이상이어야 합니다.")
+    return str(floor) if floor > 0 else ""
 
 
 # ---------------- 1) 순위 API 파라미터 빌더 ----------------
 def volume_rank_params(market=MARKET_KOSPI, *, limit=30, sort="value",
                        price_min=PRICE_MIN, price_max=PRICE_MAX,
                        exclude_code=EXCLUDE_CODE_DEFAULT,
-                       apply_price_filter=True):
-    """거래대금 순위(FHPST01710000) 파라미터.
+                       apply_price_filter=True, min_volume=0):
+    """거래대금 순위(FHPST01710000) 파라미터 — 공식 「거래량순위[v1_국내주식-047]」.
 
     sort="value"  → FID_BLNG_CLS_CODE=3 (거래금액순, 주력)
     sort="growth" → FID_BLNG_CLS_CODE=1 (거래증가율순, 보조 트리거)
     apply_price_filter=False면 가격 하한·상한을 공란으로 보내고 로컬에서 거릅니다.
+
+    `FID_VOL_CNT` 는 **거래량 하한(주)** 이며 전체 대상일 때는 공란입니다. 예전에는 후보 수
+    상한 `limit`(30)을 넣어 "최소 거래량 30주" 필터가 됐습니다. 이제 `min_volume`(기본 0 =
+    공란)을 보내고 후보 수 상한은 호출부가 로컬에서 거릅니다. `limit` 인자는 기존 호출부
+    호환용으로 남겨 둡니다(요청 파라미터에는 쓰지 않음).
+    * `FID_TRGT_CLS_CODE` — 9자리 비트열(증거금 30/40/50/60/100%, 신용보증금 30/40/50/60%) `111111111`.
+    * `FID_TRGT_EXLS_CLS_CODE` — 10자리 비트열, 기본 `exclude_code`(ETF·ETN·SPAC 제외).
     """
     if sort not in ("value", "growth"):
         raise ValueError("sort는 'value' 또는 'growth'입니다.")
@@ -82,7 +117,7 @@ def volume_rank_params(market=MARKET_KOSPI, *, limit=30, sort="value",
         "FID_TRGT_EXLS_CLS_CODE": exclude_code,
         "FID_INPUT_PRICE_1": str(int(price_min)) if apply_price_filter else "",
         "FID_INPUT_PRICE_2": str(int(price_max)) if apply_price_filter else "",
-        "FID_VOL_CNT": str(int(limit)),
+        "FID_VOL_CNT": _volume_floor(min_volume),
         "FID_INPUT_DATE_1": "",
     }
 
@@ -90,36 +125,57 @@ def volume_rank_params(market=MARKET_KOSPI, *, limit=30, sort="value",
 def fluctuation_params(market=MARKET_KOSPI, *, limit=30, rate_min=0.0, rate_max=MAX_CHANGE_PCT,
                        price_min=PRICE_MIN, price_max=PRICE_MAX,
                        exclude_code=EXCLUDE_CODE_DEFAULT):
-    """등락률 순위(FHPST01700000) 파라미터.
+    """등락률 순위(FHPST01700000) 파라미터 — 공식 「국내주식 등락률 순위[v1_국내주식-088]」.
 
-    FID_PRC_CLS_CODE="1"이 **전일 종가 대비 상승률** 정렬입니다. 기본값 0에 두면
-    의도한 정렬이 아니므로 반드시 1로 고정합니다.
+    * `FID_RANK_SORT_CLS_CODE` — 공식 길이 2, `"0"` 상승율순(1 하락율순 2 시가대비상승율
+      3 시가대비하락율 4 변동율). 4자리 `"0000"` 은 실호출에서 OPSQ2002 로 거절됐습니다.
+    * `FID_PRC_CLS_CODE="1"` — **전일 종가 대비**(0 저가 대비). 기본값 0에 두면 의도한
+      정렬이 아니므로 반드시 1로 고정합니다.
+    * `FID_INPUT_CNT_1="0"` — 공식 예제 값(전체). 응답은 한 번에 최대 30건입니다.
+      `limit` 인자는 기존 호출부 호환용으로 남겨 둡니다(요청 파라미터에는 쓰지 않음).
+    * `FID_TRGT_CLS_CODE`·`FID_DIV_CLS_CODE` — 공식 문서가 `0:전체` 만 정의하는 칸.
+    * `FID_VOL_CNT=""` — 전체 거래량. `FID_RSFL_RATE1/2` — 등락률 하한/상한(%).
+    * `FID_TRGT_EXLS_CLS_CODE` — `exclude_code`(거래량순위와 같은 10자리 비트열).
     """
     return {
         "FID_COND_MRKT_DIV_CODE": "J",
         "FID_COND_SCR_DIV_CODE": "20170",
         "FID_INPUT_ISCD": market,
-        "FID_RANK_SORT_CLS_CODE": "0000",
-        "FID_INPUT_CNT_1": str(int(limit)),
+        "FID_RANK_SORT_CLS_CODE": FLUCTUATION_RANK_SORT_UP,
+        "FID_INPUT_CNT_1": RANK_TRGT_ALL,
         "FID_RSFL_RATE1": "%.2f" % float(rate_min),
         "FID_RSFL_RATE2": "%.2f" % float(rate_max),
         "FID_PRC_CLS_CODE": "1",
         "FID_INPUT_PRICE_1": str(int(price_min)),
         "FID_INPUT_PRICE_2": str(int(price_max)),
+        "FID_VOL_CNT": "",
+        "FID_TRGT_CLS_CODE": RANK_TRGT_ALL,
         "FID_TRGT_EXLS_CLS_CODE": exclude_code,
+        "FID_DIV_CLS_CODE": RANK_TRGT_ALL,
     }
 
 
 def volume_power_params(market=MARKET_ALL, *, limit=30,
-                        price_min=PRICE_MIN, price_max=PRICE_MAX):
-    """체결강도 상위(FHPST01680000) 파라미터."""
+                        price_min=PRICE_MIN, price_max=PRICE_MAX,
+                        div_cls_code="1", min_volume=0):
+    """체결강도 상위(FHPST01680000) 파라미터 — 공식 「국내주식 체결강도 상위[v1_국내주식-101]」.
+
+    공식 파라미터 9개: 시장·화면(20168)·종목코드·분류(`FID_DIV_CLS_CODE`, 기본 1 보통주 —
+    거래량순위와 같은 분류)·가격1/2·거래량(`FID_VOL_CNT`, 거래량 ~)·대상·제외(둘 다 `0:전체`).
+    예전 요청에는 규격 밖 `FID_INPUT_CNT_1` 이 들어가고 `FID_VOL_CNT`·`FID_DIV_CLS_CODE`·
+    대상/제외가 빠져 있었습니다(OPSQ2002 잠재 원인). `limit` 인자는 기존 호출부 호환용으로
+    남겨 둡니다(요청 파라미터에는 쓰지 않음).
+    """
     return {
         "FID_COND_MRKT_DIV_CODE": "J",
         "FID_COND_SCR_DIV_CODE": "20168",
         "FID_INPUT_ISCD": market,
-        "FID_INPUT_CNT_1": str(int(limit)),
+        "FID_DIV_CLS_CODE": str(div_cls_code),
         "FID_INPUT_PRICE_1": str(int(price_min)),
         "FID_INPUT_PRICE_2": str(int(price_max)),
+        "FID_VOL_CNT": _volume_floor(min_volume),
+        "FID_TRGT_CLS_CODE": RANK_TRGT_ALL,
+        "FID_TRGT_EXLS_CLS_CODE": RANK_TRGT_ALL,
     }
 
 
