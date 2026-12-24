@@ -821,33 +821,79 @@ class TestWarningDefects(unittest.TestCase):
         with self.assertRaises(scanner.KisError):
             scanner.check_response(None)
 
-    def test_2_score_reachable_without_strength(self):
+    def test_2_score_missing_axis_not_inflated(self):
+        # 체결강도 결측: 남은 축만으로 100점 재환산하지 않는다(구 61.76 → 52.5)
         s = sv3.score_candidate(sector_mom20=15, rs20=-15, vol_mult=2.0,
                                 tday_rltv=None, flow_days=1.5, trend_ok=True)
         self.assertIn("strength", s["missing"])
         self.assertEqual(s["available_weight"], 85.0)
-        self.assertGreaterEqual(s["total"], 60.0)      # 체결강도 없이도 합격선 도달
-        self.assertTrue(sv3.score_passes(s["total"]))
+        self.assertTrue(s["incomplete_axes"])
+        self.assertAlmostEqual(s["max_possible"], 85.0)
+        self.assertAlmostEqual(s["total"], 52.5)       # 부풀림 없음
+        self.assertFalse(sv3.score_passes(s["total"]))
+        # 검증 축만으로 60점 도달은 여전히 가능(체결강도·수급 결측 시 검증 축 상한 75)
+        strong = sv3.score_candidate(sector_mom20=25, rs20=-25, vol_mult=3.0,
+                                     tday_rltv=None, flow_days=None, trend_ok=True)
+        self.assertEqual(strong["missing"], ["strength", "flow"])
+        self.assertTrue(strong["incomplete_axes"])
+        self.assertAlmostEqual(strong["total"], 75.0)
+        self.assertTrue(sv3.score_passes(strong["total"]))
+        # 모든 축이 있으면 기존 배점 그대로
         full = sv3.score_candidate(sector_mom20=30, rs20=-30, vol_mult=3.0,
                                    tday_rltv=120, flow_days=3, trend_ok=True)
         self.assertEqual(full["missing"], [])
+        self.assertFalse(full["incomplete_axes"])
         self.assertAlmostEqual(full["total"], 100.0)
 
     def test_3_cold_start_is_separate_state(self):
-        res = risk.entry_gate()
+        # 정상 초기 상태는 호출자가 observation="cold_start" 로 명시 확인한 경우만 중립 허용
+        res = risk.entry_gate(observation="cold_start")
         self.assertTrue(res["cold_start"])
         self.assertTrue(res["allowed"], res)
+        self.assertFalse(res["feed_error"])
         self.assertEqual(res["multiplier"], 1.0)
         self.assertEqual(res["max_positions"], 5)
         self.assertEqual(res["reasons"], [])
         self.assertIn("초기", res["note"])
         # 관측값이 하나라도 None 이면 기존처럼 차단
-        partial = risk.entry_gate(day_pnl_pct=None, week_pnl_pct=0.0, dd_pct=-1.0)
+        partial = risk.entry_gate(day_pnl_pct=None, week_pnl_pct=0.0, dd_pct=-1.0,
+                                  observation="observed")
         self.assertFalse(partial["cold_start"])
         self.assertFalse(partial["allowed"])
         # 콜드스타트라도 연패·슬롯·섹터 상한은 그대로 막는다
-        self.assertFalse(risk.entry_gate(loss_streak=5)["allowed"])
-        self.assertFalse(risk.entry_gate(positions=[{"sector": "x"}] * 5)["allowed"])
+        self.assertFalse(risk.entry_gate(observation="cold_start", loss_streak=5)["allowed"])
+        self.assertFalse(risk.entry_gate(observation="cold_start",
+                                         positions=[{"sector": "x"}] * 5)["allowed"])
+
+    def test_7_feed_failure_all_none_is_fail_closed(self):
+        # 기본값(관측 상태 미지정)의 전부 None 은 콜드스타트가 아니라 관측 불가 → 차단
+        default = risk.entry_gate()
+        self.assertFalse(default["allowed"])
+        self.assertFalse(default["cold_start"])
+        self.assertEqual(default["multiplier"], 0.0)
+        self.assertEqual(default["max_positions"], 0)
+        self.assertEqual(default["observation"], "unverified")
+        self.assertTrue(any("관측 불가" in r for r in default["reasons"]))
+        # 피드 장애 명시 → 값이 전부 None 이든 일부 있어도 무조건 차단
+        err = risk.entry_gate(observation="feed_error")
+        self.assertFalse(err["allowed"])
+        self.assertTrue(err["feed_error"])
+        self.assertFalse(err["cold_start"])
+        self.assertTrue(any("피드 장애" in r for r in err["reasons"]))
+        err_with_values = risk.entry_gate(observation="feed_error", day_pnl_pct=0.5,
+                                          week_pnl_pct=0.0, dd_pct=-1.0)
+        self.assertFalse(err_with_values["allowed"])
+        self.assertTrue(err_with_values["feed_error"])
+        # observed 인데 전부 None 인 모순 상태도 차단
+        inconsistent = risk.entry_gate(observation="observed")
+        self.assertFalse(inconsistent["allowed"])
+        self.assertFalse(inconsistent["cold_start"])
+        # 정상 관측은 그대로 허용
+        ok = risk.entry_gate(observation="observed", day_pnl_pct=0.0, week_pnl_pct=0.0,
+                             dd_pct=-1.0, positions=[])
+        self.assertTrue(ok["allowed"], ok["reasons"])
+        self.assertEqual(ok["observation"], "observed")
+        self.assertFalse(ok["feed_error"])
 
     def test_4_60_bars_aligns_with_min_history(self):
         self.assertEqual(scanner.MIN_HISTORY_DAYS, 60)

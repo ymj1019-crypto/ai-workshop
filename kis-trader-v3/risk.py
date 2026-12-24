@@ -168,29 +168,70 @@ def dd_max_positions(dd_pct, params=None):
     return dict(DEFAULTS, **(params or {}))["max_positions"]
 
 
-def is_cold_start(day_pnl_pct=None, week_pnl_pct=None, dd_pct=None):
-    """손익·DD 관측값이 모두 None 인 '초기(관측 전)' 상태인지."""
-    return day_pnl_pct is None and week_pnl_pct is None and dd_pct is None
+OBSERVATION_OBSERVED = "observed"
+OBSERVATION_COLD_START = "cold_start"
+OBSERVATION_FEED_ERROR = "feed_error"
+
+
+def _normalize_observation(observation):
+    """관측 상태 문자열 정규화 — None·빈 값·모르는 값은 '미확인'으로 본다."""
+    if observation is None:
+        return None
+    text = str(observation).strip().lower()
+    return text or None
+
+
+def is_cold_start(day_pnl_pct=None, week_pnl_pct=None, dd_pct=None, *,
+                  observation=None):
+    """정상 초기(미거래) 상태인지 — **명시적으로 확인된 콜드스타트만** True.
+
+    PR #53 은 일간·주간 손익과 DD 가 모두 None 이기만 하면 True 를 돌려줬는데,
+    이는 손익 피드 장애(전부 None)와 정상 초기 상태를 구분하지 못해 게이트가 열리는
+    fail-open 구멍이었다. 이제 호출자가 `observation="cold_start"` 로 정상 조회 결과
+    확인된 미거래/초기 상태를 **명시적으로 통보한 경우에만** True 다.
+    `None`(미확인)·`"observed"`(관측했는데 값이 없음)·`"feed_error"`(조회 실패)는
+    모두 False → `entry_gate` 가 fail-closed 로 차단한다.
+    """
+    obs = _normalize_observation(observation)
+    return (obs == OBSERVATION_COLD_START
+            and day_pnl_pct is None and week_pnl_pct is None and dd_pct is None)
 
 
 def entry_gate(*, day_pnl_pct=None, week_pnl_pct=None, loss_streak=0,
-               dd_pct=None, sector=None, positions=None, params=None):
+               dd_pct=None, sector=None, positions=None, params=None,
+               observation=None):
     """신규 진입 직전 종합 판정. 하나라도 막으면 allowed=False.
 
-    **콜드스타트 분리**: 일간·주간 손익과 DD 가 모두 None 이면(시스템 초기·첫 관측 전)
-    이를 '당일 손익 미확인'·'주 손익 미확인'·'DD 0% 중단' 등 차단 사유 4개로 만들지 않고
-    `cold_start=True` 인 중립 초기 상태(multiplier 1.0, 정상 슬롯)로 따로 반환한다.
-    손익·DD 중 하나라도 관측값이 오면 기존 게이트를 그대로 적용한다(미관측 입력은 차단).
+    **관측 상태(observation) 명시 구분 — 기본은 fail-closed(PR #53 후속 P1)**
+      * `"cold_start"` — 손익 피드 정상 조회 결과 **미거래/초기 상태 확인됨**.
+        일간·주간 손익·DD 가 모두 None 이면 `cold_start=True` 중립 초기 상태
+        (multiplier 1.0, 정상 슬롯)로 판정한다. 연패·섹터·슬롯 상한은 그대로 적용.
+        값이 함께 오면 그 값으로 아래 기존 게이트를 적용한다.
+      * `"observed"` — 손익을 정상 관측했다. 일간·주간 손익·DD 중 하나라도 None 이면
+        기존 게이트가 미관측 입력을 차단한다. 전부 None 이면 관측 불가로 차단.
+      * `"feed_error"` — 손익 피드 조회 실패. 값 유무와 관계없이 **무조건 차단(fail-closed)**.
+      * `None`·기타 — 관측 상태 미확인. 전부 None 이면 콜드스타트로 보지 않고 차단한다.
 
-    반환: {"allowed": bool, "cold_start": bool, "multiplier": float, "max_positions": int,
+    반환: {"allowed": bool, "cold_start": bool, "feed_error": bool,
+           "observation": str, "multiplier": float, "max_positions": int,
            "reasons": [str, ...], "note": str}
     """
     p = dict(DEFAULTS, **(params or {}))
     positions = positions or []
     reasons = []
+    obs = _normalize_observation(observation) or "unverified"
 
-    if is_cold_start(day_pnl_pct, week_pnl_pct, dd_pct):
-        note = "초기(관측 전) — 일간·주간 손익·DD 미관측, 중립 기준 적용"
+    def _blocked(feed_error, reason):
+        return {"allowed": False, "cold_start": False, "feed_error": feed_error,
+                "observation": obs, "multiplier": 0.0, "max_positions": 0,
+                "reasons": [reason], "note": ""}
+
+    if obs == OBSERVATION_FEED_ERROR:
+        return _blocked(True, "손익 피드 장애 — 관측 실패(observation=feed_error, fail-closed)")
+
+    all_none = day_pnl_pct is None and week_pnl_pct is None and dd_pct is None
+    if is_cold_start(day_pnl_pct, week_pnl_pct, dd_pct, observation=obs):
+        note = "초기(관측 전) — 손익 피드 정상 확인된 미거래/초기 상태, 중립 기준 적용"
         ls = loss_streak_gate(loss_streak, p)
         if not ls["allowed"]:
             reasons.append(ls["reason"])
@@ -199,8 +240,12 @@ def entry_gate(*, day_pnl_pct=None, week_pnl_pct=None, loss_streak=0,
         max_pos = dd_max_positions(0.0, p)
         if len(positions) >= max_pos:
             reasons.append("슬롯 가득(%d/%d)" % (len(positions), max_pos))
-        return {"allowed": not reasons, "cold_start": True, "multiplier": 1.0,
+        return {"allowed": not reasons, "cold_start": True, "feed_error": False,
+                "observation": obs, "multiplier": 1.0,
                 "max_positions": max_pos, "reasons": reasons, "note": note}
+    if all_none:
+        # observed 인데 값이 전부 없거나 관측 상태가 미확인 → 정상 초기로 간주하지 않는다.
+        return _blocked(False, "손익·DD 관측 불가 — 초기 상태 확인 없음(observation=%s, fail-closed)" % obs)
 
     d = daily_entry_gate(day_pnl_pct, p)
     if not d["allowed"]:
@@ -220,7 +265,8 @@ def entry_gate(*, day_pnl_pct=None, week_pnl_pct=None, loss_streak=0,
     if len(positions) >= max_pos:
         reasons.append("슬롯 가득(%d/%d)" % (len(positions), max_pos))
 
-    return {"allowed": not reasons, "cold_start": False, "multiplier": mult,
+    return {"allowed": not reasons, "cold_start": False, "feed_error": False,
+            "observation": obs, "multiplier": mult,
             "max_positions": max_pos, "reasons": reasons, "note": ""}
 
 

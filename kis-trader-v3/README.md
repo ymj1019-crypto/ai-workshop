@@ -73,11 +73,26 @@ REST 호출은 반드시 `scanner.TokenBucket` 하나를 통과시키고, 주문
 ## 주의급 결함 6건 보완 (2026-12-23, 탭오이)
 
 1. `scanner.classify_response` — 빈 응답·비-dict·`rt_cd` 누락을 `ok`가 아니라 `error`로 분류(fail-closed).
-2. `strategy_v3.score_candidate` — 라이브 전용 축(체결강도·수급 등)이 `None`이면 0점으로 깎지 않고 그 가중을 빼서 남은 가중 합으로 100점 환산. 반환에 `missing`·`available_weight` 추가.
-3. `risk.entry_gate` — 일간·주간 손익·DD가 모두 `None`인 초기 상태는 차단 사유 4개가 아니라 `cold_start=True` 중립 상태로 분리(연패·슬롯·섹터 상한은 그대로 적용).
+2. `strategy_v3.score_candidate` — 라이브 전용 축(체결강도·수급 등)이 `None`이면 0점으로 깎지 않고 결측 축을 표시. *(PR #53 후속 P1 에서 100점 재환산은 제거 — 아래 후속 보완 참고)*
+3. `risk.entry_gate` — 일간·주간 손익·DD가 모두 `None`인 초기 상태를 `cold_start=True` 중립 상태로 분리. *(PR #53 후속 P1 에서 `observation="cold_start"` 명시 확인 시에만 허용하도록 강화 — 아래 후속 보완 참고)*
 4. `strategy_v3.strategy_b_signal` — `len(bars) < trend_ma_long`(60봉 허용)으로 `scanner.MIN_HISTORY_DAYS=60`과 정합.
 5. `strategy_v3.market_regime` — 지수 20봉 미만은 `code="INDEX_HISTORY_SHORT"`·`data_insufficient=True`로 명시(상태는 안전하게 caution 유지).
 6. `sector.EtfInfo` — 메타 수치 기본값을 `0.0`에서 `None`(미수집)으로 바꾸고 `etf_filter_check`·`etf_missing_metadata` 로 '미확인'과 '0 미달'을 구분.
+
+## PR #53 후속 P1 보완 (2026-12-24)
+
+뮤지(구 뮤즈) 레드팀 검토 P1 지적 2건을 반영했습니다.
+
+1. **콜드스타트 vs 손익 피드 장애 구분 (`risk.entry_gate`·`risk.is_cold_start`)** — 이전에는 일간·주간 손익·DD가 모두 `None`이면 무조건 `cold_start` 로 게이트가 열렸습니다. 이제 `observation` 인자로 관측 상태를 명시 구분합니다.
+   - `"cold_start"` — 손익 피드 정상 조회 결과 **미거래/초기 상태 확인됨**. 전부 `None`이면 중립 초기 상태(`cold_start=True`, multiplier 1.0, 정상 슬롯) 허용(연패·섹터·슬롯 상한은 그대로).
+   - `"observed"` — 정상 관측. 일부라도 `None`이면 기존 게이트가 차단하고, 전부 `None`이면 관측 불가로 차단.
+   - `"feed_error"` — 피드 장애. 값 유무와 관계없이 **무조건 차단(fail-closed)**, `feed_error=True`.
+   - 미지정(`None`)·기타 — 관측 상태 미확인. 전부 `None`이면 콜드스타트가 아니라 관측 불가로 **차단(fail-closed)**.
+   - 반환에 `feed_error`·`observation` 필드와 차단 시 `multiplier=0.0`·`max_positions=0` 추가.
+2. **결측 축 점수 부풀림 방지 (`strategy_v3.score_candidate`)** — 결측 축은 0점으로 두고 **원래 총 가중치(기본 100) 분모를 유지**합니다. 남은 축만으로 100점 만점 재환산하지 않으므로 결측이 있어도 점수가 부풀지 않습니다(예: strength 결측·나머지 52.5점 → 구 61.76점 → 52.5점). 대신 검증된 축만으로 60점 도달은 그대로 가능합니다(strength·flow 결측 시 검증 축 상한 75점). 반환에 `incomplete_axes`(결측 여부)·`max_possible`·`total_weight` 를 추가하고 `missing`·`available_weight` 는 유지합니다.
+
+- **선택 근거**: 결측 축 0점 + 원래 총 가중치 분모 유지는 기존 배점표(FACTOR_WEIGHTS 합 100)와 100점 만점 스케일을 그대로 보존하고, 입력 누락이 점수를 **올리는** 경로를 원천 차단합니다. `incomplete_axes` 로 소비자가 결측 후보를 명시적으로 구분할 수 있습니다.
+- **회귀 테스트**: `test_v3.py::TestWarningDefects.test_2_score_missing_axis_not_inflated`·`test_3_cold_start_is_separate_state`·`test_7_feed_failure_all_none_is_fail_closed`. `python3 -m unittest discover -s kis-trader-v3` → 83 tests OK.
 
 ## 아직 확인해야 하는 것
 
