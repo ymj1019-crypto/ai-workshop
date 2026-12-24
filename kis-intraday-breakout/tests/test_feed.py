@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import unittest
+import urllib.parse
+from datetime import date, timedelta
 
 from _support import TempCase
 
@@ -41,20 +43,21 @@ QUOTE_ENVELOPE = {
         "stck_lwpr": "71,400", "askp1": "75,600", "bidp1": "75,500",
         "askp_rsqn1": "120", "bidp_rsqn1": "80", "acml_vol": "328081",
         "acml_tr_pbmn": "25600000000", "prdy_ctrt": "9.58",
-        "vi_cls_code": "0", "trht_yn": "N",
+        "vi_cls_code": "0", "trht_yn": "N", "stck_sdpr": "68,900",
     },
 }
 
+# 공식 주식당일분봉조회(v1_국내주식-022)의 체결 시각 필드는 stck_cntg_hour 다.
 MINUTE_ENVELOPE = {
     "rt_cd": "0",
     "output2": [
-        {"stck_cntg_hotc": "093200", "stck_prpr": "75200", "stck_oprc": "75000",
+        {"stck_cntg_hour": "093200", "stck_prpr": "75200", "stck_oprc": "75000",
          "stck_hgpr": "75300", "stck_lwpr": "74900", "cntg_vol": "1200",
          "acml_vol": "50000", "acml_tr_pbmn": "3700000000"},
-        {"stck_cntg_hotc": "093100", "stck_prpr": "75000", "stck_oprc": "74900",
+        {"stck_cntg_hour": "093100", "stck_prpr": "75000", "stck_oprc": "74900",
          "stck_hgpr": "75100", "stck_lwpr": "74800", "cntg_vol": "900",
          "acml_vol": "48800", "acml_tr_pbmn": "3610000000"},
-        {"stck_cntg_hotc": "", "stck_prpr": ""},
+        {"stck_cntg_hour": "", "stck_prpr": ""},
     ],
 }
 
@@ -70,6 +73,8 @@ class QuoteParseTest(unittest.TestCase):
         self.assertAlmostEqual(quote.change_pct, 9.58)
         self.assertEqual(quote.spread, 100)
         self.assertFalse(quote.halted)
+        self.assertEqual(quote.prev_close, 68_900)      # stck_sdpr(기준가)
+        self.assertEqual(quote.to_dict()["prev_close"], 68_900)
 
     def test_quote_halted_flag(self):
         envelope = json.loads(json.dumps(QUOTE_ENVELOPE))
@@ -92,6 +97,29 @@ class MinuteParseTest(unittest.TestCase):
         self.assertEqual([bar.hhmm for bar in bars], [931, 932])
         self.assertEqual(bars[0].volume, 900)
         self.assertEqual(bars[1].open, 75_000)
+
+    def test_legacy_hotc_alias_still_parses(self):
+        """구 fixture 호환 — 예전 오타 키(stck_cntg_hotc)도 받는다."""
+        envelope = {"rt_cd": "0", "output2": [
+            {"stck_cntg_hotc": "093100", "stck_prpr": "75000", "cntg_vol": "900"}]}
+        bars = feed_rest.parse_minute_bars("468530", envelope)
+        self.assertEqual([bar.hhmm for bar in bars], [931])
+
+    def test_duplicate_minute_rows_are_merged_keeping_first(self):
+        envelope = {"rt_cd": "0", "output2": [
+            {"stck_cntg_hour": "093100", "stck_prpr": "75000", "cntg_vol": "900"},
+            {"stck_cntg_hour": "093100", "stck_prpr": "74000", "cntg_vol": "100"},
+            {"stck_cntg_hour": "093000", "stck_prpr": "74800", "cntg_vol": "500"}]}
+        bars = feed_rest.parse_minute_bars("468530", envelope)
+        self.assertEqual([bar.hhmm for bar in bars], [930, 931])
+        self.assertEqual(len(bars), 2)
+        self.assertEqual(bars[1].close, 75_000)         # 먼저 온(최신) 행 유지
+        self.assertEqual(bars[1].volume, 900)
+
+    def test_rows_without_official_hour_field_are_dropped(self):
+        envelope = {"rt_cd": "0", "output2": [
+            {"stck_prpr": "75000", "cntg_vol": "900"}, {"stck_cntg_hour": "093000"}]}
+        self.assertEqual(feed_rest.parse_minute_bars("468530", envelope), [])
 
     def test_error_code(self):
         with self.assertRaises(QuoteFailed):
@@ -162,6 +190,94 @@ class KisDailyKeyAlignmentTest(unittest.TestCase):
         self.assertEqual(request.headers.get("Tr_id"), feed_rest.TR_INDEX_DAILY)
         self.assertIn(feed_rest.PATH_INDEX_DAILY, request.full_url)
         self.assertEqual(request.method, "GET")
+        query = urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query)
+        self.assertEqual(set(query), {"FID_COND_MRKT_DIV_CODE", "FID_INPUT_ISCD",
+                                      "FID_INPUT_DATE_1", "FID_INPUT_DATE_2",
+                                      "FID_PERIOD_DIV_CODE"})   # 공식 5개만
+
+
+class PagedIndexDailyTest(unittest.TestCase):
+    """지수 일봉 FHKUP03500100 은 1회 최대 50건 — 과거로 밀며 반복 조회해 MA60 을 채운다."""
+
+    @staticmethod
+    def business_days(count: int, end: date) -> list[date]:
+        days: list[date] = []
+        cursor = end
+        while len(days) < count:
+            if cursor.weekday() < 5:
+                days.append(cursor)
+            cursor -= timedelta(days=1)
+        return sorted(days)
+
+    class PagedOpener:
+        """요청 종료일(FID_INPUT_DATE_2)에서 거꾸로 50행씩 잘라 응답하는 가짜 opener."""
+
+        def __init__(self, days: list[date], *, fixed: list[dict] | None = None):
+            self.days = sorted(days)
+            self.fixed = fixed
+            self.requests: list = []
+
+        def __call__(self, request, timeout=None):
+            self.requests.append(request)
+            if self.fixed is not None:
+                rows = self.fixed
+            else:
+                query = urllib.parse.parse_qs(urllib.parse.urlparse(request.full_url).query)
+                start = query.get("FID_INPUT_DATE_1", [""])[0]
+                end = query.get("FID_INPUT_DATE_2", [""])[0]
+                window = [d for d in self.days if start <= d.strftime("%Y%m%d") <= end]
+                rows = [{"stck_bsop_date": d.strftime("%Y%m%d"),
+                         "bstp_nmix_prpr": f"{1000 + i:.2f}"} for i, d in enumerate(window[-50:])]
+            return FakeResponse(json.dumps({"rt_cd": "0", "output2": rows}).encode())
+
+    def make_feed(self, opener) -> feed_rest.RestFeed:
+        transport = feed_rest.ReadOnlyTransport(access_token="t", opener=opener)
+        return feed_rest.RestFeed(cfg=None, transport=transport)
+
+    def test_pages_back_until_60_sessions_are_available(self):
+        from intraday import gates
+        day_end = date(2026, 12, 11)                  # 12/14(월)의 직전 거래일
+        opener = self.PagedOpener(self.business_days(120, day_end))
+        rows = self.make_feed(opener).index_daily("20260101", "20261214")
+        self.assertEqual(len(rows), feed_rest.INDEX_DAILY_TARGET_SESSIONS)   # 100거래일
+        dates = [row["date"] for row in rows]
+        self.assertEqual(dates, sorted(dates))
+        self.assertEqual(len(dates), len(set(dates)))                        # 중복 제거
+        self.assertEqual(len(opener.requests), 2)                            # 50건 × 2페이지
+        self.assertTrue(all(r.headers.get("Tr_id") == feed_rest.TR_INDEX_DAILY
+                            for r in opener.requests))
+        state = gates.market_filter_state(rows, "2026-12-14")
+        self.assertTrue(state.known)                                         # UNKNOWN 아님
+        self.assertEqual(state.sessions, 100)
+
+    def test_dedupes_overlapping_rows_across_pages(self):
+        days = self.business_days(80, date(2026, 12, 11))
+        overlap = [{"stck_bsop_date": d.strftime("%Y%m%d"), "bstp_nmix_prpr": "1500.00"}
+                   for d in days[-50:]]
+        opener = self.PagedOpener(days, fixed=overlap)  # 같은 페이지를 계속 돌려줌
+        rows = self.make_feed(opener).index_daily("20260101", "20261214")
+        self.assertEqual(len(rows), 50)                 # 새 날짜 0 → 중복 제거 후 멈춤
+        self.assertEqual(len(opener.requests), 2)        # 무한 호출 방지
+
+    def test_respects_max_pages(self):
+        days = self.business_days(120, date(2026, 12, 11))
+        opener = self.PagedOpener(days)
+        rows = self.make_feed(opener).index_daily("20260101", "20261214", max_pages=1)
+        self.assertEqual(len(rows), 50)
+        self.assertEqual(len(opener.requests), 1)
+
+    def test_stops_at_start_boundary(self):
+        days = self.business_days(120, date(2026, 12, 11))
+        opener = self.PagedOpener(days)
+        rows = self.make_feed(opener).index_daily("20261101", "20261214")
+        self.assertTrue(all(row["date"] >= "2026-11-01" for row in rows))
+        self.assertLessEqual(len(opener.requests), 3)
+        self.assertEqual(len(rows), len({row["date"] for row in rows}))
+
+    def test_empty_response_makes_single_call(self):
+        opener = self.PagedOpener([])
+        self.assertEqual(self.make_feed(opener).index_daily("20260101", "20261214"), [])
+        self.assertEqual(len(opener.requests), 1)
 
 
 class TransportTest(unittest.TestCase):

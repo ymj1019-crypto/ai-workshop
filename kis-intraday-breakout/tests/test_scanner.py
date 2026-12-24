@@ -28,8 +28,8 @@ from intraday.scanner import (WATCHLIST_PRODUCER, FixtureProvider, KisScannerPro
                               load_candidate_symbols, load_fixture, load_watchlist,
                               merge_candidates, name_excluded, parse_rank_rows, payload_digest,
                               preferred_excluded, rvol_pre, update_watch_entries,
-                              validate_watchlist, volume_rank_params, write_candidates,
-                              write_watchlist)
+                              validate_watchlist, volume_power_params, volume_rank_params,
+                              write_candidates, write_watchlist)
 from intraday.state import Store
 
 TRACK = Path(__file__).resolve().parent.parent
@@ -74,11 +74,12 @@ def make_daily(count: int = 65, *, base: int = 10_000, step: int = 10,
 
 def make_quote(symbol: str = "123450", *, last: int = 12_000, open_: int = 11_500,
                ask1: int = 12_010, bid1: int = 12_000, change: float = 5.0,
-               volume: int = 2_000_000, vi: str = "0", halted: bool = False) -> Quote:
+               volume: int = 2_000_000, vi: str = "0", halted: bool = False,
+               prev_close: int = 0) -> Quote:
     return Quote(symbol=symbol, last=last, open=open_, high=last, low=open_,
                  ask1=ask1, bid1=bid1, ask1_qty=5_000, bid1_qty=4_000,
                  volume=volume, turnover=float(last * volume), change_pct=change,
-                 vi_code=vi, halted=halted)
+                 vi_code=vi, halted=halted, prev_close=prev_close)
 
 
 def make_candidate(symbol: str = "123450", **overrides) -> dict:
@@ -467,16 +468,23 @@ class RankParseTest(unittest.TestCase):
         self.assertEqual(requests[0]["tr_id"], feed_rest.TR_RANK_VOLUME)
         self.assertEqual(requests[1]["tr_id"], feed_rest.TR_RANK_FLUCTUATION)
         params = requests[1]["params"]
+        self.assertEqual(params["FID_RANK_SORT_CLS_CODE"], "0")   # 길이 2, 0:상승율순
         self.assertEqual(params["FID_PRC_CLS_CODE"], "1")
         self.assertEqual(params["FID_RSFL_RATE1"], "1.00")
         self.assertEqual(params["FID_RSFL_RATE2"], "10.00")
         self.assertEqual(params["FID_INPUT_ISCD"], "0000")
+        self.assertEqual(params["FID_INPUT_CNT_1"], "0")
+        self.assertEqual(params["FID_TRGT_CLS_CODE"], "0")
+        self.assertEqual(params["FID_TRGT_EXLS_CLS_CODE"], "0")
+        self.assertEqual(params["FID_DIV_CLS_CODE"], "0")
+        self.assertEqual(params["FID_VOL_CNT"], "")
         vparams = requests[0]["params"]
         self.assertEqual(vparams["FID_BLNG_CLS_CODE"], "3")
         self.assertEqual(vparams["FID_DIV_CLS_CODE"], "1")
         self.assertEqual(vparams["FID_INPUT_PRICE_1"], "5000")
         self.assertEqual(vparams["FID_INPUT_PRICE_2"], "150000")
-        self.assertEqual(vparams["FID_TRGT_EXLS_CLS_CODE"], "000000111111")
+        self.assertEqual(vparams["FID_TRGT_EXLS_CLS_CODE"], "0000001111")   # 공식 10자리
+        self.assertEqual(vparams["FID_VOL_CNT"], "")
 
     def test_rank_requests_market_split(self):
         cfg = load_config(None, {})
@@ -492,6 +500,50 @@ class RankParseTest(unittest.TestCase):
         self.assertEqual(fluctuation_params(cfg, "1001")["FID_RSFL_RATE1"], "2.50")
         self.assertEqual(fluctuation_params(cfg, "1001")["FID_INPUT_PRICE_1"], "6000")
         self.assertEqual(volume_rank_params(cfg, "0001")["FID_INPUT_ISCD"], "0001")
+
+    def test_fluctuation_params_match_official_spec(self):
+        """2026-12-24 실호출 OPSQ2002 — FID_RANK_SORT_CLS_CODE 4자리("0000")가 원인이었다.
+
+        공식 「국내주식 등락률 순위[v1_국내주식-088]」 필수 14개와 길이 상한을 고정한다.
+        """
+        params = fluctuation_params(load_config(None, {}), "0000")
+        self.assertEqual(set(params), {
+            "FID_RSFL_RATE2", "FID_COND_MRKT_DIV_CODE", "FID_COND_SCR_DIV_CODE",
+            "FID_INPUT_ISCD", "FID_RANK_SORT_CLS_CODE", "FID_INPUT_CNT_1",
+            "FID_PRC_CLS_CODE", "FID_INPUT_PRICE_1", "FID_INPUT_PRICE_2",
+            "FID_VOL_CNT", "FID_TRGT_CLS_CODE", "FID_TRGT_EXLS_CLS_CODE",
+            "FID_DIV_CLS_CODE", "FID_RSFL_RATE1"})
+        self.assertIn(params["FID_RANK_SORT_CLS_CODE"], ("0", "1", "2", "3", "4"))
+        limits = {"FID_COND_MRKT_DIV_CODE": 2, "FID_COND_SCR_DIV_CODE": 5,
+                  "FID_INPUT_ISCD": 12, "FID_RANK_SORT_CLS_CODE": 2, "FID_INPUT_CNT_1": 12,
+                  "FID_PRC_CLS_CODE": 2, "FID_INPUT_PRICE_1": 12, "FID_INPUT_PRICE_2": 12,
+                  "FID_VOL_CNT": 12, "FID_TRGT_CLS_CODE": 32, "FID_TRGT_EXLS_CLS_CODE": 32,
+                  "FID_DIV_CLS_CODE": 2, "FID_RSFL_RATE1": 132, "FID_RSFL_RATE2": 132}
+        for key, limit in limits.items():
+            self.assertLessEqual(len(params[key]), limit, key)
+
+    def test_volume_rank_params_match_official_spec(self):
+        cfg = load_config(None, {})
+        params = volume_rank_params(cfg, "0000")
+        self.assertEqual(len(params["FID_TRGT_CLS_CODE"]), 9)
+        self.assertEqual(len(params["FID_TRGT_EXLS_CLS_CODE"]), 10)
+        self.assertTrue(set(params["FID_TRGT_EXLS_CLS_CODE"]) <= {"0", "1"})
+        self.assertEqual(params["FID_VOL_CNT"], "")      # 후보 상한 30 이 아니라 공란(전체)
+        cfg.universe.scanner.min_volume = 50_000
+        self.assertEqual(volume_rank_params(cfg, "0000")["FID_VOL_CNT"], "50000")
+
+    def test_volume_power_params_have_no_out_of_spec_field(self):
+        """공식 「국내주식 체결강도 상위[v1_국내주식-101]」은 9개다 — FID_INPUT_CNT_1 없음."""
+        params = volume_power_params(load_config(None, {}))
+        self.assertEqual(set(params), {"FID_TRGT_EXLS_CLS_CODE", "FID_COND_MRKT_DIV_CODE",
+                                       "FID_COND_SCR_DIV_CODE", "FID_INPUT_ISCD",
+                                       "FID_DIV_CLS_CODE", "FID_INPUT_PRICE_1",
+                                       "FID_INPUT_PRICE_2", "FID_VOL_CNT",
+                                       "FID_TRGT_CLS_CODE"})
+        self.assertEqual(params["FID_COND_SCR_DIV_CODE"], "20168")
+        self.assertEqual(params["FID_TRGT_CLS_CODE"], "0")
+        self.assertEqual(params["FID_TRGT_EXLS_CLS_CODE"], "0")
+        self.assertEqual(params["FID_VOL_CNT"], "")
 
 
 class RankTransportTest(unittest.TestCase):
@@ -761,6 +813,34 @@ class S1FilterTest(TempCase):
         res = evaluate_s1(self.cand, None, self.daily, DAY, self.cfg, 1000)
         self.assertFalse(res.passed)
         self.assertEqual(res.reasons, ["S1_QUOTE_MISSING"])
+
+    def test_prev_close_quote_matches_daily_close(self):
+        """현재가 stck_sdpr(기준가)와 직전 거래일 일봉 종가(stck_clpr)가 같으면 통과한다."""
+        quote = make_quote(prev_close=10_640)          # 65일째(전일) 종가 10,000+64×10
+        res = evaluate_s1(self.cand, quote, self.daily, DAY, self.cfg, 1000)
+        self.assertTrue(res.passed, res.reasons)
+        self.assertEqual(res.checks["prev_close_quote"], 10_640.0)
+        self.assertEqual(res.checks["prev_close_daily"], 10_640.0)
+        self.assertEqual(res.checks["prev_close_diff_pct"], 0.0)
+
+    def test_prev_close_mismatch_blocks_s1(self):
+        quote = make_quote(prev_close=10_000)          # 일봉 전일 종가와 약 6% 차이
+        res = evaluate_s1(self.cand, quote, self.daily, DAY, self.cfg, 1000)
+        self.assertFalse(res.passed)
+        self.assertIn("S1_PREV_CLOSE", res.reasons)
+        self.assertGreater(res.checks["prev_close_diff_pct"], 0.3)
+
+    def test_prev_close_absent_falls_back_to_daily(self):
+        res = evaluate_s1(self.cand, make_quote(), self.daily, DAY, self.cfg, 1000)
+        self.assertNotIn("S1_PREV_CLOSE", res.reasons)
+        self.assertEqual(res.checks["prev_close_quote"], 0.0)
+        self.assertEqual(res.checks["prev_close_daily"], 10_640.0)
+
+    def test_prev_close_tolerance_comes_from_gates_config(self):
+        self.cfg.gates.prev_close_tolerance_pct = 10.0
+        res = evaluate_s1(self.cand, make_quote(prev_close=10_000), self.daily, DAY,
+                          self.cfg, 1000)
+        self.assertNotIn("S1_PREV_CLOSE", res.reasons)
 
 
 class MergeRankTest(unittest.TestCase):

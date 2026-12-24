@@ -18,6 +18,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
@@ -53,6 +54,13 @@ BASE_URL_LIVE = "https://openapi.koreainvestment.com:9443"
 BASE_URL_PAPER = "https://openapivts.koreainvestment.com:29443"
 
 TOKEN_SAFETY_MARGIN_S = 600
+
+# 지수 일봉(FHKUP03500100)은 한 번에 최대 50건(거래일)만 준다. 코스닥 60일선(MA60)은 그날 이전 확정
+# 일봉이 60개 이상 필요하므로(2026-12-24 실호출: 50행 중 유효 49거래일 → MA60 UNKNOWN), 날짜 범위를
+# 과거로 밀며 반복 조회해 거래일 100개(여유분 포함)를 목표로 모은다. 최대 4회로 제한한다.
+INDEX_DAILY_TARGET_SESSIONS = 100
+INDEX_DAILY_MAX_PAGES = 4
+INDEX_DAILY_PAGE_ROWS = 50
 
 # 재시도 가능한 오류 코드·HTTP 상태(스캐너 백오프가 판정한다)
 RETRY_MSG_CODES = frozenset({"EGW00201", "EGW00300"})
@@ -92,9 +100,30 @@ def daily_params(symbol: str, start: str, end: str, *, adjusted: bool = True) ->
 
 
 def index_params(start: str, end: str, *, index_code: str = "1001") -> dict:
+    """국내주식업종기간별시세(일/주/월/년) `FHKUP03500100` 파라미터(공식 「v1_국내주식-021」).
+
+    공식 Query Parameter 는 5개다 — 시장(U)·업종코드·시작일자·종료일자·기간(D). 종목 일봉
+    (`FID_ORG_ADJ_PRC`)은 이 API 문서에 없는 칸이라 보내지 않는다.
+    """
     return {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": str(index_code),
             "FID_INPUT_DATE_1": str(start), "FID_INPUT_DATE_2": str(end),
-            "FID_PERIOD_DIV_CODE": "D", "FID_ORG_ADJ_PRC": "1"}
+            "FID_PERIOD_DIV_CODE": "D"}
+
+
+def _iso_date(value: Any) -> str:
+    """'20261211' → '2026-12-11'. 이미 ISO 형식이면 그대로 둔다."""
+    text = str(value or "").strip()
+    if len(text) == 8 and text.isdigit():
+        return f"{text[:4]}-{text[4:6]}-{text[6:]}"
+    return text
+
+
+def _previous_yyyymmdd(iso_date: str) -> str:
+    """'2026-12-11' → '20261210'. 해석할 수 없으면 빈 문자열."""
+    try:
+        return (date.fromisoformat(str(iso_date)) - timedelta(days=1)).strftime("%Y%m%d")
+    except ValueError:
+        return ""
 
 
 # ---------------------------------------------------------------- 응답 해석
@@ -123,6 +152,9 @@ class Quote:
     change_pct: float = 0.0
     vi_code: str = ""
     halted: bool = False
+    # `stck_sdpr`(주식 기준가) — 원래는 직전 거래일 종가, 권리락·배당락일에는 조정된 기준가다.
+    # 등락률(prdy_ctrt)·F1 경계의 기준이므로 일봉의 직전 거래일 종가(stck_clpr)과 대조한다.
+    prev_close: int = 0
 
     @property
     def spread(self) -> int:
@@ -133,7 +165,8 @@ class Quote:
                 "low": self.low, "ask1": self.ask1, "bid1": self.bid1,
                 "ask1_qty": self.ask1_qty, "volume": self.volume,
                 "turnover": round(self.turnover), "change_pct": self.change_pct,
-                "vi_code": self.vi_code, "halted": self.halted}
+                "vi_code": self.vi_code, "halted": self.halted,
+                "prev_close": self.prev_close}
 
 
 def parse_quote(symbol: str, envelope: Mapping[str, Any]) -> Quote:
@@ -158,11 +191,18 @@ def parse_quote(symbol: str, envelope: Mapping[str, Any]) -> Quote:
         change_pct=_num(out.get("prdy_ctrt")),
         vi_code=str(out.get("vi_cls_code") or ""),
         halted=str(out.get("trht_yn") or "").upper() == "Y",
+        prev_close=int(_num(out.get("stck_sdpr"))),
     )
 
 
 def parse_minute_bars(symbol: str, envelope: Mapping[str, Any]) -> list[Bar]:
-    """inquiry-time-itemchartprice 응답 → 봉 목록(오름차순). KIS 는 최신이 앞에 온다."""
+    """inquiry-time-itemchartprice 응답 → 봉 목록(오름차순). KIS 는 최신이 앞에 온다.
+
+    체결 시각 필드는 공식 문서상 `stck_cntg_hour`(주식 체결 시간, HHMMSS)다. 구 코드는
+    오타로 `stck_cntg_hotc` 를 읽어 **실호출에서 행은 받고도 봉이 0개**였다(2026-12-24).
+    예전 fixture 호환을 위해 `stck_cntg_hotc` 도 받아 준다.
+    같은 분(시각)이 중복이면 먼저 온 행(최신 응답)을 남긴다.
+    """
     if str(envelope.get("rt_cd")) != "0":
         raise KisCallError(f"1분봉 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
                            f"msg={envelope.get('msg1')}",
@@ -174,13 +214,15 @@ def parse_minute_bars(symbol: str, envelope: Mapping[str, Any]) -> list[Bar]:
     for row in rows:
         if not isinstance(row, Mapping):
             continue
-        stamp = str(row.get("stck_cntg_hotc") or "").strip()
+        stamp = str(row.get("stck_cntg_hour") or row.get("stck_cntg_hotc") or "").strip()
         if len(stamp) < 4 or not stamp[:4].isdigit():
             continue
         hhmm = int(stamp[:4])
         close = _num(row.get("stck_prpr"))
         if close <= 0:
             continue
+        if hhmm in bars:
+            continue                     # 같은 분 중복 — 먼저 온(최신) 행을 남긴다
         bars[hhmm] = Bar(hhmm=hhmm, open=_num(row.get("stck_oprc"), close),
                          high=_num(row.get("stck_hgpr"), close),
                          low=_num(row.get("stck_lwpr"), close), close=close,
@@ -513,11 +555,48 @@ class RestFeed:
         """체결강도 상위 원본 응답(GET, 조회 전용 — 기본 꺼짐, volume_power=true 일 때만)."""
         return self._call(PATH_RANK_VOLUME_POWER, TR_RANK_VOLUME_POWER, params)
 
-    def index_daily(self, start: str, end: str, *, index_code: str = "1001") -> list[dict]:
-        """지수 일봉(기본 코스닥 1001) — 시장 필터 상태 계산용 조회 전용 호출."""
-        return parse_index_rows(self._call(PATH_INDEX_DAILY, TR_INDEX_DAILY,
-                                           index_params(start, end, index_code=index_code)),
-                                symbol=index_code)
+    def index_daily(self, start: str, end: str, *, index_code: str = "1001",
+                    target_sessions: int = INDEX_DAILY_TARGET_SESSIONS,
+                    max_pages: int = INDEX_DAILY_MAX_PAGES) -> list[dict]:
+        """지수 일봉(기본 코스닥 1001) — 시장 필터(MA60) 상태 계산용 조회 전용 호출.
+
+        `FHKUP03500100` 은 한 번에 최대 50건만 준다. 2026-12-24 실호출에서는 1년 범위를 한 번
+        불렀더니 50행(유효 49거래일)만 와서 `MA60 UNKNOWN` 이 됐다. 그래서 첫 응답의 가장 오래된
+        행의 **전날**을 종료일로 다시 조회하며 과거로 밀어 거래일을 모은다. 날짜별 중복은 제거하고
+        오름차순으로 돌려준다. 다음 중 하나면 멈춘다 — ① `target_sessions`(기본 100거래일) 도달
+        ② `max_pages`(기본 4회) 소진 ③ 응답이 비었거나 새 날짜가 없음 ④ 시작일(`start`) 경계 도달
+        ⑤ 종료일이 뒤로 움직이지 않음(무한 호출 방지). 호출은 전부 같은 transport 로 나가므로
+        유량 제한(PacedTransport)을 그대로 따른다.
+        """
+        start_s, end_s = str(start), str(end)
+        start_iso = _iso_date(start_s)
+        target = max(1, int(target_sessions))
+        pages = max(1, int(max_pages))
+        merged: dict[str, float] = {}
+        cursor_end = end_s
+        for _ in range(pages):
+            rows = parse_index_rows(self._call(PATH_INDEX_DAILY, TR_INDEX_DAILY,
+                                               index_params(start_s, cursor_end,
+                                                            index_code=index_code)),
+                                    symbol=index_code)
+            if not rows:
+                break
+            added = 0
+            for row in rows:
+                key = str(row["date"])
+                if key not in merged:
+                    merged[key] = float(row["close"])
+                    added += 1
+            if len(merged) >= target:
+                break
+            earliest = min(str(row["date"]) for row in rows)
+            if start_iso and earliest <= start_iso:
+                break                    # 시작 경계까지 닿음 — 더 과거는 요청 범위 밖
+            previous_end = cursor_end
+            cursor_end = _previous_yyyymmdd(earliest)
+            if added == 0 or not cursor_end or cursor_end >= previous_end:
+                break                    # 새 날짜 없음·종료일이 뒤로 안 감 — 무한 호출 방지
+        return [{"date": key, "close": merged[key]} for key in sorted(merged)]
 
 
 def build_feed(cfg: Config, *, environ: Mapping[str, str] | None = None,
