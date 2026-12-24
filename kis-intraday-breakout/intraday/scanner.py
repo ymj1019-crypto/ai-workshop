@@ -40,6 +40,15 @@ from .ticks import ticks_between
 HARD_S1_CANDIDATE_CAP = 150
 VOLUME_SORT_AXES = {"3": "value_rank", "1": "volume_growth", "2": "volume_turnover",
                     "4": "value_turnover"}
+# FHPST01700000(등락률 순위, 공식 「국내주식 등락률 순위[v1_국내주식-088]」) 파라미터 규격.
+# 2026-12-24 집 PC 실호출이 `OPSQ2002 ERROR INVALID INPUT_FILED_SIZE [FID_RANK_SORT_CLS_CODE] [4]`
+# 로 거절된 원인은 4자리 `"0000"` 이었다 — 공식 길이는 2, 값은 0:상승율순 1:하락율순
+# 2:시가대비상승율 3:시가대비하락율 4:변동율. 그래서 상승율순은 1자리 `"0"` 이다.
+FLUCTUATION_RANK_SORT_UP = "0"
+# 등락률 순위 공식 문서가 `0:전체` 만 정의하는 칸(대상·제외·분류)과 `FID_INPUT_CNT_1`(0:전체/당일).
+FLUCTUATION_ALL = "0"
+# 거래량 순위(FHPST01710000)·체결강도 상위(FHPST01680000) 공식 문서에서 `0:전체` 인 대상 구분 코드.
+RANK_TRGT_ALL = "0"
 WATCHLIST_PRODUCER = "kis-intraday-breakout.scanner/v0.3.0"
 _CODE_RE = re.compile(r"^\d{6}$")
 _PREFERRED_NAME_RE = re.compile(r"(우|우B|우C|우선주|\d우B?)$")
@@ -74,11 +83,28 @@ class WatchlistError(ValueError):
 
 
 # ---------------------------------------------------------------- 파라미터 빌더
+def _volume_floor(sc: ScannerConfig) -> str:
+    """`FID_VOL_CNT`(거래량 ~ 하한) — 0 이면 공란(전체).
+
+    예전에는 거래량 순위 요청에 `s1_candidate_cap`(후보 수 상한)을 넣어 **최소 거래량 30주**
+    필터가 됐다. 공식 문서의 `FID_VOL_CNT` 는 '거래량 ~'(하한)이며 전체 대상일 때는 공란이다.
+    후보 수 상한은 요청이 아니라 로컬 `s1_candidate_cap` 이 거른다.
+    """
+    floor = int(sc.min_volume)
+    return str(floor) if floor > 0 else ""
+
+
 def volume_rank_params(cfg: Config, market: str, *, sort: str | None = None) -> dict:
-    """거래대금/거래량 순위 `FHPST01710000` 파라미터(설계 §1.1).
+    """거래대금/거래량 순위 `FHPST01710000` 파라미터(공식 「거래량순위[v1_국내주식-047]」).
 
     `sort` 는 `FID_BLNG_CLS_CODE` — 3 거래금액순(기본), 1 거래증가율, 2 평균거래회전율,
     4 평균거래금액회전율.
+
+    * `FID_TRGT_CLS_CODE` — 9자리 비트열(증거금 30/40/50/60/100%, 신용보증금 30/40/50/60%) `"111111111"`.
+    * `FID_TRGT_EXLS_CLS_CODE` — 공식은 **10자리** 비트열(투자위험/경고/주의, 관리종목, 정리매매,
+      불성실공시, 우선주, 거래정지, ETF, ETN, 신용주문불가, SPAC). 설정 `trgt_exls_code` 기본값을
+      문서 길이에 맞춰 `"0000001111"`(ETF·ETN·신용주문불가·SPAC 제외)로 바꿨다.
+    * `FID_VOL_CNT` — 거래량 하한(전체면 공란). `FID_INPUT_DATE_1` — 공란.
     """
     sc = cfg.universe.scanner
     return {
@@ -91,42 +117,62 @@ def volume_rank_params(cfg: Config, market: str, *, sort: str | None = None) -> 
         "FID_TRGT_EXLS_CLS_CODE": str(sc.trgt_exls_code),
         "FID_INPUT_PRICE_1": str(int(sc.min_price)),
         "FID_INPUT_PRICE_2": str(int(sc.max_price)),
-        "FID_VOL_CNT": str(int(sc.s1_candidate_cap)),
+        "FID_VOL_CNT": _volume_floor(sc),
         "FID_INPUT_DATE_1": "",
     }
 
 
 def fluctuation_params(cfg: Config, market: str) -> dict:
-    """등락률순위 `FHPST01700000` 파라미터 — `FID_PRC_CLS_CODE=1`(전일 종가 대비)."""
+    """등락률순위 `FHPST01700000` 파라미터 — 공식 「국내주식 등락률 순위[v1_국내주식-088]」.
+
+    * `FID_RANK_SORT_CLS_CODE` — 길이 2. `"0"` 상승율순(1 하락율순 2 시가대비상승율
+      3 시가대비하락율 4 변동율). 4자리 `"0000"` 은 2026-12-24 실호출에서
+      `OPSQ2002 INVALID INPUT_FILED_SIZE [FID_RANK_SORT_CLS_CODE] [4]` 로 거절됐다.
+    * `FID_PRC_CLS_CODE` — 상승율순일 때 `0` 저가대비 / `1` 종가대비(전일 종가 대비) → 설정값(기본 1).
+    * `FID_INPUT_CNT_1` — `0` 전체(공식 예제 값, 0:전체 · 누적일수). 응답은 한 번에 최대 30건이다.
+      (후보 수 상한은 로컬 `s1_candidate_cap` 이 거른다.)
+    * `FID_TRGT_CLS_CODE`·`FID_TRGT_EXLS_CLS_CODE`·`FID_DIV_CLS_CODE` — 공식 문서는 모두 `0:전체`만
+      정의한다(거래량순위의 9자리·10자리 비트열과 다르다). `0` 을 보내고 ETF/ETN·우선주·관리
+      제외는 S0 로컬 필터가 맡는다.
+    * `FID_VOL_CNT` — `""`(전체 거래량). `FID_RSFL_RATE1/2` — 등락률 하한/상한(%, `1.00`~`10.00`).
+    """
     sc = cfg.universe.scanner
     return {
+        "FID_RSFL_RATE2": f"{float(sc.max_change_pct):.2f}",
         "FID_COND_MRKT_DIV_CODE": "J",
         "FID_COND_SCR_DIV_CODE": "20170",
         "FID_INPUT_ISCD": str(market),
-        "FID_RANK_SORT_CLS_CODE": "0000",
-        "FID_INPUT_CNT_1": str(int(sc.s1_candidate_cap)),
-        "FID_RSFL_RATE1": f"{float(sc.min_change_pct):.2f}",
-        "FID_RSFL_RATE2": f"{float(sc.max_change_pct):.2f}",
+        "FID_RANK_SORT_CLS_CODE": FLUCTUATION_RANK_SORT_UP,
+        "FID_INPUT_CNT_1": FLUCTUATION_ALL,
         "FID_PRC_CLS_CODE": str(sc.rank_sort_fluctuation),
         "FID_INPUT_PRICE_1": str(int(sc.min_price)),
         "FID_INPUT_PRICE_2": str(int(sc.max_price)),
-        "FID_TRGT_EXLS_CLS_CODE": str(sc.trgt_exls_code),
+        "FID_VOL_CNT": "",
+        "FID_TRGT_CLS_CODE": FLUCTUATION_ALL,
+        "FID_TRGT_EXLS_CLS_CODE": FLUCTUATION_ALL,
+        "FID_DIV_CLS_CODE": FLUCTUATION_ALL,
+        "FID_RSFL_RATE1": f"{float(sc.min_change_pct):.2f}",
     }
 
 
 def volume_power_params(cfg: Config, market: str = "0000") -> dict:
-    """체결강도 상위 `FHPST01680000` 파라미터 — PR #43 Stage 0 5콜의 5번째(선택)."""
+    """체결강도 상위 `FHPST01680000` 파라미터(공식 「국내주식 체결강도 상위[v1_국내주식-101]」).
+
+    PR #43 Stage 0 5콜의 5번째(선택). 공식 파라미터는 9개다 — 시장·화면(20168)·종목코드·분류·
+    가격1/2·거래량(`FID_VOL_CNT`)·대상(`0:전체`)·제외(`0:전체`). 예전 요청에는 규격에 없는
+    `FID_INPUT_CNT_1` 이 들어가고 `FID_VOL_CNT` 가 빠져 있었다(OPSQ2002 잠재 원인).
+    """
     sc = cfg.universe.scanner
     return {
+        "FID_TRGT_EXLS_CLS_CODE": RANK_TRGT_ALL,
         "FID_COND_MRKT_DIV_CODE": "J",
         "FID_COND_SCR_DIV_CODE": "20168",
         "FID_INPUT_ISCD": str(market),
         "FID_DIV_CLS_CODE": str(sc.div_cls_code),
-        "FID_INPUT_CNT_1": str(int(sc.s1_candidate_cap)),
         "FID_INPUT_PRICE_1": str(int(sc.min_price)),
         "FID_INPUT_PRICE_2": str(int(sc.max_price)),
-        "FID_TRGT_CLS_CODE": "111111111",
-        "FID_TRGT_EXLS_CLS_CODE": str(sc.trgt_exls_code),
+        "FID_VOL_CNT": _volume_floor(sc),
+        "FID_TRGT_CLS_CODE": RANK_TRGT_ALL,
     }
 
 
@@ -368,7 +414,13 @@ class S1Result:
 
 def evaluate_s1(candidate: Mapping[str, Any], quote: Quote | None,
                 daily_rows: list[dict], day: str, cfg: Config, hhmm: int) -> S1Result:
-    """S1 2차 필터 — RVOL 사전 1.5 · C7 5일선 위 · C8 스프레드 ≤3틱 · VI/거래정지 제외."""
+    """S1 2차 필터 — RVOL 사전 1.5 · C7 5일선 위 · C8 스프레드 ≤3틱 · VI/거래정지 제외.
+
+    전일 종가 대조 — 현재가 응답의 `stck_sdpr`(기준가)와 직전 거래일 일봉 `stck_clpr`
+    (`daily_stats.prev_close`)이 `gates.prev_close_tolerance_pct` 를 넘게 갈리면 `S1_PREV_CLOSE`
+    로 탈락시킨다. 둘이 갈린 날은 등락률·F1(+10%) 경계가 소스에 따라 뒤집히므로(2026-12-14
+    리허설 사례) 보수적으로 그 종목을 건너뛴다. `stck_sdpr` 가 없는 응답이면 일봉만으로 판정한다.
+    """
     sc = cfg.universe.scanner
     reasons: list[str] = []
     checks: dict[str, Any] = {}
@@ -395,6 +447,19 @@ def evaluate_s1(candidate: Mapping[str, Any], quote: Quote | None,
     elif change < float(sc.min_change_pct) - 1e-9:
         reasons.append("S1_CHANGE_LOW")
 
+    # 전일 종가 대조 — 현재가 기준가(stck_sdpr) vs 직전 거래일 일봉 종가(stck_clpr)
+    prev_close_quote = float(getattr(quote, "prev_close", 0) or 0.0)
+    prev_close_daily = float(stats.prev_close or 0.0)
+    checks["prev_close_quote"] = prev_close_quote
+    checks["prev_close_daily"] = prev_close_daily
+    prev_close_tolerance = float(getattr(getattr(cfg, "gates", None),
+                                        "prev_close_tolerance_pct", 0.3))
+    if prev_close_quote > 0 and prev_close_daily > 0:
+        diff_pct = abs(prev_close_quote - prev_close_daily) / prev_close_daily * 100.0
+        checks["prev_close_diff_pct"] = round(diff_pct, 3)
+        if diff_pct > prev_close_tolerance + 1e-9:
+            reasons.append("S1_PREV_CLOSE")
+
     if stats.sessions < int(sc.min_history_days):
         reasons.append("S1_HISTORY")
     if float(stats.avg_turnover_20 or 0.0) < float(sc.min_avg_turnover_krw):
@@ -414,8 +479,9 @@ def evaluate_s1(candidate: Mapping[str, Any], quote: Quote | None,
     if ma5 > 0 and price < ma5:
         reasons.append("C7")
 
-    if float(sc.max_gap_pct) > 0 and quote.open > 0 and stats.prev_close > 0:
-        gap_pct = (float(quote.open) / float(stats.prev_close) - 1.0) * 100.0
+    gap_base = prev_close_quote if prev_close_quote > 0 else prev_close_daily
+    if float(sc.max_gap_pct) > 0 and quote.open > 0 and gap_base > 0:
+        gap_pct = (float(quote.open) / gap_base - 1.0) * 100.0
         checks["gap_pct"] = round(gap_pct, 2)
         if gap_pct > float(sc.max_gap_pct):
             reasons.append("S1_GAP")     # 시초 갭 상한(옵션, 기본 꺼짐) — 갭 종목 C4-A 완화

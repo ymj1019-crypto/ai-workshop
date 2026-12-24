@@ -313,7 +313,7 @@ class ScannerConfig:
     min_volume: int = 0               # acml_vol 하한(0=끔)
     min_history_days: int = 60
     div_cls_code: str = "1"
-    trgt_exls_code: str = "000000111111"   # 자릿수·순서 미확인 → 집 PC 실호출 검증 전까지 로컬 이중 필터가 보완
+    trgt_exls_code: str = "0000001111"     # 거래량순위 제외 비트열 공식 10자리 — ETF·ETN·신용주문불가·SPAC 제외(문서 「v1_국내주식-047」)
     exclude_names: list[str] = field(default_factory=lambda: list(DEFAULT_EXCLUDE_NAMES))
     exclude_codes: list[str] = field(default_factory=list)
     exclude_code_prefixes: list[str] = field(default_factory=lambda: ["5", "9"])

@@ -27,7 +27,8 @@ from .clock import fmt, now_kst, today_kst
 from .config import Config, symbol_market, symbol_name
 from .engine import DayContext, Engine
 from .feed_naver import SymbolSample, daily_stats, load_index_rows
-from .feed_rest import Quote, RestFeed
+from .feed_rest import (INDEX_DAILY_MAX_PAGES, INDEX_DAILY_PAGE_ROWS, INDEX_DAILY_TARGET_SESSIONS,
+                        Quote, RestFeed)
 from .gates import build_day_gates, gates_for_market, resolve_prev_close
 from .shadow import ShadowLog
 from .state import Store
@@ -185,9 +186,14 @@ class KisShadowFeed:
         if not self._index_loaded:
             today = now_kst().date()
             start = today.replace(year=today.year - 1).strftime("%Y%m%d")
+            # 지수 일봉 1회 최대 50건 → 60일선 창 + 여유분을 채우도록 과거로 밀며 반복 조회한다.
+            window = int(getattr(getattr(self.cfg, "gates", None), "market_filter_window", 60) or 60)
+            target = max(INDEX_DAILY_TARGET_SESSIONS, window + 20)
+            pages = max(INDEX_DAILY_MAX_PAGES, (target + INDEX_DAILY_PAGE_ROWS - 1) // INDEX_DAILY_PAGE_ROWS + 1)
             try:
                 self._index_rows = self.feed.index_daily(
-                    start, today.strftime("%Y%m%d"), index_code=self.cfg.gates.index_code)
+                    start, today.strftime("%Y%m%d"), index_code=self.cfg.gates.index_code,
+                    target_sessions=target, max_pages=pages)
             except Exception:      # 지수 조회 실패는 필터 UNKNOWN 으로 남긴다(진입을 막지 않음)
                 self._index_rows = []
             self._index_loaded = True
