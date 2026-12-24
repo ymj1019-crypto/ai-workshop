@@ -1,0 +1,220 @@
+{
+  "snapshot_id": "topn-20261224",
+  "created_at": "2026-12-24 20:27 KST",
+  "purpose": "Top-1 집중 vs Top-2 균등 vs Top-3 균등 배분 비교 검증용 공개 데이터",
+  "kis_calls": 0,
+  "universe": {
+    "rule": "표본 기간 이전에 저장소에 고정된 전체 고정 감시 목록 — universe.static_symbols(468530,445680) + FIXED_WATCH_SYMBOLS(034020). 사후 선택 없음(룩어헤드 없음).",
+    "symbols": [
+      "468530",
+      "445680",
+      "034020"
+    ]
+  },
+  "dates": [
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18",
+    "2026-12-21",
+    "2026-12-22",
+    "2026-12-23",
+    "2026-12-24"
+  ],
+  "minute": {
+    "source": "naver fchart minute (공개·무인증)",
+    "url": "https://fchart.stock.naver.com/sise.nhn?symbol={symbol}&timeframe=minute&count=2000&requestType=0",
+    "session": "09:00~15:30 정규장만 (15:40~19:59 시간외(넥스트레이드) 봉은 파서가 제외)",
+    "days_available": "최근 7거래일 (count 를 늘려도 7일 고정)",
+    "fetched_at": "2026-12-24 20:27 KST"
+  },
+  "daily": {
+    "source": "Yahoo Finance chart daily (공개·무인증)",
+    "url": "https://query1.finance.yahoo.com/v8/finance/chart/<코드>.KQ|KS?interval=1d&range=6mo",
+    "fetched_at": "2026-12-24 20:27 KST",
+    "note": "네이버 siseJson 일봉 종가는 정규장 15:30 종가가 아니라 시간외(넥스트레이드) 종가와 일치했다 → 정규장만 모의하는 이 트랙의 전일 종가로 쓰지 않고 Yahoo 일봉(1분봉 15:30 종가와 21/21 일치)으로 대체했다. 원본 네이버 일봉과의 차이는 아래 verification 에 남긴다."
+  },
+  "index": {
+    "source": "naver siseJson daily KOSDAQ (지수)",
+    "market": "KOSDAQ",
+    "rows": 483,
+    "range": [
+      "2025-01-02",
+      "2026-12-24"
+    ],
+    "path": "KQ11.json"
+  },
+  "symbols": {
+    "468530": {
+      "name": "프로티나",
+      "market": "KOSDAQ",
+      "days": [
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-21",
+        "2026-12-22",
+        "2026-12-23",
+        "2026-12-24"
+      ],
+      "bars": {
+        "2026-12-16": 380,
+        "2026-12-17": 381,
+        "2026-12-18": 381,
+        "2026-12-21": 378,
+        "2026-12-22": 380,
+        "2026-12-23": 381,
+        "2026-12-24": 381
+      },
+      "daily_rows": 126,
+      "daily_range": [
+        "2026-06-24",
+        "2026-12-24"
+      ],
+      "path": "468530.json"
+    },
+    "445680": {
+      "name": "큐리옥스바이오시스템즈",
+      "market": "KOSDAQ",
+      "days": [
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-21",
+        "2026-12-22",
+        "2026-12-23",
+        "2026-12-24"
+      ],
+      "bars": {
+        "2026-12-16": 375,
+        "2026-12-17": 379,
+        "2026-12-18": 381,
+        "2026-12-21": 346,
+        "2026-12-22": 381,
+        "2026-12-23": 380,
+        "2026-12-24": 380
+      },
+      "daily_rows": 126,
+      "daily_range": [
+        "2026-06-24",
+        "2026-12-24"
+      ],
+      "path": "445680.json"
+    },
+    "034020": {
+      "name": "두산에너빌리티",
+      "market": "KOSPI",
+      "days": [
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-21",
+        "2026-12-22",
+        "2026-12-23",
+        "2026-12-24"
+      ],
+      "bars": {
+        "2026-12-16": 381,
+        "2026-12-17": 381,
+        "2026-12-18": 381,
+        "2026-12-21": 381,
+        "2026-12-22": 381,
+        "2026-12-23": 379,
+        "2026-12-24": 381
+      },
+      "daily_rows": 126,
+      "daily_range": [
+        "2026-06-24",
+        "2026-12-24"
+      ],
+      "path": "034020.json"
+    }
+  },
+  "verification": {
+    "by_symbol": {
+      "468530": {
+        "close_1530_vs_yahoo": {
+          "checked": 7,
+          "exact": 7,
+          "max_diff_pct": 0.0
+        },
+        "naver_daily_close_vs_regular": {
+          "checked": 7,
+          "over_0_3pct": 4,
+          "max_abs_diff_pct": 0.849
+        }
+      },
+      "445680": {
+        "close_1530_vs_yahoo": {
+          "checked": 7,
+          "exact": 7,
+          "max_diff_pct": 0.0
+        },
+        "naver_daily_close_vs_regular": {
+          "checked": 7,
+          "over_0_3pct": 5,
+          "max_abs_diff_pct": 0.931
+        }
+      },
+      "034020": {
+        "close_1530_vs_yahoo": {
+          "checked": 7,
+          "exact": 7,
+          "max_diff_pct": 0.0
+        },
+        "naver_daily_close_vs_regular": {
+          "checked": 7,
+          "over_0_3pct": 6,
+          "max_abs_diff_pct": 2.326
+        }
+      }
+    },
+    "naver_daily_vs_regular": {
+      "checked": 21,
+      "over_0_3pct": 15,
+      "examples": [
+        {
+          "symbol": "468530",
+          "date": "2026-12-18",
+          "naver_close": 82900.0,
+          "regular_close": 83200.0,
+          "diff_pct": -0.361
+        },
+        {
+          "symbol": "468530",
+          "date": "2026-12-21",
+          "naver_close": 99200.0,
+          "regular_close": 98600.0,
+          "diff_pct": 0.609
+        },
+        {
+          "symbol": "468530",
+          "date": "2026-12-22",
+          "naver_close": 92600.0,
+          "regular_close": 93200.0,
+          "diff_pct": -0.644
+        },
+        {
+          "symbol": "468530",
+          "date": "2026-12-23",
+          "naver_close": 95000.0,
+          "regular_close": 94200.0,
+          "diff_pct": 0.849
+        },
+        {
+          "symbol": "445680",
+          "date": "2026-12-17",
+          "naver_close": 41600.0,
+          "regular_close": 41900.0,
+          "diff_pct": -0.716
+        },
+        {
+          "symbol": "445680",
+          "date": "2026-12-18",
+          "naver_close": 42550.0,
+          "regular_close": 42950.0,
+          "diff_pct": -0.931
+        }
+      ]
+    }
+  }
+}
