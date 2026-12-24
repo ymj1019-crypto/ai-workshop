@@ -73,9 +73,31 @@ def rising_index(days=80, start=2_500.0, drift=0.003):
 
 
 # ---------------- scanner ----------------
+# 공식 예제 저장소(koreainvestment/open-trading-api, 2026-12-24 확인) 기준 요청 파라미터 키 집합
+VOLUME_RANK_KEYS = {
+    "FID_COND_MRKT_DIV_CODE", "FID_COND_SCR_DIV_CODE", "FID_INPUT_ISCD",
+    "FID_DIV_CLS_CODE", "FID_BLNG_CLS_CODE", "FID_TRGT_CLS_CODE",
+    "FID_TRGT_EXLS_CLS_CODE", "FID_INPUT_PRICE_1", "FID_INPUT_PRICE_2",
+    "FID_VOL_CNT", "FID_INPUT_DATE_1",
+}
+FLUCTUATION_KEYS = {
+    "FID_COND_MRKT_DIV_CODE", "FID_COND_SCR_DIV_CODE", "FID_INPUT_ISCD",
+    "FID_RANK_SORT_CLS_CODE", "FID_INPUT_CNT_1", "FID_PRC_CLS_CODE",
+    "FID_INPUT_PRICE_1", "FID_INPUT_PRICE_2", "FID_VOL_CNT",
+    "FID_TRGT_CLS_CODE", "FID_TRGT_EXLS_CLS_CODE", "FID_DIV_CLS_CODE",
+    "FID_RSFL_RATE1", "FID_RSFL_RATE2",
+}
+VOLUME_POWER_KEYS = {
+    "FID_COND_MRKT_DIV_CODE", "FID_COND_SCR_DIV_CODE", "FID_INPUT_ISCD",
+    "FID_DIV_CLS_CODE", "FID_INPUT_PRICE_1", "FID_INPUT_PRICE_2",
+    "FID_VOL_CNT", "FID_TRGT_CLS_CODE", "FID_TRGT_EXLS_CLS_CODE",
+}
+
+
 class TestScannerParams(unittest.TestCase):
     def test_volume_rank_params(self):
         p = scanner.volume_rank_params("0001")
+        self.assertEqual(set(p), VOLUME_RANK_KEYS)
         self.assertEqual(p["FID_COND_SCR_DIV_CODE"], "20171")
         self.assertEqual(p["FID_INPUT_ISCD"], "0001")
         self.assertEqual(p["FID_BLNG_CLS_CODE"], "3")       # 거래금액순
@@ -83,6 +105,16 @@ class TestScannerParams(unittest.TestCase):
         self.assertEqual(p["FID_INPUT_PRICE_1"], "5000")
         self.assertEqual(p["FID_INPUT_PRICE_2"], "150000")
         self.assertEqual(p["FID_DIV_CLS_CODE"], "1")
+        self.assertEqual(p["FID_INPUT_DATE_1"], "")
+
+    def test_volume_rank_vol_cnt_is_volume_floor_not_limit(self):
+        # FID_VOL_CNT 는 거래량 하한 — 후보 수 상한 limit(30)이 아니라 0(전체)이면 공란
+        p = scanner.volume_rank_params("0001", limit=30)
+        self.assertEqual(p["FID_VOL_CNT"], "")
+        p = scanner.volume_rank_params("0001", limit=30, min_volume=1000)
+        self.assertEqual(p["FID_VOL_CNT"], "1000")
+        with self.assertRaises(ValueError):
+            scanner.volume_rank_params("0001", min_volume=-1)
 
     def test_volume_rank_growth_and_blank_price(self):
         p = scanner.volume_rank_params("1001", sort="growth", apply_price_filter=False)
@@ -94,22 +126,56 @@ class TestScannerParams(unittest.TestCase):
 
     def test_fluctuation_params_fix_prc_cls(self):
         p = scanner.fluctuation_params("1001", rate_min=2.0, rate_max=15.0, limit=30)
+        self.assertEqual(set(p), FLUCTUATION_KEYS)
         self.assertEqual(p["FID_COND_SCR_DIV_CODE"], "20170")
         self.assertEqual(p["FID_PRC_CLS_CODE"], "1")        # 전일 종가 대비
-        self.assertEqual(p["FID_INPUT_CNT_1"], "30")
+        self.assertEqual(p["FID_RANK_SORT_CLS_CODE"], "0")  # 공식 길이 2, 상승율순
+        self.assertLessEqual(len(p["FID_RANK_SORT_CLS_CODE"]), 2)
+        self.assertEqual(p["FID_INPUT_CNT_1"], "0")         # 공식 예제 값(전체)
+        self.assertEqual(p["FID_VOL_CNT"], "")
+        self.assertEqual(p["FID_TRGT_CLS_CODE"], "0")
+        self.assertEqual(p["FID_DIV_CLS_CODE"], "0")
+        self.assertEqual(p["FID_TRGT_EXLS_CLS_CODE"], scanner.EXCLUDE_CODE_DEFAULT)
         self.assertEqual(p["FID_RSFL_RATE1"], "2.00")
         self.assertEqual(p["FID_RSFL_RATE2"], "15.00")
 
     def test_volume_power_params(self):
         p = scanner.volume_power_params("0000")
+        self.assertEqual(set(p), VOLUME_POWER_KEYS)
+        self.assertNotIn("FID_INPUT_CNT_1", p)              # 규격 밖 파라미터 제거
         self.assertEqual(p["FID_COND_SCR_DIV_CODE"], "20168")
         self.assertEqual(p["FID_INPUT_ISCD"], "0000")
+        self.assertEqual(p["FID_DIV_CLS_CODE"], "1")       # 보통주
+        self.assertEqual(p["FID_VOL_CNT"], "")
+        self.assertEqual(p["FID_TRGT_CLS_CODE"], "0")
+        self.assertEqual(p["FID_TRGT_EXLS_CLS_CODE"], "0")
+        self.assertEqual(scanner.volume_power_params("0000", min_volume=500)["FID_VOL_CNT"], "500")
+
+    def test_exclude_code_default_bit_order(self):
+        code = scanner.EXCLUDE_CODE_DEFAULT
+        self.assertEqual(len(code), 10)
+        self.assertTrue(set(code) <= {"0", "1"})
+        # 공식 10자리 순서: 1 투자위험/경고/주의 2 관리종목 3 정리매매 4 불성실공시 5 우선주
+        # 6 거래정지 7 ETF 8 ETN 9 신용주문불가 10 SPAC
+        self.assertEqual(code[:6], "000000")
+        self.assertEqual(code[6], "1")    # 7 ETF
+        self.assertEqual(code[7], "1")    # 8 ETN
+        self.assertEqual(code[8], "0")    # 9 신용주문불가 — 현금 전용이라 제외 안 함(의도)
+        self.assertEqual(code[9], "1")    # 10 SPAC
+        # PR #59(인트라데이)의 0000001111 과는 9번째 비트 하나만 다르다
+        diff = [i for i, (a, b) in enumerate(zip(code, "0000001111")) if a != b]
+        self.assertEqual(diff, [8])
 
     def test_scan_requests_budget(self):
         self.assertEqual(len(scanner.scan_requests()), 5)        # 2+2+1
         self.assertEqual(len(scanner.scan_requests(include_growth=True)), 6)
         self.assertEqual(len(scanner.scan_requests(include_strength=False)), 4)
         self.assertTrue(all(len(r) == 3 for r in scanner.scan_requests()))
+        expected = {scanner.TR_VOLUME_RANK: VOLUME_RANK_KEYS,
+                    scanner.TR_FLUCTUATION: FLUCTUATION_KEYS,
+                    scanner.TR_VOLUME_POWER: VOLUME_POWER_KEYS}
+        for tr, _path, params in scanner.scan_requests(include_growth=True):
+            self.assertEqual(set(params), expected[tr])
 
 
 class TestTokenBucket(unittest.TestCase):
