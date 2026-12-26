@@ -3345,9 +3345,11 @@ el.radarPlay.addEventListener('click', function(){
   STATE.playing = !STATE.playing;
   el.radarPlay.setAttribute('aria-label', STATE.playing ? '일시정지' : '재생');
   el.radarPlay.innerHTML = '<svg><use href="#' + (STATE.playing ? 'i-pause' : 'i-play') + '"/></svg>';
-  lastPlayTs = 0;
-  PLAY.seenOverlay = false; PLAY.blank = 0; PLAY.blankAfterOverlay = 0;
-  PLAY.advances = 0; PLAY.forced = 0; PLAY.holds = 0; PLAY.maxHold = 0; PLAY.fallback = 0; PLAY.target = 0; PLAY.steps = [];
+  if(STATE.playing){
+    lastPlayTs = 0;
+    PLAY.seenOverlay = false; PLAY.blank = 0; PLAY.blankAfterOverlay = 0;
+    PLAY.advances = 0; PLAY.forced = 0; PLAY.holds = 0; PLAY.maxHold = 0; PLAY.fallback = 0; PLAY.target = 0; PLAY.steps = []; PLAY.lastBlank = null;
+  }
 });
 el.radarGps.addEventListener('click', function(){
   if(LOCMAP.gps && STATE.loc !== 'gps'){ selectLoc('gps'); return; }
