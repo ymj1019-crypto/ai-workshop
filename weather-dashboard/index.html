@@ -552,6 +552,13 @@ html[data-theme="dark"]{
 .radar-retry{height:34px;padding:0 15px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);font-size:12px;font-weight:700;color:var(--ink)}
 .radar-ctrl.loading .scrub-lbl{visibility:hidden}
 .radar-ctrl.loading #radarRange{opacity:.35;pointer-events:none}
+/* 프리로드 중 표시: 칩 옆 작은 진행 문구 + 타임라인 트랙의 은은한 흐름 */
+.radar-chip .radar-pre{margin-left:6px;padding-left:8px;border-left:1px solid var(--line);display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.radar-chip .radar-pre[hidden]{display:none}
+.radar-chip .radar-pre::before{content:'';width:8px;height:8px;border-radius:50%;border:1.5px solid var(--line-strong);border-top-color:var(--accent);box-sizing:border-box;animation:sp .8s linear infinite}
+.radar-ctrl.preloading #radarRange::-webkit-slider-runnable-track{background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.5) 50%,rgba(255,255,255,0) 100%),var(--trk,var(--track));background-size:34% 100%,100% 100%;background-repeat:no-repeat;animation:rdGlow 1.3s linear infinite}
+.radar-ctrl.preloading #radarRange::-moz-range-track{background-image:linear-gradient(90deg,rgba(255,255,255,0) 0,rgba(255,255,255,.5) 50%,rgba(255,255,255,0) 100%),var(--trk,var(--track));background-size:34% 100%,100% 100%;background-repeat:no-repeat;animation:rdGlow 1.3s linear infinite}
+@keyframes rdGlow{from{background-position:-36% 0,0 0}to{background-position:136% 0,0 0}}
 #radarRange{-webkit-appearance:none;appearance:none;background:transparent;height:22px;width:100%;margin:0}
 #radarRange::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:var(--trk,var(--track))}
 #radarRange::-moz-range-track{height:6px;border-radius:999px;background:var(--trk,var(--track))}
@@ -753,7 +760,7 @@ html[data-theme="dark"]{
                 <p>레이더를 불러오지 못했어요</p>
                 <button type="button" class="radar-retry" id="radarRetry">다시 시도</button>
               </div>
-              <div class="radar-chip"><b class="n" id="radarClock">불러오는 중</b><span id="radarRel"></span></div>
+              <div class="radar-chip"><b class="n" id="radarClock">불러오는 중</b><span id="radarRel"></span><span class="radar-pre" id="radarPre" hidden></span></div>
               <div class="radar-legend"><span>약함</span><span class="rleg-track"><i></i><b>보통</b></span><span>강함</span></div>
               <div class="radar-tools">
                 <div class="radar-zoom" role="group" aria-label="지도 확대·축소">
@@ -1474,7 +1481,7 @@ var el = {
   weekList:$('#weekList'), weekSum:$('#weekSum'), toast:$('#toast'),
   radarCard:$('.radar-card'), radarCanvas:$('#radarCanvas'), radarRange:$('#radarRange'), radarPlay:$('#radarPlay'), radarClock:$('#radarClock'), radarRel:$('#radarRel'),
   radarGps:$('#radarGps'), radarZoomIn:$('#radarZoomIn'), radarZoomOut:$('#radarZoomOut'), radarNote:$('#radarNote'),
-  radarSkel:$('#radarSkel'), radarErr:$('#radarErr'), radarRetry:$('#radarRetry'), radarCtrl:$('#radarCtrl'), radarSub:$('#radarSub'),
+  radarSkel:$('#radarSkel'), radarErr:$('#radarErr'), radarRetry:$('#radarRetry'), radarCtrl:$('#radarCtrl'), radarSub:$('#radarSub'), radarPre:$('#radarPre'),
   weekSub:$('#weekSub'), weekInfo:$('#weekInfo'), weekInfoBtn:$('#weekInfoBtn'),
   searchGo:$('#searchGo'), chartSeg:$('#chartSeg'), chartTitle:$('#chartTitle'), chartLegend:$('#chartLegend'),
   scrubL:$('#scrubL'), scrubR:$('#scrubR'), sbTime:$('#sbTime'),
@@ -2701,23 +2708,195 @@ var R_ZMIN = Math.pow(2, R_ZMIN_Z - R_Z0);
 var R_ZMAX = Math.pow(2, R_ZMAX_Z - R_Z0);
 var rPtrs = {}, rDrag = null, rPinch = null;
 var RV = { host:'', frames:[], pastN:0, nowcastN:0, fetchedAt:0, lastTry:0, loading:null, error:null };
-var TILE = {}, TILE_N = 0;
+var TILE = {}, TILE_N = 0, TILE_MAX = 1200;
+var PRE_MAX = 6;                       // 동시에 내려받는 레이더 타일 수 상한(브라우저·CDN 부담 방지)
+var PRE = { gen:0, on:false, queue:[], live:{}, urlFrame:{}, frameReq:{}, readyFrames:0, totalFrames:0, timer:0, lastPump:0, shownAt:0, hideAt:0, visible:false, launchAt:{} };
+var PLAY_STEP_MS = 700, PLAY_HOLD_MAX = 1200;
+var PLAY = { seenOverlay:false, blank:0, blankAfterOverlay:0, advances:0, forced:0, holds:0, maxHold:0, fallback:0, target:0, steps:[] };
+var rGood = { idx:-1, path:'', viewKey:'' };   // 직전에 보이는 타일까지 전부 그린 프레임(더블 버퍼)
+var rShown = { idx:-1, path:'', viewKey:'' };  // 직전에 화면에 한 장이라도 그려진 프레임(부분 로드용 2차 버퍼)
 
 function getTile(url){
   var t = TILE[url];
   if(t) return t;
-  if(TILE_N > 700){ TILE = {}; TILE_N = 0; }
+  if(TILE_N >= TILE_MAX){
+    TILE = {}; TILE_N = 0; rGood.idx = -1; rGood.path = ''; rGood.viewKey = '';
+    rShown.idx = -1; rShown.path = ''; rShown.viewKey = '';
+    if(STATE.tab === 'radar') queuePreload(30);
+  }
   var img = new Image();
   t = TILE[url] = { img:img, ok:false, err:false };
   TILE_N++;
-  img.onload = function(){ t.ok = true; rDirty = true; };
-  img.onerror = function(){ t.err = true; rDirty = true; };
+  img.onload = function(){ t.ok = true; rDirty = true; preTileSettled(url); };
+  img.onerror = function(){ t.err = true; rDirty = true; preTileSettled(url); };
   img.decoding = 'async';
   img.src = url;
   return t;
 }
 function mercX(lon, S){ return (lon + 180)/360 * S; }
 function mercY(lat, S){ var p = lat * Math.PI/180; return (1 - Math.log(Math.tan(p) + 1/Math.cos(p))/Math.PI)/2 * S; }
+
+/* ── 레이더 현재 화면의 Web Mercator 투영 정보 (그리기·프리로드·재생 판정 공용) ── */
+function radarGeom(){
+  if(!rCtx) return null;
+  var loc = activeLoc(); if(!loc) return null;
+  var z = R_Z0 + Math.log(Math.max(1e-6, rZoom)) / Math.LN2;
+  var T = 256, S = T * Math.pow(2, z);
+  var Px = mercX(loc.lon, S), Py = mercY(loc.lat, S);
+  var cx = rW/2, cy = rH/2;
+  var shiftX = cx - Px + rPanX, shiftY = cy - Py + rPanY;
+  var zb = Math.max(0, Math.min(18, Math.floor(z))), Nb = Math.pow(2, zb), Wb = T * Math.pow(2, z - zb);
+  var bx0 = Math.max(0, Math.floor(-shiftX / Wb)), bx1 = Math.min(Nb - 1, Math.floor((rW - shiftX) / Wb));
+  var by0 = Math.max(0, Math.floor(-shiftY / Wb)), by1 = Math.min(Nb - 1, Math.floor((rH - shiftY) / Wb));
+  var zr = Math.min(7, Math.max(0, Math.floor(z))), Nr = Math.pow(2, zr), Wr = T * Math.pow(2, z - zr);
+  var rx0 = Math.max(0, Math.floor(-shiftX / Wr)), rx1 = Math.min(Nr - 1, Math.floor((rW - shiftX) / Wr));
+  var ry0 = Math.max(0, Math.floor(-shiftY / Wr)), ry1 = Math.min(Nr - 1, Math.floor((rH - shiftY) / Wr));
+  return { z:z, zb:zb, Wb:Wb, bx0:bx0, bx1:bx1, by0:by0, by1:by1, zr:zr, Wr:Wr,
+           rx0:rx0, rx1:rx1, ry0:ry0, ry1:ry1, shiftX:shiftX, shiftY:shiftY, cx:cx, cy:cy,
+           viewKey: zr + '|' + rx0 + ',' + rx1 + ',' + ry0 + ',' + ry1 + '|' + Math.round(Wr * 100) + '|' + RV.host };
+}
+function radarFrameState(idx, g){
+  var f = RV.frames[idx];
+  var st = { total:0, ok:0, pending:0 };
+  if(!f || !g || !RV.host) return st;
+  for(var ty = g.ry0; ty <= g.ry1; ty++){
+    for(var tx = g.rx0; tx <= g.rx1; tx++){
+      st.total++;
+      var t = TILE[RV.host + f.path + '/512/' + g.zr + '/' + tx + '/' + ty + '/2/1_1.png'];
+      if(t && t.ok) st.ok++;
+      else if(!t || !t.err) st.pending++;
+    }
+  }
+  return st;
+}
+/* 지금 화면에 보이는 그 프레임의 타일 목록(가운데 타일부터). TILE 생성·요청은 하지 않는다. */
+function visibleRadarTiles(idx, g){
+  var f = RV.frames[idx], out = [];
+  if(!f || !g || !RV.host) return out;
+  var mx = (g.rx0 + g.rx1)/2, my = (g.ry0 + g.ry1)/2;
+  for(var ty = g.ry0; ty <= g.ry1; ty++){
+    for(var tx = g.rx0; tx <= g.rx1; tx++){
+      out.push({ url: RV.host + f.path + '/512/' + g.zr + '/' + tx + '/' + ty + '/2/1_1.png',
+                 d: Math.abs(tx - mx) + Math.abs(ty - my) });
+    }
+  }
+  out.sort(function(a, b){ return a.d - b.d; });
+  return out;
+}
+function frameSettled(idx){
+  var g = radarGeom(); if(!g) return false;
+  return radarFrameState(idx, g).pending === 0;
+}
+
+/* ── 스마트 프레임 프리로더: 현재 프레임 → 다음 재생 순서대로 보이는 타일 전부를 미리 받아 캐시 ── */
+function preloadAvailable(){ return STATE.tab === 'radar' && !!rCtx && !!RV.host && RV.frames.length > 0; }
+function queuePreload(delay){
+  if(PRE.timer) clearTimeout(PRE.timer);
+  PRE.timer = setTimeout(function(){ PRE.timer = 0; startPreload(); }, delay == null ? 150 : delay);
+}
+function preloadLiveCount(){ var k = 0; for(var u in PRE.live) if(PRE.live[u]) k++; return k; }
+function setPreloadUI(){
+  var show = PRE.on && PRE.totalFrames > 0 && PRE.readyFrames < PRE.totalFrames;
+  var now = (window.performance ? performance.now() : Date.now());
+  if(show){ if(!PRE.visible) PRE.visible = true; if(!PRE.shownAt) PRE.shownAt = now; }
+  else if(PRE.visible){ PRE.visible = false; PRE.hideAt = now; }
+  if(el.radarPre){
+    el.radarPre.hidden = !show;
+    if(show){
+      var txt = '예보 프레임 ' + PRE.readyFrames + '/' + PRE.totalFrames;
+      if(el.radarPre.textContent !== txt) el.radarPre.textContent = txt;
+    }
+  }
+  if(el.radarCtrl) el.radarCtrl.classList.toggle('preloading', show);
+}
+function finishPreload(){
+  PRE.on = false; PRE.queue = []; PRE.live = {}; PRE.urlFrame = {};
+  setPreloadUI();
+}
+function preTileSettled(url){
+  if(!(url in PRE.urlFrame)) return;
+  var tt = TILE[url];
+  if(!tt || (!tt.ok && !tt.err)) return;          // 캐시가 비워진 뒤 옛 타일이 늦게 끝난 경우
+  delete PRE.live[url]; delete PRE.launchAt[url];
+  var fi = PRE.urlFrame[url]; delete PRE.urlFrame[url];
+  var fr = PRE.frameReq[fi];
+  if(fr && fr.left > 0){ fr.left--; if(fr.left === 0) PRE.readyFrames++; }
+  setPreloadUI();
+  if(PRE.on) pumpPreload();
+}
+function pumpPreload(){
+  if(!PRE.on) return;
+  var now = Date.now();
+  while(PRE.queue.length && preloadLiveCount() < PRE_MAX){
+    var url = PRE.queue.shift();
+    var t = TILE[url];
+    if(t && (t.ok || t.err)){                     // 대기 중에 이미 끝난 타일
+      var fi0 = PRE.urlFrame[url];
+      if(fi0 !== undefined){
+        delete PRE.urlFrame[url];
+        var fr0 = PRE.frameReq[fi0];
+        if(fr0 && fr0.left > 0){ fr0.left--; if(fr0.left === 0) PRE.readyFrames++; }
+      }
+      setPreloadUI();
+      continue;
+    }
+    PRE.live[url] = 1; PRE.launchAt[url] = now;
+    getTile(url);
+  }
+  // 8초 넘게 응답 없는 타일은 이번 프리로드에서 놓고 표시를 막지 않는다(다음 기회에 재시도)
+  for(var u in PRE.live){
+    if(PRE.live[u] && PRE.launchAt[u] && now - PRE.launchAt[u] > 8000){
+      delete PRE.live[u]; delete PRE.launchAt[u];
+      var fi1 = PRE.urlFrame[u];
+      if(fi1 !== undefined){
+        delete PRE.urlFrame[u];
+        var fr1 = PRE.frameReq[fi1];
+        if(fr1 && fr1.left > 0){ fr1.left--; if(fr1.left === 0) PRE.readyFrames++; }
+      }
+    }
+  }
+  if(!PRE.queue.length && preloadLiveCount() === 0 && !Object.keys(PRE.urlFrame).length){ finishPreload(); return; }
+  setPreloadUI();
+}
+function startPreload(){
+  if(PRE.timer){ clearTimeout(PRE.timer); PRE.timer = 0; }
+  PRE.gen++;                                     // 세대 번호 — 화면·확대·위치가 바뀌면 이전 큐는 버려진다
+  PRE.queue = []; PRE.live = {}; PRE.launchAt = {}; PRE.urlFrame = {}; PRE.frameReq = {};
+  PRE.readyFrames = 0; PRE.totalFrames = 0;
+  var g = preloadAvailable() ? radarGeom() : null;
+  if(!g){ PRE.on = false; setPreloadUI(); return; }
+  var n = RV.frames.length, cur = Math.max(0, Math.min(n - 1, STATE.radarIdx));
+  for(var d = 0; d < n; d++){
+    var fi = (cur + d) % n;                      // 현재 프레임 먼저, 그다음 재생 순서대로 가까운 프레임부터
+    var tiles = visibleRadarTiles(fi, g);
+    if(!tiles.length) continue;
+    PRE.totalFrames++;
+    var need = 0;
+    for(var j = 0; j < tiles.length; j++){
+      var url = tiles[j].url;
+      if(url in PRE.urlFrame) continue;
+      var t = TILE[url];
+      if(t && (t.ok || t.err)) continue;
+      PRE.urlFrame[url] = fi; PRE.queue.push(url); need++;
+    }
+    PRE.frameReq[fi] = { left:need };
+    if(need === 0) PRE.readyFrames++;
+  }
+  PRE.on = PRE.queue.length > 0;
+  PRE.lastPump = 0;
+  setPreloadUI();
+  if(PRE.on) pumpPreload();
+}
+/* 재생 중 다음 프레임 타일을 큐 맨 앞으로 올려 바로 받게 한다 */
+function boostPreloadFrame(fi){
+  if(!PRE.queue.length) return;
+  var front = [], rest = [];
+  for(var i = 0; i < PRE.queue.length; i++){
+    if(PRE.urlFrame[PRE.queue[i]] === fi) front.push(PRE.queue[i]); else rest.push(PRE.queue[i]);
+  }
+  if(front.length) PRE.queue = front.concat(rest);
+  if(PRE.on && preloadLiveCount() < PRE_MAX) pumpPreload();
+}
 
 function latestFrameIdx(){
   if(!RV.frames.length) return 0;
@@ -2791,6 +2970,7 @@ function loadRadar(force){
     updateRadarChip();
     syncRadarUI();
     rDirty = true;
+    if(STATE.tab === 'radar') queuePreload(0);
     return RV;
   }).catch(function(err){
     RV.loading = null; RV.error = 'load'; RV.lastTry = Date.now();
@@ -2807,13 +2987,18 @@ function initRadar(){
   if(!r.width || !r.height) return;      // 숨겨진 탭에서는 측정하지 않음(0×0 가드)
   var dpr = Math.min(3, window.devicePixelRatio || 1);
   var cw = Math.round(r.width), ch = Math.round(r.height);
-  if(rCtx && cw === rW && ch === rH && c.width === Math.round(cw*dpr) && c.height === Math.round(ch*dpr)){ rDirty = true; return; }
+  if(rCtx && cw === rW && ch === rH && c.width === Math.round(cw*dpr) && c.height === Math.round(ch*dpr)){
+    rDirty = true;
+    if(STATE.tab === 'radar') queuePreload(0);
+    return;
+  }
   rW = cw; rH = ch;
   c.width = Math.round(rW*dpr); c.height = Math.round(rH*dpr);
   rCtx = c.getContext('2d');
   rCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
   syncRadarTools();
   rDirty = true;
+  if(STATE.tab === 'radar') queuePreload(0);
 }
 function clampRadarPan(){
   var mx = 150 + 90*(rZoom - 1), my = 190 + 130*(rZoom - 1);
@@ -2843,14 +3028,16 @@ function zoomRadarAt(z2, sx, sy){
   rSnap = null;
   syncRadarTools();
   rDirty = true;
+  queuePreload(140);
 }
 function snapRadarHome(animate){
   if(!animate){
     rPanX = 0; rPanY = 0; rZoom = 1; rSnap = null;
-    syncRadarTools(); rDirty = true; return;
+    syncRadarTools(); rDirty = true; queuePreload(0); return;
   }
   rSnap = { t0: (window.performance ? performance.now() : Date.now()), dur: 320, fx: rPanX, fy: rPanY, fz: rZoom };
   rDirty = true;
+  queuePreload(380);
 }
 function radarPt(e){
   var r = el.radarCanvas.getBoundingClientRect();
@@ -2892,33 +3079,26 @@ function drawRadarPin(ctx, x, y, label, w, h){
 
 function drawRadar(){
   if(!rCtx) return;
-  var ctx = rCtx, w = rW, h = rH, cx = w/2, cy = h/2;
+  var ctx = rCtx, w = rW, h = rH;
   ctx.clearRect(0, 0, w, h);
   ctx.fillStyle = cssVar('--map-bg'); ctx.fillRect(0, 0, w, h);
   var loc = activeLoc();
   if(!loc) return;
-  var z = R_Z0 + Math.log(Math.max(1e-6, rZoom)) / Math.LN2;
-  var T = 256;
-  var S = T * Math.pow(2, z);
-  var Px = mercX(loc.lon, S), Py = mercY(loc.lat, S);
-  var shiftX = cx - Px + rPanX, shiftY = cy - Py + rPanY;
+  var g = radarGeom();
+  if(!g) return;
   var dark = STATE.theme === 'dark';
   // ── OSM 기본 지도 (약간 채도를 낮춰 강수 에코가 도드라지게)
-  var zb = Math.max(0, Math.min(18, Math.floor(z)));
-  var Nb = Math.pow(2, zb), Wb = T * Math.pow(2, z - zb);
-  var bx0 = Math.max(0, Math.floor(-shiftX / Wb)), bx1 = Math.min(Nb - 1, Math.floor((w - shiftX) / Wb));
-  var by0 = Math.max(0, Math.floor(-shiftY / Wb)), by1 = Math.min(Nb - 1, Math.floor((h - shiftY) / Wb));
   ctx.save();
   try { ctx.filter = dark ? 'saturate(.5) brightness(.82)' : 'saturate(.42) brightness(1.04) contrast(.95)'; } catch(e){}
   var tx, ty;
-  for(ty = by0; ty <= by1; ty++){
-    for(tx = bx0; tx <= bx1; tx++){
-      var left = shiftX + tx * Wb, top = shiftY + ty * Wb;
-      var base = getTile('https://tile.openstreetmap.org/' + zb + '/' + tx + '/' + ty + '.png');
-      if(base.ok) ctx.drawImage(base.img, left, top, Wb + 0.6, Wb + 0.6);
+  for(ty = g.by0; ty <= g.by1; ty++){
+    for(tx = g.bx0; tx <= g.bx1; tx++){
+      var left = g.shiftX + tx * g.Wb, top = g.shiftY + ty * g.Wb;
+      var base = getTile('https://tile.openstreetmap.org/' + g.zb + '/' + tx + '/' + ty + '.png');
+      if(base.ok) ctx.drawImage(base.img, left, top, g.Wb + 0.6, g.Wb + 0.6);
       else if(base.err){
-        var fb = getTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/' + zb + '/' + ty + '/' + tx);
-        if(fb.ok) ctx.drawImage(fb.img, left, top, Wb + 0.6, Wb + 0.6);
+        var fb = getTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/' + g.zb + '/' + ty + '/' + tx);
+        if(fb.ok) ctx.drawImage(fb.img, left, top, g.Wb + 0.6, g.Wb + 0.6);
       }
     }
   }
@@ -2926,24 +3106,44 @@ function drawRadar(){
   ctx.fillStyle = dark ? 'rgba(10,14,20,.58)' : 'rgba(246,248,251,.26)';
   ctx.fillRect(0, 0, w, h);
   // ── RainViewer 강수 타일 (z_r = min(floor(z), 7), 512px 이미지를 256 논리 타일에 맞춰 그리기)
-  var frame = RV.frames.length ? RV.frames[Math.max(0, Math.min(RV.frames.length - 1, STATE.radarIdx))] : null;
-  if(RV.host && frame){
-    var zr = Math.min(7, Math.max(0, Math.floor(z)));
-    var Nr = Math.pow(2, zr), Wr = T * Math.pow(2, z - zr);
-    var rx0 = Math.max(0, Math.floor(-shiftX / Wr)), rx1 = Math.min(Nr - 1, Math.floor((w - shiftX) / Wr));
-    var ry0 = Math.max(0, Math.floor(-shiftY / Wr)), ry1 = Math.min(Nr - 1, Math.floor((h - shiftY) / Wr));
+  if(RV.host && RV.frames.length){
+    var fi = Math.max(0, Math.min(RV.frames.length - 1, STATE.radarIdx));
+    var frame = RV.frames[fi];
+    var st = radarFrameState(fi, g);
+    // 더블 버퍼링: 지금 프레임 타일이 다 안 왔으면 직전에 완성된 프레임(없으면 직전에 그려진 프레임)을 유지해 빈 화면 깜빡임을 막는다
+    var useIdx = fi;
+    if(st.pending > 0 && rGood.idx >= 0 && rGood.idx !== fi && rGood.viewKey === g.viewKey){
+      var gf = RV.frames[rGood.idx];
+      if(gf && gf.path === rGood.path && radarFrameState(rGood.idx, g).pending === 0) useIdx = rGood.idx;
+    }
+    if(useIdx === fi && st.pending > 0 && rShown.idx >= 0 && rShown.idx !== fi && rShown.viewKey === g.viewKey){
+      var sf = RV.frames[rShown.idx];
+      if(sf && sf.path === rShown.path && radarFrameState(rShown.idx, g).ok > 0) useIdx = rShown.idx;
+    }
+    var uf = RV.frames[useIdx];
     ctx.save(); ctx.globalAlpha = 0.9; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    for(ty = ry0; ty <= ry1; ty++){
-      for(tx = rx0; tx <= rx1; tx++){
-        var u = RV.host + frame.path + '/512/' + zr + '/' + tx + '/' + ty + '/2/1_1.png';
-        var rt = getTile(u);
-        if(rt.ok) ctx.drawImage(rt.img, shiftX + tx * Wr, shiftY + ty * Wr, Wr + 0.6, Wr + 0.6);
+    var drew = 0;
+    for(ty = g.ry0; ty <= g.ry1; ty++){
+      for(tx = g.rx0; tx <= g.rx1; tx++){
+        var u = RV.host + uf.path + '/512/' + g.zr + '/' + tx + '/' + ty + '/2/1_1.png';
+        var rt = TILE[u];
+        if(rt && rt.ok){ ctx.drawImage(rt.img, g.shiftX + tx * g.Wr, g.shiftY + ty * g.Wr, g.Wr + 0.6, g.Wr + 0.6); drew++; }
       }
     }
     ctx.restore();
+    if(drew > 0){ rShown.idx = useIdx; rShown.path = uf.path; rShown.viewKey = g.viewKey; }
+    if(useIdx === fi){
+      if(st.pending === 0){ rGood.idx = fi; rGood.path = frame.path; rGood.viewKey = g.viewKey; PLAY.target++; }
+    } else PLAY.fallback++;
+    // 재생 중 빈 오버레이(깜빡임) 계측 — 화면에 강수 타일이 한 번이라도 뜬 뒤로는 0이어야 한다
+    if(STATE.playing){
+      if(drew > 0) PLAY.seenOverlay = true;
+      else { PLAY.blank++; if(PLAY.seenOverlay){ PLAY.blankAfterOverlay++; PLAY.lastBlank = { fi:fi, useIdx:useIdx, pending:st.pending, ok:st.ok, total:st.total, rGood:rGood.idx, rgView:rGood.viewKey === g.viewKey, rgPath:(rGood.idx >= 0 && RV.frames[rGood.idx]) ? RV.frames[rGood.idx].path === rGood.path : false, rgOk:rGood.idx >= 0 ? radarFrameState(rGood.idx, g).ok : -1, rgPending:rGood.idx >= 0 ? radarFrameState(rGood.idx, g).pending : -1 }; } }
+    }
+    if(st.pending > 0 && !PRE.on && !PRE.timer) queuePreload(0);
   }
   // ── 현재 위치 핀: 지도를 끌거나 확대해도 실제 좌표에 고정 (화면 좌표 = 중심 + 팬)
-  var pinX = cx + rPanX, pinY = cy + rPanY;
+  var pinX = g.cx + rPanX, pinY = g.cy + rPanY;
   drawRadarPin(ctx, pinX, pinY, loc.alias, w, h);
 }
 
@@ -2983,18 +3183,37 @@ function tick(ts){
       rPanX = rSnap.fx * (1 - e2);
       rPanY = rSnap.fy * (1 - e2);
       rZoom = rSnap.fz + (1 - rSnap.fz) * e2;
-      if(k >= 1){ rPanX = 0; rPanY = 0; rZoom = 1; rSnap = null; }
+      if(k >= 1){ rPanX = 0; rPanY = 0; rZoom = 1; rSnap = null; queuePreload(60); }
       syncRadarTools();
       rDirty = true;
     }
+    if(PRE.on && ts - PRE.lastPump > 500){ PRE.lastPump = ts; pumpPreload(); }
     if(STATE.playing && RV.frames.length){
       if(!lastPlayTs) lastPlayTs = ts;
-      if(ts - lastPlayTs > 700){
-        lastPlayTs = ts;
-        STATE.radarIdx = (STATE.radarIdx + 1) % RV.frames.length;
-        el.radarRange.value = STATE.radarIdx;
-        updateRadarChip();
-        rDirty = true;
+      if(ts - lastPlayTs >= PLAY_STEP_MS){
+        var n = RV.frames.length, nxt = (STATE.radarIdx + 1) % n;
+        // 다음 프레임의 보이는 타일이 다 오기 전에는 지금 화면을 그대로 유지하고 기다린다(최대 1200ms)
+        var ready = frameSettled(nxt);
+        if(!ready){
+          boostPreloadFrame(nxt);
+          if(!PRE.on && !PRE.timer) queuePreload(0);
+        }
+        var held = ts - (lastPlayTs + PLAY_STEP_MS);
+        if(ready || held >= PLAY_HOLD_MAX){
+          if(held > 40){ PLAY.holds++; if(Math.round(held) > PLAY.maxHold) PLAY.maxHold = Math.round(held); }
+          if(!ready) PLAY.forced++;
+          var nowP = (window.performance ? performance.now() : Date.now());
+          STATE.radarIdx = nxt;
+          el.radarRange.value = STATE.radarIdx;
+          updateRadarChip();
+          rDirty = true;
+          PLAY.advances++;
+          PLAY.steps.push(Math.round(nowP));
+          if(PLAY.steps.length > 260) PLAY.steps.shift();
+          lastPlayTs = ts;
+          var nn = (STATE.radarIdx + 1) % n;
+          if(!frameSettled(nn)) boostPreloadFrame(nn);
+        }
       }
     } else lastPlayTs = 0;
     if(rDirty){ drawRadar(); updateRadarChip(); rDirty = false; }
@@ -3126,6 +3345,9 @@ el.radarPlay.addEventListener('click', function(){
   STATE.playing = !STATE.playing;
   el.radarPlay.setAttribute('aria-label', STATE.playing ? '일시정지' : '재생');
   el.radarPlay.innerHTML = '<svg><use href="#' + (STATE.playing ? 'i-pause' : 'i-play') + '"/></svg>';
+  lastPlayTs = 0;
+  PLAY.seenOverlay = false; PLAY.blank = 0; PLAY.blankAfterOverlay = 0;
+  PLAY.advances = 0; PLAY.forced = 0; PLAY.holds = 0; PLAY.maxHold = 0; PLAY.fallback = 0; PLAY.target = 0; PLAY.steps = [];
 });
 el.radarGps.addEventListener('click', function(){
   if(LOCMAP.gps && STATE.loc !== 'gps'){ selectLoc('gps'); return; }
@@ -3171,6 +3393,7 @@ el.radarCanvas.addEventListener('pointermove', function(e){
     clampRadarPan();
     syncRadarTools();
     rDirty = true;
+    queuePreload(140);
     e.preventDefault();
     return;
   }
@@ -3181,6 +3404,7 @@ el.radarCanvas.addEventListener('pointermove', function(e){
     clampRadarPan();
     syncRadarTools();
     rDirty = true;
+    queuePreload(140);
     e.preventDefault();
   }
 });
@@ -3310,6 +3534,8 @@ window.__KW = {
   t0: t0, rnd: rnd, wmo: wmo, sources: function(){ return srcLabel(activeEntry()); },
   radar: function(){ return { frames:RV.frames.length, idx:STATE.radarIdx, host:RV.host, error:RV.error }; },
   radarView: radarViewInfo,
+  radarPreload: function(){ return { on:PRE.on, gen:PRE.gen, ready:PRE.readyFrames, total:PRE.totalFrames, queued:PRE.queue.length, live:preloadLiveCount(), max:PRE_MAX, shownAt:Math.round(PRE.shownAt), hideAt:Math.round(PRE.hideAt), indicator:{ hidden: !el.radarPre || el.radarPre.hidden, text: el.radarPre ? el.radarPre.textContent : '' } }; },
+  radarPlayback: function(){ return { playing:STATE.playing, idx:STATE.radarIdx, seenOverlay:PLAY.seenOverlay, blank:PLAY.blank, blankAfterOverlay:PLAY.blankAfterOverlay, lastBlank:PLAY.lastBlank || null, advances:PLAY.advances, forced:PLAY.forced, holds:PLAY.holds, maxHold:PLAY.maxHold, fallback:PLAY.fallback, target:PLAY.target, steps:PLAY.steps.slice() }; },
   order: function(){ return STATE.order.slice(); }, loc: function(id){ return locById(id); },
   aqGrade: aqGrade, aq: function(id){ var e = WXCACHE[id || STATE.loc]; return e ? { cur: aqCurOf(e), aqError: e.aqError, at: e.aqAt } : null; },
   geo: function(){ return GEO.live; }, geoCache: function(){ return Object.keys(GEO.cache); }
