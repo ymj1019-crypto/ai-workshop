@@ -861,7 +861,7 @@ html[data-theme="dark"]{
    종합 기상현황 — 실시간 웹 대시보드 (v2 디자인 유지 · 라이브 데이터)
    · 예보/대기질 : Open-Meteo Forecast + Air Quality (키 없음, CORS 허용)
    · 레이더     : RainViewer weather-maps.json + OSM 타일 (키 없음)
-   · 기상청 4.1~4.3 : Cloudflare Worker 프록시 경유 (KMA_PROXY_CORS=true 일 때 활성)
+   · 기상청 4.1~4.3 : Cloudflare Worker 프록시 경유 (strict CORS 적용 후 활성 · KMA_PROXY_CORS=true)
    · URL 파라미터 : ?tab=home|hourly|radar|weekly &lat=&lon=&name=
    ══════════════════════════════════════════════════════════════════════════ */
 
@@ -1286,15 +1286,15 @@ function nowIdxOf(wx){
   return Math.max(0, t.length - 1);
 }
 
-/* ── 기상청 APIHub 프록시 (선택 경로) ─────────────────────────────────────────
-   2026-12-26 브라우저 실측: https://korea-weather-proxy.ymj1019.workers.dev/ 응답에
-   Access-Control-Allow-Origin 헤더가 없어 https://ymj1019-crypto.github.io 에서의 fetch 가
-   CORS 로 차단됨(net::ERR_FAILED). 그래서 기본은 Open-Meteo 이며, Worker 에 CORS 헤더
-   (Access-Control-Allow-Origin)를 추가하면 이 값을 true 로 바꾸는 것만으로
+/* ── 기상청 APIHub 프록시 (활성 · strict CORS) ────────────────────────────────
+   2026-12-26 Worker(korea-weather-proxy)에 strict CORS 적용 완료:
+   Origin https://ymj1019-crypto.github.io 에만 Access-Control-Allow-Origin 을 주고
+   OPTIONS preflight 204, 모든 응답에 Vary: Origin. 그래서 KMA_PROXY_CORS = true 로 켜서
    기상청 초단기실황(getUltraSrtNcst)·초단기예보(getUltraSrtFcst)·단기예보(getVilageFcst)가
-   Open-Meteo 값 위에 덮어씌워진다. 인증키는 Worker Secret 에만 있고 클라이언트에 없다. */
+   Open-Meteo 값 위에 덮어씌워진다(실패하면 조용히 Open-Meteo 값 유지, 출처 배지 'Open-Meteo').
+   인증키는 Worker Secret 에만 있고 클라이언트에 없다. */
 var KMA_PROXY = 'https://korea-weather-proxy.ymj1019.workers.dev/';
-var KMA_PROXY_CORS = false;
+var KMA_PROXY_CORS = true;
 
 function dfsGrid(lat, lon){
   var RE = 6371.00877, GRID = 5.0;
@@ -3303,7 +3303,7 @@ if(q0.get('scrollTo')){
 
 /* 검증용 내부 노출(비밀값 없음) */
 window.__KW = {
-  version: 'live-2.0', KMA_PROXY_CORS: KMA_PROXY_CORS, dfsGrid: dfsGrid,
+  version: 'live-2.1', KMA_PROXY_CORS: KMA_PROXY_CORS, dfsGrid: dfsGrid,
   kmaBaseNcst: kmaBaseNcst, kmaBaseUltra: kmaBaseUltra, kmaBaseVilage: kmaBaseVilage,
   kmaNcst: kmaNcst, kmaFcst: kmaFcst, applyKmaOverlay: applyKmaOverlay, kmaSkyIcon: kmaSkyIcon,
   state: function(){ return STATE; }, wx: function(id){ return WXCACHE[id || STATE.loc] || null; },
