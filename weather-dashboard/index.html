@@ -1406,7 +1406,7 @@ function applyKmaOverlay(wx, ncst, fcMap){
 }
 function kmaGet(path, params){
   var qs = Object.keys(params).map(function(k){ return encodeURIComponent(k) + '=' + encodeURIComponent(params[k]); }).join('&');
-  return fetchJSON(KMA_PROXY + path + '?' + qs, 12000);
+  return fetchJSON(KMA_PROXY + path + '?' + qs, 25000);
 }
 function fetchKmaOverlay(loc, wx){
   if(!KMA_PROXY_CORS) return Promise.resolve(false);
