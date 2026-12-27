@@ -726,7 +726,7 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
               <div class="acc-wrap"><div class="acc-body" id="accBody"></div></div>
             </section>
 
-            <p class="attr-foot">실시간 데이터 · 기상청(단기·중기) · Open-Meteo(예보·대기질·단기예측) · RainViewer(실측 레이더) · © OpenStreetMap contributors</p>
+            <p class="attr-foot">실시간 데이터 · 기상청(단기·중기) · Open-Meteo(예보·대기질·단기예측) · RainViewer(실측 레이더) · 지도 © OpenStreetMap contributors · © EOX</p>
           </div>
         </section>
 
@@ -795,7 +795,7 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
                 <div class="scrub-lbl"><span id="scrubL">–</span><span id="scrubM">지금</span><span id="scrubR">–</span></div>
               </div>
             </div>
-            <p class="radar-note" id="radarNote">드래그로 이동 · +/−·핀치로 확대 · 지도 © OpenStreetMap · 실측: RainViewer · 단기예측(+1~6h): Open-Meteo 강수격자</p>
+            <p class="radar-note" id="radarNote">드래그로 이동 · +/−·핀치로 확대 · 지도 © OpenStreetMap contributors · © EOX(Terrain Light) · 실측: RainViewer · 단기예측(+1~6h): Open-Meteo 강수격자</p>
           </div>
         </section>
 
@@ -877,7 +877,7 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
     </div>
   </div>
 
-  <div class="demo-foot">실시간 데이터 · 기상청(단기·중기) · Open-Meteo(예보·대기질·단기예측) · RainViewer(실측 레이더) · © OpenStreetMap contributors</div>
+  <div class="demo-foot">실시간 데이터 · 기상청(단기·중기) · Open-Meteo(예보·대기질·단기예측) · RainViewer(실측 레이더) · 지도 © OpenStreetMap contributors · © EOX</div>
 </div>
 
 <script>
@@ -886,7 +886,7 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
 /* ══════════════════════════════════════════════════════════════════════════
    종합 기상현황 — 실시간 웹 대시보드 (v2 디자인 유지 · 라이브 데이터)
    · 예보/대기질 : Open-Meteo Forecast + Air Quality (키 없음, CORS 허용)
-   · 레이더     : RainViewer 실측(-2h~지금) + Open-Meteo 단기예측 강수격자(+1~6h) + OSM 타일 (키 없음)
+   · 레이더     : RainViewer 실측(-2h~지금) + Open-Meteo 단기예측 강수격자(+1~6h) + EOX 무지명 타일 + 한글 라벨 레이어 (키 없음)
    · 기상청 4.1~4.3 : Cloudflare Worker 프록시 경유 (strict CORS 적용 후 활성 · KMA_PROXY_CORS=true)
    · 기상청 중기예보(MidFcstInfoService) : 주간 탭 5~10일 후 기온(getMidTa·도시 regId) + 육상(getMidLandFcst·광역 regId)
    · URL 파라미터 : ?tab=home|hourly|radar|weekly &lat=&lon=&name=
@@ -2853,7 +2853,7 @@ function renderBadge(){
   el.srcBadgeTx.textContent = has ? srcLabel(e) : (e && e.error ? '불러오기 실패' : '불러오는 중');
   el.updBadge.textContent = has ? (hmOfIso(e.wx.curTime) + ' 업데이트' + (e.stale ? ' · 갱신 지연' : '')) : '업데이트 확인 중';
   if(el.radarSub) el.radarSub.textContent = locNm + ' · 실측 10분 간격 · 예측 +1~6h';
-  if(el.radarNote) el.radarNote.textContent = '드래그로 이동 · +/−·핀치로 확대 · 지도 © OpenStreetMap · 실측: RainViewer · 단기예측(+1~6h): Open-Meteo 강수격자';
+  if(el.radarNote) el.radarNote.textContent = '드래그로 이동 · +/−·핀치로 확대 · 지도 © OpenStreetMap contributors · © EOX(Terrain Light) · 실측: RainViewer · 단기예측(+1~6h): Open-Meteo 강수격자';
 }
 function renderAll(){
   document.documentElement.dataset.theme = STATE.theme;
@@ -3514,7 +3514,324 @@ function radarPt(e){
 }
 function rPtrCount(){ return Object.keys(rPtrs).length; }
 
-function drawRadarPin(ctx, x, y, label, w, h){
+/* ───────────────────────── 무지명 베이스 타일 (EOX Terrain Light) ─────────────────────────
+   기존 OSM 기본 타일은 丹东市·福岡·평양시 같은 현지어 라벨이 박혀 나왔다 → 라벨 없는 미니멀 지도로 교체.
+   · CARTO light_nolabels/dark_nolabels·fastly 별칭은 지금 API 키 요구 플레이스홀더(2,049B "API KEY REQUIRED")만 반환,
+     Stadia/Stamen 401 · Wikimedia 403 · wmflabs 폐쇄 · Esri Light/Dark Gray Base는 영어 국가명이 박혀 있어 제외.
+   · EOX WMTS terrain-light_3857: 키·CORS 불필요, 200 OK image/jpeg, z 0~19, 라벨 0개(지형 음영·하천·도로만).
+     데이터 © OpenStreetMap contributors · 렌더링 © EOX. 다크 모드는 같은 라이트 타일에 캔버스 필터(반전)로 처리.
+   · 이 위에 모든 지명은 아래 LABELS(한글 전용)로 직접 그린다 — 한국·해외 동일 기준. */
+var BASE = {
+  id: 'eox-terrain-light',
+  host: 'tiles.maps.eox.at',
+  template: 'https://tiles.maps.eox.at/wmts/1.0.0/terrain-light_3857/default/g/{z}/{y}/{x}.jpg',
+  tileUrl: function(zb, tx, ty){ return 'https://tiles.maps.eox.at/wmts/1.0.0/terrain-light_3857/default/g/' + zb + '/' + ty + '/' + tx + '.jpg'; }
+};
+function radarBaseInfo(){
+  var ok = 0, err = 0, pend = 0, samples = [];
+  for(var u in TILE){
+    if(u.indexOf('tiles.maps.eox.at') < 0 && u.indexOf('arcgisonline.com') < 0 && u.indexOf('tile.openstreetmap.org') < 0) continue;
+    var t = TILE[u];
+    if(t.ok) ok++; else if(t.err) err++; else pend++;
+    if(samples.length < 3) samples.push(u);
+  }
+  return { id: BASE.id, host: BASE.host, template: BASE.template, noLabel: true, ok: ok, err: err, pending: pend, samples: samples };
+}
+
+/* ───────────────────────── 한글 지명 라벨 데이터 (한국·해외 동일 기준, 전부 한글) ─────────────────────────
+   tier 1(상위 도시) = 낮은 줌(≈5.2)부터 항상 표시 · tier 2 = z≥6.25 · tier 3 = z≥7.5
+   국가명 = z≤6.1(5.9→6.1 페이드아웃), 옅은 회색·자간 넓힘.
+   우선순위(충돌 시 낮은 쪽이 숨음): 선택 위치 핀 이름 칩 > 국가명 > tier1 > tier2 > tier3.
+   같은 tier 안에서는 배열 순서(한국 상위 도시가 먼저). */
+var LABEL_TIERS = [0, 0, 6.25, 7.5];
+var LABEL_COUNTRY_MAXZ = 6.1, LABEL_COUNTRY_FADE0 = 5.9;
+var LABELS = {
+  countries: [
+    { name:'대한민국', lat:36.90, lon:129.05 },
+    { name:'북한', lat:39.95, lon:126.55 },
+    { name:'중국', lat:35.50, lon:112.00 },
+    { name:'일본', lat:36.30, lon:137.60 },
+    { name:'대만', lat:23.70, lon:120.96 },
+    { name:'러시아', lat:46.00, lon:135.00 }
+  ],
+  cities: [
+    /* ── tier 1 : 한국 상위 8 ── */
+    { n:'서울', lat:37.5665, lon:126.9780, t:1 },
+    { n:'부산', lat:35.1796, lon:129.0756, t:1 },
+    { n:'대구', lat:35.8714, lon:128.6014, t:1 },
+    { n:'인천', lat:37.4563, lon:126.7052, t:1 },
+    { n:'광주', lat:35.1595, lon:126.8526, t:1 },
+    { n:'대전', lat:36.3504, lon:127.3845, t:1 },
+    { n:'울산', lat:35.5384, lon:129.3114, t:1 },
+    { n:'제주', lat:33.4996, lon:126.5312, t:1 },
+    /* ── tier 1 : 북한 ── */
+    { n:'평양', lat:39.0392, lon:125.7625, t:1 },
+    /* ── tier 1 : 중국 ── */
+    { n:'단둥', lat:40.0000, lon:124.3547, t:1 },
+    { n:'선양', lat:41.8057, lon:123.4315, t:1 },
+    { n:'베이징', lat:39.9042, lon:116.4074, t:1 },
+    { n:'상하이', lat:31.2304, lon:121.4737, t:1 },
+    { n:'톈진', lat:39.0842, lon:117.2010, t:1 },
+    { n:'칭다오', lat:36.0671, lon:120.3826, t:1 },
+    { n:'다롄', lat:38.9140, lon:121.6147, t:1 },
+    { n:'하얼빈', lat:45.8038, lon:126.5349, t:1 },
+    { n:'광저우', lat:23.1291, lon:113.2644, t:1 },
+    { n:'선전', lat:22.5431, lon:114.0579, t:1 },
+    { n:'홍콩', lat:22.3193, lon:114.1694, t:1 },
+    /* ── tier 1 : 일본 ── */
+    { n:'후쿠오카', lat:33.5904, lon:130.4017, t:1 },
+    { n:'도쿄', lat:35.6762, lon:139.6503, t:1 },
+    { n:'오사카', lat:34.6937, lon:135.5023, t:1 },
+    { n:'나고야', lat:35.1815, lon:136.9066, t:1 },
+    { n:'삿포로', lat:43.0618, lon:141.3545, t:1 },
+    /* ── tier 1 : 대만·기타 주요 세계 도시 ── */
+    { n:'타이베이', lat:25.0330, lon:121.5654, t:1 },
+    { n:'블라디보스토크', lat:43.1155, lon:131.8855, t:1 },
+    { n:'하노이', lat:21.0278, lon:105.8342, t:1 },
+    { n:'방콕', lat:13.7563, lon:100.5018, t:1 },
+    { n:'싱가포르', lat:1.3521, lon:103.8198, t:1 },
+    { n:'마닐라', lat:14.5995, lon:120.9842, t:1 },
+    { n:'런던', lat:51.5074, lon:-0.1278, t:1 },
+    { n:'파리', lat:48.8566, lon:2.3522, t:1 },
+    { n:'뉴욕', lat:40.7128, lon:-74.0060, t:1 },
+    { n:'LA', lat:34.0522, lon:-118.2437, t:1 },
+    { n:'시드니', lat:-33.8688, lon:151.2093, t:1 },
+    /* ── tier 2 : 한국 중위 ── */
+    { n:'수원', lat:37.2636, lon:127.0286, t:2 },
+    { n:'강릉', lat:37.7519, lon:128.8761, t:2 },
+    { n:'춘천', lat:37.8813, lon:127.7300, t:2 },
+    { n:'청주', lat:36.6424, lon:127.4890, t:2 },
+    { n:'전주', lat:35.8242, lon:127.1480, t:2 },
+    { n:'창원', lat:35.2281, lon:128.6811, t:2 },
+    { n:'포항', lat:36.0190, lon:129.3435, t:2 },
+    { n:'여수', lat:34.7604, lon:127.6622, t:2 },
+    { n:'목포', lat:34.8118, lon:126.3922, t:2 },
+    { n:'서귀포', lat:33.2541, lon:126.5601, t:2 },
+    { n:'속초', lat:38.2070, lon:128.5918, t:2 },
+    { n:'울릉도', lat:37.5450, lon:130.9050, t:2 },
+    { n:'천안', lat:36.8151, lon:127.1139, t:2 },
+    { n:'원주', lat:37.3422, lon:127.9202, t:2 },
+    { n:'경주', lat:35.8562, lon:129.2247, t:2 },
+    { n:'군산', lat:35.9676, lon:126.7369, t:2 },
+    { n:'순천', lat:34.9506, lon:127.4872, t:2 },
+    { n:'안동', lat:36.5684, lon:128.7294, t:2 },
+    /* ── tier 2 : 북한 ── */
+    { n:'개성', lat:37.9709, lon:126.5543, t:2 },
+    { n:'함흥', lat:39.9183, lon:127.5364, t:2 },
+    { n:'청진', lat:41.7841, lon:129.7900, t:2 },
+    { n:'신의주', lat:40.1006, lon:124.4055, t:2 },
+    { n:'원산', lat:39.1528, lon:127.4436, t:2 },
+    /* ── tier 2 : 중국 ── */
+    { n:'창춘', lat:43.8171, lon:125.3235, t:2 },
+    { n:'옌타이', lat:37.4638, lon:121.4479, t:2 },
+    { n:'웨이하이', lat:37.5131, lon:122.1201, t:2 },
+    { n:'연길', lat:42.8913, lon:129.5089, t:2 },
+    /* ── tier 2 : 일본 ── */
+    { n:'교토', lat:35.0116, lon:135.7681, t:2 },
+    { n:'히로시마', lat:34.3853, lon:132.4553, t:2 },
+    { n:'나가사키', lat:32.7503, lon:129.8777, t:2 },
+    { n:'오키나와(나하)', lat:26.2124, lon:127.6809, t:2 },
+    { n:'쓰시마', lat:34.4161, lon:129.3397, t:2 },
+    { n:'센다이', lat:38.2682, lon:140.8694, t:2 },
+    /* ── tier 2 : 대만·기타 세계 도시 ── */
+    { n:'가오슝', lat:22.6273, lon:120.3014, t:2 },
+    { n:'모스크바', lat:55.7558, lon:37.6173, t:2 },
+    { n:'베를린', lat:52.5200, lon:13.4050, t:2 },
+    { n:'이스탄불', lat:41.0082, lon:28.9784, t:2 },
+    { n:'두바이', lat:25.2048, lon:55.2708, t:2 },
+    { n:'자카르타', lat:-6.2088, lon:106.8456, t:2 },
+    { n:'쿠알라룸푸르', lat:3.1390, lon:101.6869, t:2 },
+    { n:'토론토', lat:43.6532, lon:-79.3832, t:2 },
+    { n:'샌프란시스코', lat:37.7749, lon:-122.4194, t:2 },
+    { n:'멕시코시티', lat:19.4326, lon:-99.1332, t:2 },
+    { n:'상파울루', lat:-23.5505, lon:-46.6333, t:2 },
+    { n:'멜버른', lat:-37.8136, lon:144.9631, t:2 },
+    /* ── tier 3 : z≥7.5 세부 도시 ── */
+    { n:'성남', lat:37.4200, lon:127.1267, t:3 },
+    { n:'고양', lat:37.6584, lon:126.8320, t:3 },
+    { n:'용인', lat:37.2411, lon:127.1776, t:3 },
+    { n:'부천', lat:37.5035, lon:126.7660, t:3 },
+    { n:'안산', lat:37.3219, lon:126.8309, t:3 },
+    { n:'평택', lat:36.9921, lon:127.1129, t:3 },
+    { n:'의정부', lat:37.7381, lon:127.0337, t:3 },
+    { n:'세종', lat:36.4800, lon:127.2890, t:3 },
+    { n:'김해', lat:35.2342, lon:128.8894, t:3 },
+    { n:'구미', lat:36.1195, lon:128.3446, t:3 },
+    { n:'양양', lat:38.0754, lon:128.6189, t:3 },
+    { n:'거제', lat:34.8806, lon:128.6214, t:3 },
+    { n:'지난', lat:36.6512, lon:117.1201, t:3 },
+    { n:'정저우', lat:34.7466, lon:113.6254, t:3 },
+    { n:'난징', lat:32.0603, lon:118.7969, t:3 },
+    { n:'항저우', lat:30.2741, lon:120.1551, t:3 },
+    { n:'우한', lat:30.5928, lon:114.3055, t:3 },
+    { n:'시안', lat:34.3416, lon:108.9398, t:3 },
+    { n:'청두', lat:30.5728, lon:104.0668, t:3 },
+    { n:'충칭', lat:29.5630, lon:106.5516, t:3 },
+    { n:'샤먼', lat:24.4798, lon:118.0894, t:3 },
+    { n:'푸저우', lat:26.0745, lon:119.2965, t:3 },
+    { n:'니가타', lat:37.9161, lon:139.0364, t:3 },
+    { n:'구마모토', lat:32.8031, lon:130.7079, t:3 },
+    { n:'가고시마', lat:31.5966, lon:130.5571, t:3 },
+    { n:'마쓰야마', lat:33.8392, lon:132.7657, t:3 },
+    { n:'다카마쓰', lat:34.3428, lon:134.0466, t:3 },
+    { n:'하코다테', lat:41.7687, lon:140.7288, t:3 },
+    { n:'타이중', lat:24.1477, lon:120.6736, t:3 }
+  ]
+};
+
+/* ── 라벨 레이아웃 헬퍼 ── */
+var rLabelDbg = { z:0, drawn:[], hidden:[], zoomHidden:0, pin:null };
+function labelSpacedWidth(ctx, txt, gap){
+  var w = 0, i;
+  for(i = 0; i < txt.length; i++) w += ctx.measureText(txt[i]).width + (i < txt.length - 1 ? gap : 0);
+  return w;
+}
+function labelFillSpaced(ctx, txt, cx, cy, gap){
+  var tw = labelSpacedWidth(ctx, txt, gap), x = cx - tw / 2, i;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  for(i = 0; i < txt.length; i++){
+    var ch = txt[i];
+    ctx.strokeText(ch, x, cy);
+    ctx.fillText(ch, x, cy);
+    x += ctx.measureText(ch).width + gap;
+  }
+}
+function rectsOverlap(a, b, pad){
+  return !(a.x + a.w + pad < b.x || b.x + b.w + pad < a.x || a.y + a.h + pad < b.y || b.y + b.h + pad < a.y);
+}
+/* 캔버스 위에 떠 있는 UI 칩(시각 칩·확대 도구·범례)은 라벨이 가리지 않도록 점유 영역으로 예약 */
+function radarChromeRects(w, h){
+  var out = [], cv = el.radarCanvas;
+  if(!cv) return out;
+  var cr = cv.getBoundingClientRect();
+  var nodes = [el.radarChip, el.radarCalm, document.querySelector('#radarCard .radar-tools'), document.querySelector('#radarCard .radar-legend')];
+  for(var i = 0; i < nodes.length; i++){
+    var n = nodes[i]; if(!n || n.hidden) continue;
+    var r = n.getBoundingClientRect();
+    if(!r.width || !r.height) continue;
+    out.push({ x:r.left - cr.left, y:r.top - cr.top, w:r.width, h:r.height });
+  }
+  return out;
+}
+function radarPinChip(ctx, x, y, label, w, h){
+  var headY = y - 19;
+  ctx.save();
+  ctx.font = '600 11px Pretendard, sans-serif';
+  var tw = ctx.measureText(label).width;
+  ctx.restore();
+  var cw = tw + 16, chh = 22;
+  var bx = x + 15, by = headY - 26;
+  if(bx + cw > w - 8) bx = x - 15 - cw;
+  if(bx < 8) bx = 8;
+  if(by < 56) by = headY + 16;
+  if(by + chh > h - 48) by = h - 48 - chh;
+  return { x:bx, y:by, w:cw, h:chh, headY:headY };
+}
+
+/* ── 한글 라벨 레이어: 매 프레임 타일과 같은 Web Mercator 식으로 lat/lon→화면 좌표 변환 ──
+   (S=256·2^z, x=shiftX+mercX(lon,S), y=shiftY+mercY(lat,S) — radarGeom() 과 동일) */
+function drawRadarLabels(ctx, g, w, h, pinX, pinY, pinChip, pinOn, loc){
+  var z = g.z, dark = STATE.theme === 'dark';
+  var dbg = rLabelDbg = { z:z, drawn:[], hidden:[], zoomHidden:0, pin:null };
+  var S = 256 * Math.pow(2, z);
+  var occ = radarChromeRects(w, h);
+  /* 핀 최우선: 이름 칩(전체) + 핀 머리(원) 자리를 먼저 점유 */
+  if(pinOn){
+    if(pinChip) occ.push({ x:pinChip.x - 2, y:pinChip.y - 2, w:pinChip.w + 4, h:pinChip.h + 4 });
+    occ.push({ x:pinX - 11, y:pinY - 30, w:22, h:21 });
+  }
+  var halo = dark ? 'rgba(11,15,21,.84)' : 'rgba(255,255,255,.88)';
+  var colCountry = dark ? 'rgba(148,161,177,.68)' : 'rgba(116,128,143,.68)';
+  var colT = [null,
+    dark ? 'rgba(235,240,247,.96)' : 'rgba(25,31,40,.94)',
+    dark ? 'rgba(200,208,220,.96)' : 'rgba(60,72,88,.95)',
+    dark ? 'rgba(158,170,186,.94)' : 'rgba(98,111,128,.92)'];
+  var dotCol = [null,
+    dark ? 'rgba(226,233,242,.95)' : 'rgba(25,31,40,.9)',
+    dark ? 'rgba(176,187,202,.95)' : 'rgba(78,89,104,.9)',
+    dark ? 'rgba(140,152,168,.9)' : 'rgba(120,132,148,.9)'];
+  var pad = 1.5, edge = 3;
+  var list = [], i, j, k, o;
+
+  /* 1) 국가명 — z<=6.1(5.9→6.1 페이드아웃) */
+  var cAlpha = z >= LABEL_COUNTRY_MAXZ ? 0 : (z <= LABEL_COUNTRY_FADE0 ? 1 : (LABEL_COUNTRY_MAXZ - z) / (LABEL_COUNTRY_MAXZ - LABEL_COUNTRY_FADE0));
+  if(cAlpha > 0.02){
+    for(i = 0; i < LABELS.countries.length; i++){
+      var c = LABELS.countries[i];
+      list.push({ kind:'country', name:c.name, lat:c.lat, lon:c.lon, p:10 + i, alpha:cAlpha });
+    }
+  }
+  /* 2) 도시 — tier별 최소 줌 이상일 때만 후보 */
+  for(j = 0; j < LABELS.cities.length; j++){
+    var ct = LABELS.cities[j];
+    if(z + 1e-6 < LABEL_TIERS[ct.t]){ dbg.zoomHidden++; continue; }
+    list.push({ kind:'city', name:ct.n, lat:ct.lat, lon:ct.lon, tier:ct.t, p:100 + ct.t * 100 + j });
+  }
+  list.sort(function(a, b){ return a.p - b.p; });
+
+  for(k = 0; k < list.length; k++){
+    var it = list[k];
+    var x = g.shiftX + mercX(it.lon, S), y = g.shiftY + mercY(it.lat, S);
+    if(x < -40 || x > w + 40 || y < -30 || y > h + 30){
+      if(it.kind === 'city') dbg.hidden.push({ name:it.name, kind:'city', tier:it.tier, why:'offscreen' });
+      continue;
+    }
+    if(it.kind === 'country'){
+      ctx.save();
+      ctx.font = '700 12.5px Pretendard, sans-serif';
+      var gap = 4.5, ctw = labelSpacedWidth(ctx, it.name, gap);
+      var cbox = { x:x - ctw / 2, y:y - 8, w:ctw, h:16 };
+      if(cbox.x < edge || cbox.x + cbox.w > w - edge || cbox.y < edge || cbox.y + cbox.h > h - edge){ ctx.restore(); dbg.hidden.push({ name:it.name, kind:'country', why:'edge' }); continue; }
+      var chit = false;
+      for(o = 0; o < occ.length; o++){ if(rectsOverlap(cbox, occ[o], pad)){ chit = true; break; } }
+      if(chit){ ctx.restore(); dbg.hidden.push({ name:it.name, kind:'country', why:'collision' }); continue; }
+      ctx.globalAlpha = it.alpha;
+      ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.fillStyle = colCountry;
+      labelFillSpaced(ctx, it.name, x, y + 0.5, gap);
+      ctx.restore();
+      occ.push(cbox);
+      dbg.drawn.push({ name:it.name, kind:'country', x:+x.toFixed(1), y:+y.toFixed(1), box:[+cbox.x.toFixed(1), +cbox.y.toFixed(1), +cbox.w.toFixed(1), +cbox.h.toFixed(1)] });
+      continue;
+    }
+    /* 도시: 선택 위치 이름과 같은 도시면 핀 칩이 이름을 대신하므로 생략 */
+    if(loc && it.name === loc.alias){ dbg.hidden.push({ name:it.name, kind:'city', tier:it.tier, why:'pin-name' }); continue; }
+    var font = it.tier === 1 ? '700 12px Pretendard, sans-serif' : (it.tier === 2 ? '600 11px Pretendard, sans-serif' : '500 10.5px Pretendard, sans-serif');
+    ctx.save();
+    ctx.font = font;
+    var tw = ctx.measureText(it.name).width, hy = 8;
+    var places = ['right', 'left', 'top', 'bottom'], placed = null, q, pl, tx, ty, align, tb;
+    if(x < edge || x > w - edge || y < edge || y > h - edge){ ctx.restore(); dbg.hidden.push({ name:it.name, kind:'city', tier:it.tier, why:'edge' }); continue; }
+    for(q = 0; q < places.length; q++){
+      pl = places[q];
+      if(pl === 'right'){ tx = x + 6; ty = y + 0.5; align = 'left'; tb = { x:tx, y:y - hy, w:tw, h:hy * 2 }; }
+      else if(pl === 'left'){ tx = x - 6; ty = y + 0.5; align = 'right'; tb = { x:tx - tw, y:y - hy, w:tw, h:hy * 2 }; }
+      else if(pl === 'top'){ tx = x; ty = y - 10.5; align = 'center'; tb = { x:x - tw / 2, y:ty - hy, w:tw, h:hy * 2 }; }
+      else { tx = x; ty = y + 11; align = 'center'; tb = { x:x - tw / 2, y:ty - hy, w:tw, h:hy * 2 }; }
+      if(tb.x < edge || tb.x + tb.w > w - edge || tb.y < edge || tb.y + tb.h > h - edge) continue;
+      var hh = false;
+      for(o = 0; o < occ.length; o++){ if(rectsOverlap(tb, occ[o], pad)){ hh = true; break; } }
+      if(hh) continue;
+      placed = { pl:pl, tx:tx, ty:ty, align:align, tb:tb };
+      break;
+    }
+    if(!placed){ ctx.restore(); dbg.hidden.push({ name:it.name, kind:'city', tier:it.tier, why:'collision' }); continue; }
+    ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.arc(x, y, it.tier === 1 ? 2.7 : 2.2, 0, Math.PI * 2);
+    ctx.lineWidth = 1.6; ctx.strokeStyle = halo; ctx.stroke();
+    ctx.fillStyle = dotCol[it.tier]; ctx.fill();
+    ctx.font = font; ctx.textAlign = placed.align; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3; ctx.strokeStyle = halo; ctx.fillStyle = colT[it.tier];
+    ctx.strokeText(it.name, placed.tx, placed.ty);
+    ctx.fillText(it.name, placed.tx, placed.ty);
+    ctx.restore();
+    occ.push(placed.tb);
+    dbg.drawn.push({ name:it.name, kind:'city', tier:it.tier, x:+x.toFixed(1), y:+y.toFixed(1), place:placed.pl, box:[+placed.tb.x.toFixed(1), +placed.tb.y.toFixed(1), +placed.tb.w.toFixed(1), +placed.tb.h.toFixed(1)] });
+  }
+  dbg.pin = { x:+pinX.toFixed(1), y:+pinY.toFixed(1), on:pinOn, chip:pinChip ? [+pinChip.x.toFixed(1), +pinChip.y.toFixed(1), +pinChip.w.toFixed(1), +pinChip.h.toFixed(1)] : null };
+  return dbg;
+}
+
+function drawRadarPin(ctx, x, y, label, w, h, chip){
   if(x < -30 || x > w + 30 || y < -30 || y > h + 30) return;   // 화면 밖이면 생략
   var headY = y - 19, r = 10;
   ctx.save();
@@ -3529,20 +3846,13 @@ function drawRadarPin(ctx, x, y, label, w, h){
   ctx.fillStyle = '#3182F6'; ctx.fill();
   ctx.lineWidth = 2.4; ctx.strokeStyle = '#FFFFFF'; ctx.stroke();
   ctx.beginPath(); ctx.arc(x, headY, 3.4, 0, Math.PI * 2); ctx.fillStyle = '#FFFFFF'; ctx.fill();
-  // 이름 칩 (화면 밖으로 넘치지 않게 반대편/아래로 뒤집기)
-  ctx.font = '600 11px Pretendard, sans-serif';
-  var tw = ctx.measureText(label).width;
-  var cw = tw + 16, chh = 22;
-  var bx = x + 15, by = headY - 26;
-  if(bx + cw > w - 8) bx = x - 15 - cw;
-  if(bx < 8) bx = 8;
-  if(by < 56) by = headY + 16;
-  if(by + chh > h - 48) by = h - 48 - chh;
-  roundRect(ctx, bx, by, cw, chh, 8);
+  // 이름 칩 (화면 밖으로 넘치지 않게 반대편/아래로 뒤집기) — 좌표는 radarPinChip() 과 동일
+  if(!chip) chip = radarPinChip(ctx, x, y, label, w, h);
+  roundRect(ctx, chip.x, chip.y, chip.w, chip.h, 8);
   ctx.fillStyle = cssVar('--card'); ctx.fill();
   ctx.strokeStyle = cssVar('--line-strong'); ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = cssVar('--ink'); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-  ctx.fillText(label, bx + 8, by + chh / 2 + 0.5);
+  ctx.fillText(label, chip.x + 8, chip.y + chip.h / 2 + 0.5);
   ctx.restore();
 }
 
@@ -3556,23 +3866,20 @@ function drawRadar(){
   var g = radarGeom();
   if(!g) return;
   var dark = STATE.theme === 'dark';
-  // ── OSM 기본 지도 (약간 채도를 낮춰 강수 에코가 도드라지게)
+  // ── 무지명 베이스 지도 (EOX Terrain Light · 라벨 0개) — 강수 에코가 도드라지게 살짝 낮은 채도
+  //    다크 모드는 같은 라이트 타일에 캔버스 필터(반전)로 어두운 지도로 바꿔 그린다.
   ctx.save();
-  try { ctx.filter = dark ? 'saturate(.5) brightness(.82)' : 'saturate(.42) brightness(1.04) contrast(.95)'; } catch(e){}
+  try { ctx.filter = dark ? 'invert(1) hue-rotate(180deg) brightness(.66) contrast(.92) saturate(.55)' : 'saturate(.78) brightness(1.03) contrast(.97)'; } catch(e){}
   var tx, ty;
   for(ty = g.by0; ty <= g.by1; ty++){
     for(tx = g.bx0; tx <= g.bx1; tx++){
       var left = g.shiftX + tx * g.Wb, top = g.shiftY + ty * g.Wb;
-      var base = getTile('https://tile.openstreetmap.org/' + g.zb + '/' + tx + '/' + ty + '.png');
+      var base = getTile(BASE.tileUrl(g.zb, tx, ty));
       if(base.ok) ctx.drawImage(base.img, left, top, g.Wb + 0.6, g.Wb + 0.6);
-      else if(base.err){
-        var fb = getTile('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/' + g.zb + '/' + ty + '/' + tx);
-        if(fb.ok) ctx.drawImage(fb.img, left, top, g.Wb + 0.6, g.Wb + 0.6);
-      }
     }
   }
   ctx.restore();
-  ctx.fillStyle = dark ? 'rgba(10,14,20,.58)' : 'rgba(246,248,251,.26)';
+  ctx.fillStyle = dark ? 'rgba(10,14,20,.38)' : 'rgba(246,248,251,.16)';
   ctx.fillRect(0, 0, w, h);
   // ── 강수 오버레이: 실측은 RainViewer 타일(z_r = min(floor(z), 7)), 예측(+1h~+6h)은 Open-Meteo 강수격자 캔버스
   if(RV.host && RV.frames.length){
@@ -3626,12 +3933,16 @@ function drawRadar(){
       else { PLAY.blank++; if(PLAY.seenOverlay){ PLAY.blankAfterOverlay++; PLAY.lastBlank = isFcIdx(fi) ? { fi:fi, fc:true, fcError:FC.error, gridKey:FC.grid ? FC.grid.key : '' } : { fi:fi, useIdx:useIdx, pending:st.pending, ok:st.ok, total:st.total, rGood:rGood.idx, rgView:rGood.viewKey === g.viewKey, rgPath:(rGood.idx >= 0 && RV.frames[rGood.idx]) ? RV.frames[rGood.idx].path === rGood.path : false, rgOk:rGood.idx >= 0 ? radarFrameState(rGood.idx, g).ok : -1, rgPending:rGood.idx >= 0 ? radarFrameState(rGood.idx, g).pending : -1 }; } }
     }
   }
-  // ── 현재 위치 핀: 지도를 끌거나 확대해도 실제 좌표에 고정 (화면 좌표 = 중심 + 팬)
+  // ── 한글 지명 라벨 (강수 오버레이 위) → 현재 위치 핀 (가장 위)
+  //    좌표는 타일과 같은 투영식: 지도를 끌거나 확대해도 라벨·핀이 지도 좌표에 그대로 붙어 움직인다.
   var pinX = g.cx + rPanX, pinY = g.cy + rPanY;
-  drawRadarPin(ctx, pinX, pinY, loc.alias, w, h);
+  var pinOn = !(pinX < -30 || pinX > w + 30 || pinY < -30 || pinY > h + 30);
+  var pinChip = pinOn ? radarPinChip(ctx, pinX, pinY, loc.alias, w, h) : null;
+  drawRadarLabels(ctx, g, w, h, pinX, pinY, pinChip, pinOn, loc);
+  drawRadarPin(ctx, pinX, pinY, loc.alias, w, h, pinChip);
 }
 
-/* 검증용: 레이더 타일·OSM 타일의 화면 좌표가 같은 투영식으로 계산되는지 확인 */
+/* 검증용: 레이더 타일·베이스 타일의 화면 좌표가 같은 투영식으로 계산되는지 확인 */
 function radarViewInfo(){
   var loc = activeLoc(); if(!loc) return null;
   var z = R_Z0 + Math.log(Math.max(1e-6, rZoom)) / Math.LN2;
@@ -4026,6 +4337,10 @@ window.__KW = {
   t0: t0, rnd: rnd, wmo: wmo, sources: function(){ return srcLabel(activeEntry()); },
   radar: function(){ return { frames:RV.frames.length, fc:FC.frames.length, total:radarTotal(), idx:STATE.radarIdx, host:RV.host, error:RV.error, fcError:FC.error, fcGrid: FC.grid ? FC.grid.key : '', fcCanvases: Object.keys(FC.canvases).length, fcPoints: FC.grid ? FC.grid.nLat * FC.grid.nLon : 0, fcTimes: FC.frames.map(function(f){ return f.time; }), fcMax: FC.maxAll, chip: el.radarChip ? el.radarChip.className : '', calm: el.radarCalm ? { hidden: el.radarCalm.hidden, text: el.radarCalm.textContent, calm: el.radarCalm.dataset.calm } : null }; },
   radarView: radarViewInfo,
+  radarBase: radarBaseInfo,
+  radarLabels: function(){ return rLabelDbg; },
+  labelData: LABELS,
+  labelTiers: LABEL_TIERS,
   radarPreload: function(){ return { on:PRE.on, gen:PRE.gen, ready:PRE.readyFrames, total:PRE.totalFrames, queued:PRE.queue.length, live:preloadLiveCount(), max:PRE_MAX, shownAt:Math.round(PRE.shownAt), hideAt:Math.round(PRE.hideAt), indicator:{ hidden: !el.radarPre || el.radarPre.hidden, text: el.radarPre ? el.radarPre.textContent : '' } }; },
   radarPlayback: function(){ return { playing:STATE.playing, idx:STATE.radarIdx, seenOverlay:PLAY.seenOverlay, blank:PLAY.blank, blankAfterOverlay:PLAY.blankAfterOverlay, lastBlank:PLAY.lastBlank || null, advances:PLAY.advances, forced:PLAY.forced, holds:PLAY.holds, maxHold:PLAY.maxHold, fallback:PLAY.fallback, target:PLAY.target, fcDrawn:PLAY.fcDrawn, steps:PLAY.steps.slice() }; },
   fcGridDef: fcGridDef, fcHourKey: fcHourKey, fcRamp: fcRamp, fcRenderFrame: fcRenderFrame, fcVisibleMax: fcVisibleMax, fcScreenRect: fcScreenRect, fcMix: fcMix, mercV: mercV, latOfV: latOfV,
