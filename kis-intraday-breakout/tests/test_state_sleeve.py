@@ -254,6 +254,22 @@ class ExposureTest(TempCase):
         self.assertEqual(budget.per_symbol_left, 0)
         self.assertEqual(budget.budget_krw, 0)
 
+    def test_reentry_closed_from_ninety_percent_of_symbol_cap(self):
+        for bought, closed in ((359_999, False), (360_000, True), (372_400, True)):
+            with self.subTest(bought=bought):
+                store = Store(self.tmp / f"own-{bought}").ensure()
+                for side in ("buy", "sell"):
+                    store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                             "amount_krw": bought})
+                budget = compute_budget(self.cfg, "468530", DAY, store)
+                self.assertEqual(budget.blocked, closed)
+                self.assertEqual(budget.blocked_reason, "symbol_reentry_closed" if closed else "")
+                self.assertEqual(budget.budget_krw, 0 if closed else 400_000 - bought)
+                # 다른 종목은 합산 잔여 안에서 그대로 살 수 있다
+                other = compute_budget(self.cfg, "445680", DAY, store)
+                self.assertFalse(other.blocked)
+                self.assertEqual(other.budget_krw, 400_000)
+
     def test_sale_does_not_restore_exhausted_daily_buy_budget(self):
         for symbol in ("468530", "445680"):
             self.store.record_order(DAY, {"symbol": symbol, "state": "filled", "side": "buy",

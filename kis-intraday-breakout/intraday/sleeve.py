@@ -25,6 +25,10 @@ from .state import SENT_STATES, Store, is_buy_side
 
 SWING_LOCK_STATE = "intraday-sent"
 
+# 그날 그 종목 매수 총액이 종목 한도의 이 비율 이상이면 남은 금액으로 재진입하지 않는다
+# (2026-12-28 사용자 결정 — 소액 재진입이 섀도 표본에 섞이는 것을 막는다).
+REENTRY_CLOSE_RATIO = 0.9
+
 
 @dataclass(frozen=True)
 class SwingExposure:
@@ -184,6 +188,9 @@ def compute_budget(cfg: Config, symbol: str, day: str, own: Store,
     `strict`(기본은 `cfg.swing_exposure_strict`)가 True 이고 스윙 노출을 확정할 수 없으면
     (`swing.ok is False`) 예산을 0으로 두고 `blocked=True` 로 표시해 신규 진입을 보류한다.
     fail-open 상태에서 80만 합산 상한이 깨지는 경로를 막는 것이 목적이다.
+
+    당일 자기 매수가 종목 한도의 90%(`REENTRY_CLOSE_RATIO`) 이상이면 잔여 금액이 있어도
+    그 종목은 `blocked=True`(`symbol_reentry_closed`)로 둔다.
     """
     symbol = str(symbol)
     swing = swing or read_swing_exposure(cfg.swing_state_path, cfg.symbols, day)
@@ -207,10 +214,12 @@ def compute_budget(cfg: Config, symbol: str, day: str, own: Store,
     total_used = swing.total + own_total
     per_left = cfg.effective_per_symbol_cap - per_symbol_used
     total_left = cfg.effective_total_cap - total_used
-    return Budget(symbol=symbol, budget_krw=max(0.0, min(per_left, total_left)),
+    closed = own_symbol > 0 and own_symbol >= cfg.effective_per_symbol_cap * REENTRY_CLOSE_RATIO
+    return Budget(symbol=symbol, budget_krw=0.0 if closed else max(0.0, min(per_left, total_left)),
                   per_symbol_left=per_left, total_left=total_left,
                   swing_symbol_krw=swing.get(symbol), swing_total_krw=swing.total,
-                  own_symbol_krw=own_symbol, own_total_krw=own_total)
+                  own_symbol_krw=own_symbol, own_total_krw=own_total,
+                  blocked=closed, blocked_reason="symbol_reentry_closed" if closed else "")
 
 
 # ---------------------------------------------------------------- 공유 락
