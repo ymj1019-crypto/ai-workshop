@@ -212,15 +212,20 @@ class Store:
         `side` 가 `sell` 이 아니면 매수로 센다(`sleeve.read_swing_exposure` 와 같은 규칙).
         `count`·`labels` 는 매수·매도 주문 전체다.
         """
-        rows = [r for r in self.read_orders(day) if r.get("state") in SENT_STATES]
-        amounts = [(is_buy_side(r.get("side")), order_amount_krw(r)) for r in rows]
-        return DailyTotals(amount_krw=float(sum(amount for buy, amount in amounts if buy)),
-                           count=len(rows), labels=[str(r.get("label", "")) for r in rows])
+        return self._buy_totals([r for r in self.read_orders(day)
+                                 if r.get("state") in SENT_STATES])
 
     def symbol_totals(self, day: str, symbol: str) -> DailyTotals:
-        rows = [r for r in self.read_orders(day)
-                if r.get("state") in SENT_STATES and str(r.get("symbol")) == str(symbol)]
-        return DailyTotals(amount_krw=float(sum(float(r.get("amount_krw", 0) or 0) for r in rows)),
+        """그 종목의 당일 **매수 총액**(종목 캡 기준). 팔아도 줄지 않으므로 한도를 다 쓴 종목은
+        청산한 뒤에도 그날 다시 살 수 없다."""
+        return self._buy_totals([r for r in self.read_orders(day)
+                                 if r.get("state") in SENT_STATES
+                                 and str(r.get("symbol")) == str(symbol)])
+
+    @staticmethod
+    def _buy_totals(rows: list[dict]) -> DailyTotals:
+        amounts = [(is_buy_side(r.get("side")), order_amount_krw(r)) for r in rows]
+        return DailyTotals(amount_krw=float(sum(amount for buy, amount in amounts if buy)),
                            count=len(rows), labels=[str(r.get("label", "")) for r in rows])
 
     # ------------------------------------------------------------ 포지션

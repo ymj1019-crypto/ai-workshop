@@ -238,6 +238,22 @@ class ExposureTest(TempCase):
         self.assertEqual(budget.total_left, 400_000)
         self.assertEqual(budget.budget_krw, 400_000)
 
+    def test_symbol_cap_uses_daily_buy_total(self):
+        def record(side, amount):
+            self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                          "amount_krw": amount})
+
+        record("buy", 150_000)
+        record("sell", 160_000)
+        self.assertEqual(self.store.symbol_totals(DAY, "468530").amount_krw, 150_000)
+        self.assertEqual(compute_budget(self.cfg, "468530", DAY, self.store).budget_krw, 250_000)
+        # 종목 한도를 다 쓰면 전량 청산해도 그날 같은 종목은 다시 살 수 없다
+        record("buy", 250_000)
+        record("sell", 260_000)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertEqual(budget.per_symbol_left, 0)
+        self.assertEqual(budget.budget_krw, 0)
+
     def test_sale_does_not_restore_exhausted_daily_buy_budget(self):
         for symbol in ("468530", "445680"):
             self.store.record_order(DAY, {"symbol": symbol, "state": "filled", "side": "buy",
