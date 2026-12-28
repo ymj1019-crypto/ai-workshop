@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import os
 from dataclasses import dataclass, field, asdict
+from datetime import date
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -136,6 +137,9 @@ class EntryConfig:
     gap_down_cancel_pct: float = 5.0
     liquidity_min_eok: float = 30.0
     liquidity_order_share: float = 0.005
+    ma20_band_pct: float = 5.0
+    surge_block_pct: float = 10.0
+    market_confirm_days: int = 2
 
 
 @dataclass
@@ -146,6 +150,16 @@ class OrderConfig:
     max_spread_ticks: int = 3
     tranche_weights: list[float] = field(default_factory=lambda: [0.6, 0.4])
     max_daily_orders: int = 6
+
+
+@dataclass(frozen=True)
+class Blackout:
+    """신규 진입을 막는 이벤트 기간. 시작일과 종료일을 포함한다."""
+
+    name: str
+    start: str
+    end: str
+    note: str
 
 
 @dataclass
@@ -161,6 +175,7 @@ class Config:
     risk: RiskConfig = field(default_factory=RiskConfig)
     entry: EntryConfig = field(default_factory=EntryConfig)
     orders: OrderConfig = field(default_factory=OrderConfig)
+    blackouts: list[Blackout] = field(default_factory=list)
 
     # ------------------------------------------------------------ 파생값
     @property
@@ -216,6 +231,7 @@ def _risk_from(raw: Mapping[str, Any], base: RiskConfig) -> RiskConfig:
 # 진입 조건 값의 허용 범위[높음 4]. 단위 착각(6% → 0.06)·오타(600)·음수로 진입 조건과
 # 과열 필터가 뒤집히는 것을 설정 단계에서 막는다. 퍼센트는 '6.0 = 6%' 로 적는다.
 _ENTRY_RANGES: dict[str, tuple[float, float]] = {
+    "ma20_band_pct": (0.0, 5.0),
     "max_change_pct": (-50.0, 50.0),
     "min_change_pct": (-50.0, 50.0),
     "overheat_max_change_pct": (0.0, 100.0),
@@ -239,6 +255,10 @@ def _validate_entry(entry: EntryConfig) -> None:
             raise ConfigError(
                 f"entry.{key} = {value:g} — 허용 범위 {low:g}~{high:g} 를 벗어났습니다{hint}"
             )
+    if not 0 < entry.surge_block_pct <= 10.0:
+        raise ConfigError("entry.surge_block_pct 는 0보다 크고 10 이하여야 합니다.")
+    if entry.market_confirm_days < 2:
+        raise ConfigError("entry.market_confirm_days 는 2 이상이어야 합니다.")
     for key in _ENTRY_POSITIVE_INTS:
         if int(getattr(entry, key)) < 1:
             raise ConfigError(f"entry.{key} 는 1 이상이어야 합니다: {getattr(entry, key)!r}")
@@ -260,16 +280,46 @@ def _entry_from(raw: Mapping[str, Any], base: EntryConfig) -> EntryConfig:
             elif isinstance(data[key], int):
                 try:
                     data[key] = int(value)
-                except (TypeError, ValueError) as exc:
+                    if key == "market_confirm_days" and isinstance(value, float) and value != data[key]:
+                        raise ValueError(value)
+                except (TypeError, ValueError, OverflowError) as exc:
                     raise ConfigError(f"entry.{key} 값이 정수가 아닙니다: {value!r}") from exc
             else:
                 try:
                     data[key] = float(value)
-                except (TypeError, ValueError) as exc:
+                except (TypeError, ValueError, OverflowError) as exc:
                     raise ConfigError(f"entry.{key} 값이 숫자가 아닙니다: {value!r}") from exc
     entry = EntryConfig(**data)
     _validate_entry(entry)
     return entry
+
+
+def validate_day(value: Any, *, name: str) -> str:
+    """실제 달력 날짜인지 확인하고 YYYY-MM-DD 형식만 허용한다."""
+    try:
+        if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+            raise ValueError(value)
+    except ValueError as exc:
+        raise ConfigError(f"{name} 은 YYYY-MM-DD 날짜여야 합니다: {value!r}") from exc
+    return value
+
+
+def _blackouts_from(raw: Any) -> list[Blackout]:
+    """이벤트 목록의 필드와 날짜 범위를 검증한다."""
+    if not isinstance(raw, list):
+        raise ConfigError("blackouts 는 목록이어야 합니다.")
+    windows = []
+    for i, item in enumerate(raw):
+        label = f"blackouts[{i}]"
+        if (not isinstance(item, dict) or not isinstance(item.get("name"), str)
+                or not item["name"].strip() or not isinstance(item.get("note"), str)):
+            raise ConfigError(f"{label} 에 이름(name)과 메모(note) 문자열이 필요합니다.")
+        start = validate_day(item.get("start"), name=f"{label}.start")
+        end = validate_day(item.get("end"), name=f"{label}.end")
+        if start > end:
+            raise ConfigError(f"{label} 의 시작일이 종료일보다 늦습니다: {start} > {end}")
+        windows.append(Blackout(item["name"], start, end, item["note"]))
+    return windows
 
 
 def _orders_from(raw: Mapping[str, Any], base: OrderConfig) -> OrderConfig:
@@ -342,6 +392,7 @@ def load_config(path: str | os.PathLike | None = None,
             cfg.risk = _risk_from(raw.get("risk", {}) or {}, cfg.risk)
             cfg.entry = _entry_from(raw.get("entry", {}) or {}, cfg.entry)
             cfg.orders = _orders_from(raw.get("orders", {}) or {}, cfg.orders)
+            cfg.blackouts = _blackouts_from(raw.get("blackouts", []))
         elif str(environ.get("PROTINA_CONFIG_STRICT", "")).strip().lower() in TRUTHY:
             raise ConfigError(f"설정 파일이 없습니다: {file_path}")
 

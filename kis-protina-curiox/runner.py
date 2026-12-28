@@ -138,11 +138,14 @@ def exposure_of(cfg: Config, prices: dict[str, list[Bar]]) -> tuple[dict[str, fl
 def print_plan(cfg: Config, decision, entry_plan, *, budget: float | None = None) -> None:
     snap = decision.snapshot
     code = entry_plan.symbol if entry_plan else (decision.reasons.get("symbol") or "")
-    print(f"=== {symbol_name(code)}({code}) 진입 계획 — 기준일 {snap.date} ===")
-    print(f"종가 {snap.close:,.0f}원 · MA5 {snap.ma5:,.0f} · MA20 {snap.ma20:,.0f} · "
-          f"MA60 {snap.ma60:,.0f} (이격 {snap.gap_ma20_pct:+.2f}%)")
-    print(f"ATR14 {snap.atr14:,.0f} ({snap.atr14_pct:.2f}%) · RSI14 {snap.rsi14:.1f} · "
-          f"20일 평균 거래대금 {snap.avg_turnover_20 / 1e8:,.1f}억")
+    if snap is None:
+        print(f"=== {symbol_name(code)}({code}) 진입 계획 — {decision.status} ===")
+    else:
+        print(f"=== {symbol_name(code)}({code}) 진입 계획 — 기준일 {snap.date} ===")
+        print(f"종가 {snap.close:,.0f}원 · MA5 {snap.ma5:,.0f} · MA20 {snap.ma20:,.0f} · "
+              f"MA60 {snap.ma60:,.0f} (이격 {snap.gap_ma20_pct:+.2f}%)")
+        print(f"ATR14 {snap.atr14:,.0f} ({snap.atr14_pct:.2f}%) · RSI14 {snap.rsi14:.1f} · "
+              f"20일 평균 거래대금 {snap.avg_turnover_20 / 1e8:,.1f}억")
     market = decision.market
     if not cfg.entry.require_market_filter:
         print("시장 필터: 끔(A안) — 아래 판정은 시장 필터 없이 계산한 값입니다")
@@ -486,13 +489,14 @@ def cmd_plan(cfg: Config, args) -> int:
         return guards.EXIT_CONFIG
     exposure, total_exposure = exposure_of(cfg, prices)
     worst = guards.EXIT_OK
+    day = getattr(args, "day", None) or state_mod.today_kst()
     targets = [args.symbol] if getattr(args, "symbol", None) else list(cfg.symbols)
     for code in targets:
         guards.require_symbol(cfg, code)
         bars = prices.get(code)
         if not bars:
             continue
-        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout)
+        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout, day=day)
         decision.reasons.setdefault("symbol", code)
         own = exposure.get(code, 0.0)
         budget = min(max(0.0, cfg.effective_per_symbol_cap - own),
@@ -511,7 +515,9 @@ def cmd_plan(cfg: Config, args) -> int:
         if not decision.enter and worst == guards.EXIT_OK:
             worst = {"BLOCKED_MARKET": guards.EXIT_MARKET_FILTER,
                      "BLOCKED_LIQUIDITY": guards.EXIT_CAP_EXCEEDED,
-                     "BLOCKED_OVERHEAT": guards.EXIT_PLAN_INVALID}.get(decision.status, guards.EXIT_OK)
+                     "BLOCKED_OVERHEAT": guards.EXIT_PLAN_INVALID,
+                     "BLOCKED_BLACKOUT": guards.EXIT_PLAN_INVALID,
+                     "BLOCKED_SURGE": guards.EXIT_PLAN_INVALID}.get(decision.status, guards.EXIT_OK)
         print()
     return worst if args.strict else guards.EXIT_OK
 
@@ -519,7 +525,9 @@ def cmd_plan(cfg: Config, args) -> int:
 def cmd_portfolio(cfg: Config, args) -> int:
     print_mode(cfg)
     prices, market = load_sources(cfg, args)
-    decisions = {code: signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout)
+    day = getattr(args, "day", None) or state_mod.today_kst()
+    decisions = {code: signals.evaluate_entry(prices[code], market, cfg,
+                                             allow_breakout=args.allow_breakout, day=day)
                  for code in cfg.symbols if prices.get(code)}
     store = state_mod.Store(cfg.state_dir)
     positions = store.load_positions(cfg.symbols)
@@ -603,7 +611,7 @@ def cmd_send(cfg: Config, args) -> int:
             # 1종목 1포지션 — 이미 보유 중이면 추가 매수 계획을 만들지 않는다(watch 와 같은 규칙).
             print(f"{symbol_name(code)}({code}): 이미 보유 중 — 추가 매수 없음(1종목 1포지션)")
             continue
-        decision = signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout)
+        decision = signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout, day=day)
         if not decision.enter:
             print(f"{symbol_name(code)}({code}): {decision.status} — 계획 없음")
             continue
@@ -780,7 +788,7 @@ def watch_once(cfg: Config, args, feed_obj, *, client: KisClient, now=None) -> i
         bars = prices.get(code) or []
         if not bars:
             continue
-        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout)
+        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout, day=day)
         if not decision.enter:
             print(f"{symbol_name(code)}({code}): {decision.status} — 신호 대기")
             continue
@@ -932,12 +940,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_plan = sub.add_parser("plan", help="종목별 진입 계획")
     common(p_plan)
+    p_plan.add_argument("--day", default=None, help="영업일(기본: KST 오늘)")
     p_plan.add_argument("--symbol", default=None, help="이 종목만")
     p_plan.add_argument("--strict", action="store_true", help="차단 시에도 종료코드 반환")
     p_plan.set_defaults(func=cmd_plan)
 
     p_port = sub.add_parser("portfolio", help="5종목 현황 한 화면")
     common(p_port)
+    p_port.add_argument("--day", default=None, help="영업일(기본: KST 오늘)")
     p_port.set_defaults(func=cmd_portfolio)
 
     p_status = sub.add_parser("status", help="보유 상태")

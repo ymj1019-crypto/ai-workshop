@@ -4,6 +4,9 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+# MA5·MA20과 기존 분할 주문 금액을 유지하면서 밴드를 통과하도록 끝부분을 조정한 봉.
+ENTRY_FIXTURE = str(Path(__file__).with_name("pr41_entry_fixture.json"))
+
 _ROOT = Path(__file__).resolve().parents[1]
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))

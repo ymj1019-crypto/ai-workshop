@@ -18,7 +18,6 @@ import runner
 from protina_curiox import guards
 
 SAMPLE = Path(__file__).resolve().parents[1] / "sample"
-PROTINA = str(SAMPLE / "468530_20261210.json")
 CURIOX = str(SAMPLE / "445680_20261210.json")
 MARKET = str(SAMPLE / "kosdaq_20261210.json")
 
@@ -96,7 +95,7 @@ class PlanCliTest(unittest.TestCase):
         self.assertIn("NO_SIGNAL", out, "MA20(43,990) < MA60(51,091) 이므로 추세 조건 미충족")
 
     def test_protina_signal_date_prints_two_tranches(self):
-        code, out, _err = run(["plan", "--symbol", "468530", "--as-of", "2026-12-09",
+        code, out, _err = run(["plan", "--symbol", "468530", "--prices", _support.ENTRY_FIXTURE,
                                "--no-market-filter"])
         self.assertEqual(code, 0)
         self.assertIn("1차 눌림", out)
@@ -104,7 +103,7 @@ class PlanCliTest(unittest.TestCase):
         self.assertIn("합계", out)
 
     def test_plan_json_contains_budget_and_mode(self):
-        code, out, _err = run(["plan", "--symbol", "468530", "--as-of", "2026-12-09",
+        code, out, _err = run(["plan", "--symbol", "468530", "--prices", _support.ENTRY_FIXTURE,
                                "--no-market-filter", "--json"])
         self.assertEqual(code, 0)
         data = json.loads(out[out.index("{"):])
@@ -133,7 +132,7 @@ class SendCliTest(unittest.TestCase):
     def test_send_without_locks_exits_nine_and_sends_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
             code, out, _err = run(["--config", self._config(tmp), "send", "--symbol", "468530",
-                                   "--as-of", "2026-12-09", "--no-market-filter"], env={})
+                                   "--prices", _support.ENTRY_FIXTURE, "--no-market-filter"], env={})
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             self.assertIn("payload", out)
             self.assertIn("주문 0건", out)
@@ -145,7 +144,7 @@ class SendCliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code, out, _err = run_cmd(
                 live_cfg(tmp),
-                ["send", "--symbol", "468530", "--as-of", "2026-12-09", "--no-market-filter"])
+                ["send", "--symbol", "468530", "--prices", _support.ENTRY_FIXTURE, "--no-market-filter"])
             self.assertEqual(code, guards.EXIT_QUOTE_FAILED)
             self.assertIn("--source live", out)
             self.assertIn("주문 0건", out)
@@ -304,7 +303,7 @@ class NoNetworkGuaranteeTest(unittest.TestCase):
             path.write_text(json.dumps({"state_dir": tmp}), encoding="utf-8")
             with mock.patch.object(runner.kis, "build_transport") as builder:
                 code, _out, _err = run(["--config", str(path), "send", "--symbol", "468530",
-                                       "--as-of", "2026-12-09", "--no-market-filter"], env={})
+                                       "--prices", _support.ENTRY_FIXTURE, "--no-market-filter"], env={})
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             builder.assert_not_called()
 
@@ -318,7 +317,7 @@ class NoNetworkGuaranteeTest(unittest.TestCase):
 
 def _sample_feed():
     from protina_curiox import feed as feed_mod
-    return feed_mod.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
+    return feed_mod.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET, as_of="2026-12-09")
 
 
 if __name__ == "__main__":

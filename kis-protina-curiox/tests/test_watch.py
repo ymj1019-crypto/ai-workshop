@@ -104,7 +104,7 @@ class ShadowWatchTest(unittest.TestCase):
             cfg.state_dir = tmp
             transport = SpyTransport()
             code, out = watch(cfg, client_for(cfg, None), feed.SampleFeed(
-                [PROTINA, CURIOX], MARKET, as_of="2026-12-09"))
+                [_support.ENTRY_FIXTURE, CURIOX], MARKET))
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             self.assertIn("주문 0건", out)
             self.assertEqual(journal(tmp), [])
@@ -118,7 +118,7 @@ class LiveWatchTest(unittest.TestCase):
             cfg.state_dir = tmp
             transport = SpyTransport()
             client = client_for(cfg, transport)
-            feed_obj = feed.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
+            feed_obj = feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET)
             code, out = watch(cfg, client, feed_obj)
             self.assertEqual(code, guards.EXIT_OK, out)
             rows = journal(tmp)
@@ -148,8 +148,7 @@ class LiveWatchTest(unittest.TestCase):
             cfg = live_cfg()
             cfg.state_dir = tmp
             transport = SpyTransport()
-            feed_obj = QuoteFeed(90_000, prices=[PROTINA, CURIOX], market=MARKET,
-                                 as_of="2026-12-09")
+            feed_obj = QuoteFeed(90_000, prices=[_support.ENTRY_FIXTURE, CURIOX], market=MARKET)
             with self.assertRaises(guards.PlanInvalid):
                 watch(cfg, client_for(cfg, transport), feed_obj)
             self.assertEqual(journal(tmp), [])
@@ -286,7 +285,7 @@ class WatchCliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             code, out, _err = self.run_cli(
                 ["--config", self._config(tmp), "watch", "--once", "--force",
-                 "--as-of", "2026-12-09", "--no-market-filter"], env={})
+                 "--prices", _support.ENTRY_FIXTURE, "--no-market-filter"], env={})
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             self.assertIn("섀도/계획 전용", out)
             self.assertEqual(journal(tmp), [])
@@ -300,7 +299,8 @@ class WatchCliTest(unittest.TestCase):
             out = io.StringIO()
             with mock.patch.dict(os.environ, {}, clear=True), \
                     contextlib.redirect_stdout(out):
-                code = runner.cmd_watch(cfg, args_for(once=True, force=True, source="sample"))
+                code = runner.cmd_watch(cfg, args_for(once=True, force=True, source="sample",
+                                                 prices=[_support.ENTRY_FIXTURE]))
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             self.assertIn("실시간", out.getvalue())
             self.assertEqual(journal(tmp), [], "샘플 데이터로는 실주문하지 않는다")

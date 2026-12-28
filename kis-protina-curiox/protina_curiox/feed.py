@@ -21,7 +21,7 @@ from .kis import KISError, KisClient, Quote, now_kst
 
 # 스냅샷(MA60·ATR14·RSI14·20일 거래대금)을 만들려면 61봉이 필요하다.
 MIN_BARS = 61
-# 지수 필터는 MA60 — 워밍업 60봉 이상을 받아 둔다.
+# MA60과 연속 확인에 필요한 봉을 여유 있게 조회한다.
 MIN_INDEX_BARS = 60
 CLOSE_CONFIRM = time(15, 30)      # 정규장 종가 확정 시각(KST)
 
@@ -240,8 +240,10 @@ class LiveFeed:
 
     def index_bars(self) -> list[Bar]:
         if self._market is None:
-            rows = self.client.index_bars(self.cfg.market_symbol,
-                                          sessions=MIN_INDEX_BARS + 20)
+            entry = self.cfg.entry
+            sessions = max(MIN_INDEX_BARS + 20,
+                           max(MIN_INDEX_BARS, entry.market_ma) + entry.market_confirm_days)
+            rows = self.client.index_bars(self.cfg.market_symbol, sessions=sessions)
             market = trim_unconfirmed(normalize_index_rows(
                 rows, symbol=self.cfg.market_symbol))
             if market:
