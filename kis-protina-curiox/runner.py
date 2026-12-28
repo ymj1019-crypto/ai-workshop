@@ -38,6 +38,7 @@ if str(_HERE) not in sys.path:
 from protina_curiox import feed as feed_mod, guards, kis, plan as planner, risk, signals, state as state_mod  # noqa: E402
 from protina_curiox.config import (  # noqa: E402
     HARD_CAP_TOTAL_KRW,
+    OBSERVE_ONLY_SYMBOLS,
     SYMBOLS,
     Config,
     ConfigError,
@@ -134,14 +135,40 @@ def exposure_of(cfg: Config, prices: dict[str, list[Bar]]) -> tuple[dict[str, fl
     return per, sum(per.values())
 
 
+def _evaluate_entry(code: str, bars: Sequence[Bar], market: Sequence[Bar], cfg: Config,
+                    *, allow_breakout: bool, day: str) -> signals.EntryDecision:
+    """원래 판정은 계산하고, 섀도 관찰 종목의 진입 신호만 관찰 상태로 바꾼다."""
+    decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=allow_breakout, day=day)
+    decision.reasons.setdefault("symbol", code)
+    if code in OBSERVE_ONLY_SYMBOLS and decision.enter:
+        return replace(decision, status="OBSERVE_ONLY",
+                       reasons={**decision.reasons, "original_status": decision.status,
+                                "original_kind": decision.kind})
+    return decision
+
+
 # ---------------------------------------------------------------- 출력
+def _entry_label(code: str) -> str:
+    """진입 출력에 쓰는 종목명과 관찰 전용 표시."""
+    label = f"{symbol_name(code)}({code})"
+    return f"{label} [섀도 관찰 전용]" if code in OBSERVE_ONLY_SYMBOLS else label
+
+
+def _entry_status(decision: signals.EntryDecision) -> str:
+    """관찰 상태에는 원래 진입 신호 종류도 표시한다."""
+    if decision.status == "OBSERVE_ONLY":
+        return f"{decision.status} ({decision.kind})"
+    return decision.status
+
+
 def print_plan(cfg: Config, decision, entry_plan, *, budget: float | None = None) -> None:
     snap = decision.snapshot
     code = entry_plan.symbol if entry_plan else (decision.reasons.get("symbol") or "")
+    label = _entry_label(code)
     if snap is None:
-        print(f"=== {symbol_name(code)}({code}) 진입 계획 — {decision.status} ===")
+        print(f"=== {label} 진입 계획 — {decision.status} ===")
     else:
-        print(f"=== {symbol_name(code)}({code}) 진입 계획 — 기준일 {snap.date} ===")
+        print(f"=== {label} 진입 계획 — 기준일 {snap.date} ===")
         print(f"종가 {snap.close:,.0f}원 · MA5 {snap.ma5:,.0f} · MA20 {snap.ma20:,.0f} · "
               f"MA60 {snap.ma60:,.0f} (이격 {snap.gap_ma20_pct:+.2f}%)")
         print(f"ATR14 {snap.atr14:,.0f} ({snap.atr14_pct:.2f}%) · RSI14 {snap.rsi14:.1f} · "
@@ -152,6 +179,9 @@ def print_plan(cfg: Config, decision, entry_plan, *, budget: float | None = None
     elif market:
         print(f"시장 필터 {market.index_symbol}: {market.note} → {'통과' if market.ok else '차단'}")
     print(f"판정: {decision.status} ({decision.kind or '-'})")
+    if decision.status == "OBSERVE_ONLY":
+        print("계획 없음 — 섀도 관찰 전용 종목입니다.")
+        return
     if not decision.enter or entry_plan is None:
         print("계획 없음 — 오늘은 진입 조건이 아닙니다(신호 대기).")
         return
@@ -181,9 +211,9 @@ def print_portfolio(cfg: Config, decisions: dict, positions: dict, exposure: dic
         price = f"{snap.close:,.0f}원" if snap else "-"
         gap = f"{snap.gap_ma20_pct:+.1f}%" if snap else "-"
         atr = f"{snap.atr14_pct:.1f}%" if snap else "-"
-        status = decision.status if decision else "NO_DATA"
+        status = _entry_status(decision) if decision else "NO_DATA"
         qty = f"{position.qty}주" if position else "0주"
-        print(f"- {symbol_name(code)}({code}) 종가 {price} · MA20이격 {gap} · ATR14 {atr} · "
+        print(f"- {_entry_label(code)} 종가 {price} · MA20이격 {gap} · ATR14 {atr} · "
               f"신호 {status} · 보유 {qty} · 평가 {exposure.get(code, 0):,.0f}원")
     room = max(0.0, cfg.effective_total_cap - total_exposure)
     print(f"합산 노출 {total_exposure:,.0f}원 / 상한 {cfg.effective_total_cap:,.0f}원 "
@@ -495,12 +525,15 @@ def cmd_plan(cfg: Config, args) -> int:
         guards.require_symbol(cfg, code)
         bars = prices.get(code)
         if not bars:
+            if code in OBSERVE_ONLY_SYMBOLS:
+                print(f"{_entry_label(code)}: NO_DATA")
             continue
-        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout, day=day)
-        decision.reasons.setdefault("symbol", code)
-        own = exposure.get(code, 0.0)
-        budget = min(max(0.0, cfg.effective_per_symbol_cap - own),
-                     guards.remaining_total_budget(cfg, total_exposure))
+        decision = _evaluate_entry(code, bars, market, cfg, allow_breakout=args.allow_breakout, day=day)
+        budget = 0.0
+        if code not in OBSERVE_ONLY_SYMBOLS:
+            own = exposure.get(code, 0.0)
+            budget = min(max(0.0, cfg.effective_per_symbol_cap - own),
+                         guards.remaining_total_budget(cfg, total_exposure))
         entry_plan = None
         if decision.enter:
             entry_plan = planner.build_entry_plan(
@@ -526,8 +559,8 @@ def cmd_portfolio(cfg: Config, args) -> int:
     print_mode(cfg)
     prices, market = load_sources(cfg, args)
     day = getattr(args, "day", None) or state_mod.today_kst()
-    decisions = {code: signals.evaluate_entry(prices[code], market, cfg,
-                                             allow_breakout=args.allow_breakout, day=day)
+    decisions = {code: _evaluate_entry(code, prices[code], market, cfg,
+                                       allow_breakout=args.allow_breakout, day=day)
                  for code in cfg.symbols if prices.get(code)}
     store = state_mod.Store(cfg.state_dir)
     positions = store.load_positions(cfg.symbols)
@@ -597,7 +630,7 @@ def cmd_send(cfg: Config, args) -> int:
     store = state_mod.Store(cfg.state_dir)
     day = args.day or state_mod.today_kst()
     gate = guards.live_gate(cfg)
-    targets = [code for code in cfg.symbols if prices.get(code)]
+    targets = [code for code in cfg.symbols if prices.get(code) or code in OBSERVE_ONLY_SYMBOLS]
     if args.symbol:
         guards.require_symbol(cfg, args.symbol)
         targets = [args.symbol]
@@ -607,13 +640,16 @@ def cmd_send(cfg: Config, args) -> int:
 
     plans: list[tuple[str, object, object]] = []
     for code in targets:
-        if store.load_position(code) is not None:
+        if code not in OBSERVE_ONLY_SYMBOLS and store.load_position(code) is not None:
             # 1종목 1포지션 — 이미 보유 중이면 추가 매수 계획을 만들지 않는다(watch 와 같은 규칙).
             print(f"{symbol_name(code)}({code}): 이미 보유 중 — 추가 매수 없음(1종목 1포지션)")
             continue
-        decision = signals.evaluate_entry(prices[code], market, cfg, allow_breakout=args.allow_breakout, day=day)
+        if code in OBSERVE_ONLY_SYMBOLS and not prices.get(code):
+            print(f"{_entry_label(code)}: NO_DATA")
+            continue
+        decision = _evaluate_entry(code, prices[code], market, cfg, allow_breakout=args.allow_breakout, day=day)
         if not decision.enter:
-            print(f"{symbol_name(code)}({code}): {decision.status} — 계획 없음")
+            print(f"{_entry_label(code)}: {_entry_status(decision)} — 계획 없음")
             continue
         budget = min(max(0.0, cfg.effective_per_symbol_cap - exposure.get(code, 0.0)),
                      guards.remaining_total_budget(cfg, total_exposure))
@@ -779,18 +815,21 @@ def watch_once(cfg: Config, args, feed_obj, *, client: KisClient, now=None) -> i
         if code_result != guards.EXIT_OK and worst == guards.EXIT_OK:
             worst = code_result
 
-    # 2) 미보유 종목 — 진입 신호
+    # 2) 미보유 종목의 진입 신호와 섀도 관찰 종목의 판정
     plans: list[tuple] = []
     exposure, total_exposure = exposure_of(cfg, prices)
     for code in cfg.symbols:
-        if store.load_position(code) is not None:
+        if code not in OBSERVE_ONLY_SYMBOLS and store.load_position(code) is not None:
             continue                       # 보유 중이면 추가 매수 없음(1종목 1포지션)
         bars = prices.get(code) or []
         if not bars:
+            if code in OBSERVE_ONLY_SYMBOLS:
+                print(f"{_entry_label(code)}: NO_DATA")
             continue
-        decision = signals.evaluate_entry(bars, market, cfg, allow_breakout=args.allow_breakout, day=day)
+        decision = _evaluate_entry(code, bars, market, cfg, allow_breakout=args.allow_breakout, day=day)
         if not decision.enter:
-            print(f"{symbol_name(code)}({code}): {decision.status} — 신호 대기")
+            message = "계획 없음" if code in OBSERVE_ONLY_SYMBOLS else "신호 대기"
+            print(f"{_entry_label(code)}: {_entry_status(decision)} — {message}")
             continue
         budget = min(max(0.0, cfg.effective_per_symbol_cap - exposure.get(code, 0.0)),
                      guards.remaining_total_budget(cfg, total_exposure))

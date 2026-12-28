@@ -24,11 +24,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
-from .config import HARD_CAP_PER_SYMBOL_KRW, HARD_CAP_TOTAL_KRW, Config
+from .config import HARD_CAP_PER_SYMBOL_KRW, HARD_CAP_TOTAL_KRW, OBSERVE_ONLY_SYMBOLS, Config
 from .guards import (
     EXIT_PLAN_INVALID,
     LiveBlocked,
     QuoteFailed,
+    SymbolGuardBlocked,
     check_cap,
     live_gate,
     require_live,
@@ -551,13 +552,15 @@ class KisClient:
         """주문 1건. dry_run 이면 payload 만 돌려주고 전송하지 않는다.
 
         전송 전 검사(순서 고정)
-          1) 종목 가드(468530·445680)
+          1) 종목 가드(화이트리스트 · 섀도 관찰 전용 매수 차단)
           2) 2중 잠금 — KIS_ENV=live + DRY_RUN=false + ALLOW_LIVE=true
           3) 하드캡(매수만): 주문 1건 금액 ≤ 400,000원, 합산 ≤ 800,000원
           4) 주문구분 지정가(00)
         매도는 3)을 적용하지 않는다 — 리스크 청산이 매수 상한에 막히면 안 된다.
         """
         require_symbol(self.cfg, symbol)
+        if side == "buy" and symbol in OBSERVE_ONLY_SYMBOLS:
+            raise SymbolGuardBlocked(f"{symbol} [섀도 관찰 전용] — 매수할 수 없습니다.")
         body = order_body(cano=self.cano, acnt_prdt_cd=self.acnt_prdt_cd, symbol=symbol,
                           qty=qty, price=price, ord_dvsn=ord_dvsn)
         tr_id = self.tr_order(side)
