@@ -103,14 +103,21 @@ def parse_minute_payload(text: str, symbol: str) -> dict[str, list[list[int]]]:
         if not (SESSION_OPEN <= hhmm <= SESSION_CLOSE):
             continue
         try:
-            close = float(fields[4])
+            close = int(float(fields[4]))
             cum = int(float(fields[5]))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             continue
         if close <= 0:
             continue
-        days.setdefault(date, {})[hhmm] = [hhmm, int(close), cum]
+        days.setdefault(date, {})[hhmm] = [hhmm, close, cum]
     return {date: [rows[key] for key in sorted(rows)] for date, rows in days.items()}
+
+
+def regular_close_rows(days: Mapping[str, list[list[int]]]) -> list[dict]:
+    """날짜별 분봉에서 15:30 봉의 종가만 뽑아 날짜 오름차순으로 돌려준다."""
+    return [{"date": date, "close": close}
+            for date in sorted(days) for hhmm, close, _ in days[date]
+            if hhmm == SESSION_CLOSE]
 
 
 def parse_daily_payload(text: str) -> list[dict]:
@@ -145,11 +152,16 @@ def build_sample(symbol: str, minute_text: str, daily_text: str, *,
     days = parse_minute_payload(minute_text, symbol)
     if not days:
         raise QuoteFailed(f"분봉을 해석하지 못했습니다({symbol})")
+    daily = parse_daily_payload(daily_text)
+    closes = {row["date"]: row["close"] for row in regular_close_rows(days)}
+    for row in daily:
+        if row["date"] in closes:
+            row["close"] = float(closes[row["date"]])
     return SymbolSample(symbol=str(symbol), name=symbol_name(symbol),
                         source=f"{source} · fchart minute + siseJson daily",
                         fetched_at=fetched_at or now_kst().strftime("%Y-%m-%d %H:%M KST"),
                         days={date: _bars_from_rows(rows) for date, rows in days.items()},
-                        daily=parse_daily_payload(daily_text))
+                        daily=daily)
 
 
 def fetch_sample(symbol: str, *, start: str = "20260901", end: str | None = None,
@@ -161,9 +173,18 @@ def fetch_sample(symbol: str, *, start: str = "20260901", end: str | None = None
     return build_sample(symbol, minute_text, daily_text)
 
 
+def fetch_regular_closes(symbol: str, *, opener: Callable[..., Any] | None = None) -> list[dict]:
+    """네이버 분봉을 받아 15:30 정규장 종가를 돌려준다."""
+    text = _http_get(MINUTE_URL.format(symbol=symbol), opener=opener)
+    days = parse_minute_payload(text, symbol)
+    if not days:
+        raise QuoteFailed(f"분봉을 해석하지 못했습니다({symbol})")
+    return regular_close_rows(days)
+
+
 def fetch_daily(symbol: str, *, start: str = "20260901", end: str | None = None,
                 opener: Callable[..., Any] | None = None) -> list[dict]:
-    """네이버 일봉만 받는다 — KIS 전일 종가와 **대조**할 부 소스(레드팀 지적 3번)."""
+    """네이버 siseJson 일봉만 받는다(종가에 넥스트레이드 시간외 거래가 반영될 수 있다)."""
     end = end or now_kst().strftime("%Y%m%d")
     text = _http_get(DAILY_URL.format(symbol=symbol, start=start, end=end), opener=opener)
     return parse_daily_payload(text)

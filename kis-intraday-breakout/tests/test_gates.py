@@ -192,6 +192,22 @@ class PrevCloseSourceTest(unittest.TestCase):
         self.assertEqual(check.prev_close, 67_500.0)
         self.assertFalse(check.conflict)
 
+    def test_older_secondary_is_ignored_even_with_a_today_row(self):
+        cross = [{"date": "20261210", "close": 72_300},
+                 {"date": "20261214", "close": 67_500}]
+        check = resolve_prev_close(self.PRIMARY, cross, "20261214")
+        self.assertEqual(check.agreement, "single_source")
+        self.assertEqual(check.prev_close, 67_500)
+        self.assertEqual(check.secondary_close, 0)
+        self.assertFalse(check.conflict)
+
+    def test_newer_secondary_is_still_compared(self):
+        cross = [{"date": "2026-12-12", "close": 68_900}]
+        check = resolve_prev_close(self.PRIMARY, cross, "2026-12-14")
+        self.assertEqual(check.agreement, "mismatch")
+        self.assertEqual(check.secondary_close, 68_900)
+        self.assertTrue(check.conflict)
+
     def test_secondary_only(self):
         check = resolve_prev_close([], self.SECONDARY, "2026-12-14",
                                    primary_source="kis", secondary_source="naver")

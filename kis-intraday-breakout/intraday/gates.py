@@ -230,10 +230,12 @@ class PrevCloseCheck:
                 "conservative": self.conservative}
 
 
-def _prev_close_from(rows: Iterable[Mapping[str, object]], date: str) -> float:
-    day = as_date(date)
+def _prev_close_from(rows: Iterable[Mapping[str, object]], day: str) -> tuple[str, float]:
     history = [row for row in normalized_rows(rows) if row["date"] < day]
-    return float(history[-1]["close"]) if history else 0.0
+    if not history:
+        return "", 0.0
+    last = history[-1]
+    return last["date"], float(last["close"])
 
 
 def resolve_prev_close(primary_rows: Iterable[Mapping[str, object]],
@@ -247,12 +249,14 @@ def resolve_prev_close(primary_rows: Iterable[Mapping[str, object]],
     |---|---|---|
     | 두 소스가 오차 안 | `ok` | KIS 값 |
     | 두 소스가 오차 밖 | `mismatch` (진입 차단) | **둘 중 낮은 값**(등락률을 크게 봐 상한을 엄격히) |
-    | 한 소스만 | `single_source` | 그 값 |
+    | 한 소스만 있거나 부 소스의 마지막 확정일이 더 오래됨 | `single_source` | 확인된 값(둘 다 있으면 주 소스) |
     | 없음 | `missing` | 0 (등락률 계산 불가 → 진입 차단) |
     """
-    primary = _prev_close_from(primary_rows or [], date)
-    secondary = _prev_close_from(secondary_rows or [], date)
     day = as_date(date)
+    primary_day, primary = _prev_close_from(primary_rows or [], day)
+    secondary_day, secondary = _prev_close_from(secondary_rows or [], day)
+    if secondary_day < primary_day:
+        secondary = 0.0
     tolerance = max(0.0, float(tolerance_pct))
     if primary > 0 and secondary > 0:
         base = min(primary, secondary)
