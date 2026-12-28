@@ -62,9 +62,16 @@ class Store:
     def run_lock_status(self) -> dict:
         """지금 `run.lock` 에 적힌 내용(읽기 전용, 사람이 보는 용도)."""
         try:
-            data = json.loads(self.run_lock_path.read_text(encoding="utf-8"))
+            try:
+                raw = self.run_lock_path.read_bytes()
+            except PermissionError:
+                # Windows 는 잠긴 첫 바이트를 다른 핸들이 읽지 못하게 막는다 → 그 뒤부터 읽는다.
+                with open(self.run_lock_path, "rb", buffering=0) as fh:
+                    fh.seek(1)
+                    raw = fh.read()
+            data = json.loads(raw.decode("utf-8"))
             return dict(data) if isinstance(data, dict) else {}
-        except (OSError, json.JSONDecodeError):
+        except (OSError, ValueError):
             return {}
 
     @contextmanager
@@ -97,10 +104,7 @@ class Store:
             else:  # pragma: no cover - 파일 잠금이 없는 플랫폼
                 raise OSError("이 플랫폼에는 지원되는 파일 잠금(fcntl/msvcrt)이 없습니다.")
             if not locked:
-                try:
-                    holder = json.loads(Path(path).read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    holder = {}
+                holder = self.run_lock_status()
                 raise DuplicateBlocked(
                     f"동시 실행 잠금이 이미 잡혀 있습니다: {path.name} "
                     f"(PID {holder.get('pid', '?')} · 모드 {holder.get('mode', '?')} · "
@@ -111,7 +115,8 @@ class Store:
                        "started_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
             os.lseek(fd, 0, os.SEEK_SET)
             os.ftruncate(fd, 0)
-            os.write(fd, json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+            # 첫 바이트(공백)는 Windows 잠금 자리다. JSON 은 그 뒤에 적어야 잠긴 동안에도 읽힌다.
+            os.write(fd, b" " + json.dumps(payload, ensure_ascii=False).encode("utf-8"))
             os.fsync(fd)
             yield payload
         finally:
