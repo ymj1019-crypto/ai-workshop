@@ -19,8 +19,10 @@
      값. PR #12 보고의 126건이 이 측정이다.
    * ``fixed`` — 고친 ``dart_fin``(연간은 언제나 ``연간 − 3Q누적``, 매출 행만,
      as-of는 늦은 날) 기준 값. 이쪽이 G0 등록 지표의 재측정값이다.
-4. 불일치 건을 무극이 §3.2 순서(**P1 → P3 → R2 → R1 → U**, ``S0``는 0순위 게이트)로
+4. 불일치 건을 무극이 §3.2 순서(**P1 → P3a → P3b → R2 → R1 → U**, ``S0``는 0순위 게이트)로
    **배타 분류**하고, 불일치로는 안 잡히는 결함(``P2``·``P5``·``R3``)을 따로 센다.
+   ``ttm-audit-v2``(Patch A, 무극이 원인 조사 §4.1): A1 분기 잔차, A2 ``R1`` 계정 정합,
+   A3 ``P3a``/``P3b`` 분리, A4 전년도 적재·``PRIOR_YEAR_ABSENT``.
 5. §4.3 판정식으로 **PASS/HOLD/FAIL**을 내고, 이유 문장을 붙인다. 측정하지 못한
    항목(하네스 비교·엔진 ``TTM_SCOPE``)이 있으면 통과시키지 않고 HOLD로 둔다.
 6. 케이스 CSV 1개(무극이 §3.2 고정 열 + 감사용 추가 열), 마크다운·JSON 요약.
@@ -111,6 +113,8 @@ __all__ = [
     "classify",
     "audit_samples",
     "af_g0_ttm_verdict",
+    "load_v1_classes",
+    "class_transition",
     "render_markdown",
     "render_json",
     "render_csv",
@@ -118,8 +122,11 @@ __all__ = [
 ]
 
 KST = timezone(timedelta(hours=9))
+#: JSON 스키마는 **추가만** 했다(기존 키·의미 불변) — 그래서 v1 그대로다.
 SCHEMA_VERSION = "ttm-audit-v1"
-RULES_VERSION = "ttm-audit-v1"
+#: v2 = Patch A(무극이 원인 조사 §4.1): A1 분기 잔차, A2 R1 계정 정합,
+#: A3 P3a/P3b 분리, A4 전년도 적재·PRIOR_YEAR_ABSENT.
+RULES_VERSION = "ttm-audit-v2"
 
 #: 분기 코드의 사람용 이름.
 REPORT_LABEL: Mapping[str, str] = {"11013": "1Q", "11012": "반기", "11014": "3Q", "11011": "연간"}
@@ -136,7 +143,9 @@ ROUNDING_UNITS = 4
 S0 = "S0"   # MEASURE_SELECTOR_MISMATCH — 측정 절차 불일치
 P1 = "P1"   # ANNUAL_ROW_AS_SINGLE — 연간 행을 단일분기로 셈
 P2 = "P2"   # ACCOUNT_MIX — 매출 계정 혼재·비매출 선택
-P3 = "P3"   # UNIT_SCALE — 단위 배율
+P3 = "P3"   # v1 라벨(호환 상수) — v2부터 P3a/P3b로 나뉜다
+P3A = "P3a"  # UNIT_SCALE — 값 배율 사고(ratio>1.0 또는 정규화 후 max/min ≥ 10³)
+P3B = "P3b"  # UNIT_META_MIX — unit_mult만 2종, 값 분포 정상 → KEEP_FLAGGED
 P4 = "P4"   # SIGN_PARSE — 부호 파싱
 P5 = "P5"   # PERIOD_MAP — 기간 매핑(결산일·분기 간격)
 R1 = "R1"   # VINTAGE_MIX — 판본 혼재(정정·재작성)
@@ -144,8 +153,8 @@ R2 = "R2"   # ROUNDING — 반올림
 R3 = "R3"   # FS_DIV_MIX — CFS/OFS 혼재로 4분기 미성립
 U = "U"     # UNCLASSIFIED — 미분류
 
-#: 불일치를 만들 수 있는 클래스 — 판정 순서 고정(무극이 §3.2 4단계).
-A_CLASSES: Tuple[str, ...] = (S0, P1, P3, R2, R1, U)
+#: 불일치를 만들 수 있는 클래스 — 판정 순서 고정(무극이 §3.2 4단계, v2에서 P3 → P3a·P3b).
+A_CLASSES: Tuple[str, ...] = (S0, P1, P3A, P3B, R2, R1, U)
 
 #: 불일치로는 안 잡히는 클래스 — 별도 지표(무극이 §4.6).
 B_CLASSES: Tuple[str, ...] = (P2, P5, R3, P4)
@@ -154,7 +163,8 @@ CLASS_LABELS: Mapping[str, str] = {
     S0: "측정 절차 불일치(정본으로 재현 안 됨)",
     P1: "연간 행을 단일분기로 셈",
     P2: "매출 계정 혼재·비매출 선택",
-    P3: "단위 배율 불일치",
+    P3A: "단위 배율 불일치 — 값 배율(P3a)",
+    P3B: "단위 배율 불일치 — 메타데이터만 혼재(P3b)",
     P4: "부호 파싱(괄호·△)",
     P5: "기간 매핑(결산일·분기 간격)",
     R1: "판본 혼재(정정·재작성)",
@@ -164,9 +174,10 @@ CLASS_LABELS: Mapping[str, str] = {
 }
 
 #: 클래스별 결함 구분 — 판정식이 "결함 클래스"를 따로 세는 데 쓴다.
-DEFECT_CLASSES: Tuple[str, ...] = (S0, P1, P3, P4)
+#: v2에서는 P3b(메타데이터만 혼재·값 정상)를 결함에서 뺀다(무극이 §4.1 A3).
+DEFECT_CLASSES: Tuple[str, ...] = (S0, P1, P3A, P4)
 
-CLASS_CODES: Tuple[str, ...] = (S0, P1, P2, P3, P4, P5, R1, R2, R3, U)
+CLASS_CODES: Tuple[str, ...] = (S0, P1, P2, P3A, P3B, P4, P5, R1, R2, R3, U)
 
 #: 값 처리 정책(무극이 §5.2). 진단은 값을 바꾸지 않고 정책만 제안한다.
 KEEP = "KEEP"
@@ -351,6 +362,7 @@ def scan_store(
     markets: Optional[Sequence[str]] = ("KOSPI", "KOSDAQ"),
     years: Optional[Sequence[int]] = None,
     datasets: Sequence[str] = REPRT_DATASETS,
+    with_prior_year: bool = False,
 ) -> Tuple[Dict[str, Dict[int, List[FinRow]]], Dict[str, str], StoreScan]:
     """저장소에서 **매출 행만** 읽어 ``corp → 연도 → 행`` 으로 모은다.
 
@@ -359,10 +371,16 @@ def scan_store(
 
     ``markets=None`` 이면 모든 시장. 반환값은 ``(행 묶음, corp_code → market, 스캔, 매출 필터
     없이 고른 행)`` 이다. 마지막 값이 P2(매출 계정 유효성) 판정의 근거다.
+
+    ``with_prior_year=True``(A4) 랴면 ``years`` 각 연도의 **전년도**를 함께 적재한다 —
+    전기 비교치 대조(``R1`` 증거)·잔차 확인에 필요하다. 감사 대상 연도 자체는
+    :func:`build_samples` 의 ``years`` 가 제한한다.
     """
 
     wanted_markets = None if markets is None else {str(m) for m in markets}
     wanted_years = None if years is None else {int(y) for y in years}
+    if wanted_years is not None and with_prior_year:
+        wanted_years = wanted_years | {year - 1 for year in wanted_years}
     triples = [
         (dataset, market, key)
         for dataset, market, key in store.partitions(datasets)
@@ -491,6 +509,8 @@ class Sample:
     has_annual: bool = False
     status: str = "COMPARABLE"
     skip: str = ""
+    #: A1 — 분기 잔차 ``e_i − (C_i − C_{i−1})`` (reprt_code → 값 또는 None).
+    residuals: Mapping[str, Optional[float]] = field(default_factory=dict)
 
     # -- 파생 ------------------------------------------------------------
     @property
@@ -540,7 +560,34 @@ class Sample:
             "fiscal_gaps_ok": self.fiscal_gaps_ok,
             "expected_fiscal_ends": self.expected_fiscal_ends,
             "status": self.status,
+            "residuals": {code: self.residuals.get(code) for code in QUARTER_CODES},
         }
+
+
+def _quarter_residuals(
+    single: Mapping[str, Optional[float]],
+    cumulative: Mapping[str, Optional[float]],
+) -> Dict[str, Optional[float]]:
+    """A1 — 분기 잔차 ``r_i = e_i − (C_i − C_{i−1})``. 모자란 항은 ``None``(0 금지).
+
+    ``e_i`` 는 fixed 측정의 단일분기(``single``), ``C_i`` 는 그 보고서의 누적이다.
+    ``r_4`` 는 fixed가 Q4 = 연간 − 3Q누적으로 정의하므로 구조적으로 0이다.
+    """
+
+    out: Dict[str, Optional[float]] = {}
+    prev: Optional[float] = None
+    for index, code in enumerate(QUARTER_CODES):
+        cur = cumulative.get(code)
+        explicit = single.get(code)
+        if index == 0:
+            base = cur
+        elif prev is not None and cur is not None:
+            base = cur - prev
+        else:
+            base = None
+        out[code] = (explicit - base) if (explicit is not None and base is not None) else None
+        prev = cur if cur is not None else None
+    return out
 
 
 def _quarter_of(code: str, row: FinRow, single: Mapping[str, float]) -> Quarter:
@@ -675,6 +722,7 @@ def _sample(
         fiscal_gaps_ok=gaps_ok,
         expected_fiscal_ends=expected_ends,
         has_annual=has_annual,
+        residuals=_quarter_residuals(single, cumulative),
     )
 
 
@@ -700,14 +748,23 @@ def build_samples(
     groups: Mapping[str, Mapping[int, Sequence[FinRow]]],
     market_by_corp: Mapping[str, str],
     unfiltered: Optional[Mapping[str, Mapping[int, Mapping[str, FinRow]]]] = None,
+    *,
+    years: Optional[Sequence[int]] = None,
 ) -> List[Sample]:
-    """모든 (법인, 사업연도)를 측정한다 — 결정적 순서(법인 → 연도)."""
+    """모든 (법인, 사업연도)를 측정한다 — 결정적 순서(법인 → 연도).
 
+    ``groups`` 에 전년도가 함께 적재됐어도(A4 ``with_prior_year``) ``years`` 를 주면
+    그 연도만 표본이 된다 — 전년도는 증거로만 쓰인다.
+    """
+
+    wanted = None if years is None else {int(year) for year in years}
     samples: List[Sample] = []
     for corp_code in sorted(groups):
         market = market_by_corp.get(corp_code, "")
         best_years = (unfiltered or {}).get(corp_code, {})
         for year in sorted(groups[corp_code]):
+            if wanted is not None and int(year) not in wanted:
+                continue
             samples.append(
                 _sample(
                     corp_code, market, int(year), groups[corp_code][year],
@@ -730,8 +787,10 @@ class Finding:
     evidence: str = ""
     detected_by: str = ""      # legacy | fixed | both
     value_policy: str = KEEP
+    #: A2 — 전기 비교를 계정 불일치로 건넌 기록(``ACCOUNT_SWITCH``). R1 증거로 쓰지 않는다.
+    account_switches: Tuple[str, ...] = ()
 
-    def as_dict(self) -> Dict[str, str]:
+    def as_dict(self) -> Dict[str, object]:
         return {
             "class_code": self.code,
             "class_label": CLASS_LABELS[self.code],
@@ -739,6 +798,7 @@ class Finding:
             "evidence": self.evidence,
             "detected_by": self.detected_by,
             "value_policy": self.value_policy,
+            "account_switches": list(self.account_switches),
         }
 
 
@@ -746,22 +806,31 @@ def _restatement_notes(
     groups: Mapping[str, Mapping[int, Sequence[FinRow]]],
     corp_code: str,
     bsns_year: int,
-) -> Tuple[str, ...]:
+) -> Tuple[Tuple[str, ...], Tuple[str, ...]]:
     """전기 비교치(``frmtrm_amount``)가 전년도 저장값과 다른 보고서 — 소급 재작성의 흔적.
 
     재무 파티션에는 정정 접두어가 없으므로(``rm`` 열 없음), "이번 보고서가 말하는
     작년 같은 기간"과 "작년에 저장된 그 기간"을 비교하는 것이 유일한 자동 증거다.
+
+    **v2 A2 — 계정 정합.** 당기 행도 전기 행과 같은 ``latest_rows_by_report`` 로
+    고르고(v1은 목록 첫 매출 행이었다), ``revenue_key`` 가 다르면 그 두 값을
+    비교하지 않고 ``ACCOUNT_SWITCH`` 로 따로 돌려준다 — 매출액↔영업수익 표기 변경을
+    거짓 ``R1`` 으로 붙이지 않는다(무극이 실측 J).
+
+    반환: ``(전기 비교치 불일치 notes, ACCOUNT_SWITCH notes)``
     """
 
     prior_year = int(bsns_year) - 1
     prior = groups.get(corp_code, {}).get(prior_year)
     current = groups.get(corp_code, {}).get(int(bsns_year))
     if not prior or not current:
-        return ()
+        return (), ()
     notes: List[str] = []
+    switches: List[str] = []
     prior_latest = latest_rows_by_report([r for r in prior if is_revenue_row(r)])
+    current_latest = latest_rows_by_report([r for r in current if is_revenue_row(r)])
     for code in ("11012", "11014", "11011"):
-        row = next((r for r in current if r.reprt_code == code and is_revenue_row(r)), None)
+        row = current_latest.get(code)
         if row is None or row.frmtrm_amount is None:
             continue
         stored = prior_latest.get(code)
@@ -770,13 +839,19 @@ def _restatement_notes(
         prior_value = stored.cumulative()
         if prior_value is None:
             continue
+        if revenue_key(row) != revenue_key(stored):
+            switches.append(
+                f"{REPORT_LABEL[code]} 계정 전환: {stored.account_nm or revenue_key(stored)} → "
+                f"{row.account_nm or revenue_key(row)}"
+            )
+            continue
         tolerance = ROUNDING_UNITS * max(row.unit_mult, stored.unit_mult, 1.0)
         if abs(row.frmtrm_amount - prior_value) > tolerance:
             notes.append(
                 f"{REPORT_LABEL[code]} 전기 비교치 {_fmt_amount(row.frmtrm_amount)} ≠ "
                 f"FY{prior_year} 저장 {_fmt_amount(prior_value)}"
             )
-    return tuple(notes)
+    return tuple(notes), tuple(switches)
 
 
 def _duplicate_versions(sample: Sample, groups: Mapping[str, Mapping[int, Sequence[FinRow]]]) -> Tuple[str, ...]:
@@ -805,12 +880,19 @@ def classify(
     restatement: Sequence[str] = (),
     duplicate_versions: Sequence[str] = (),
     harness_ratio: Optional[float] = None,
+    account_switches: Sequence[str] = (),
 ) -> Finding:
-    """무극이 §3.2 4단계 — 판정 순서 고정(P1 → P3 → R2 → R1 → U), ``S0``는 0순위.
+    """무극이 §3.2 4단계 — 판정 순서 고정(P1 → P3a → P3b → R2 → R1 → U), ``S0``는 0순위.
 
     ``d``는 **불일치를 만든 측정**에서 잰다. legacy만 불일치면 legacy의 d를,
     fixed도 불일치면 fixed의 d를 쓴다(고친 코드 기준의 원인을 본다).
+
+    v2(``ttm-audit-v2``): ``P3`` 를 ``P3a``(값 배율 — ``ratio > 1.0`` 또는 원 단위
+    singles ``max/min ≥ 10³``)와 ``P3b``(``unit_mult`` 만 2종이고 값 분포 정상,
+    ``KEEP_FLAGGED``)로 나눈다. ``account_switches`` 는 A2 의 ``ACCOUNT_SWITCH`` 기록이다.
     """
+
+    switches = tuple(account_switches)
 
     legacy_flagged = sample.legacy_ratio is not None and sample.legacy_ratio > tolerance
     fixed_flagged = sample.fixed_ratio is not None and sample.fixed_ratio > tolerance
@@ -823,7 +905,7 @@ def classify(
         return Finding(
             S0, "harness_only",
             f"하네스 {_fmt_ratio(harness_ratio)} · 정본 재현 {_fmt_ratio(sample.legacy_ratio)}",
-            detected, KEEP,
+            detected, KEEP, switches,
         )
 
     unit = sample.unit
@@ -852,16 +934,25 @@ def classify(
                 f"연간 행 당기 {_fmt_amount(annual.thstrm_amount)} · 누적 "
                 f"{_fmt_amount(annual.thstrm_add_amount)} · 옛 Σ {_fmt_amount(sample.legacy_value)}"
                 f" · 연간 {_fmt_amount(sample.annual)}",
-                detected, ANNUAL_VALUE,
+                detected, ANNUAL_VALUE, switches,
             )
 
-    # P3 — 단위 배율. unit_mult가 2종 이상이거나, 비율이 100%를 넘으며 자릿수가 10^3배 이상.
-    if len({round(mult, 6) for mult in sample.unit_mults}) > 1 or (ratio > 1.0 and _scale_gap(sample)):
+    # P3 — 단위 배율(v2: 두 갈래로 나눈다).
+    #   P3a(값 배율): 비율 > 100% 또는 원 단위 singles의 max/min ≥ 10³ → 결함(NULL).
+    #   P3b(메타 혼재): unit_mult만 2종이고 값 분포 정상 → KEEP_FLAGGED, 판정 FAIL 대상 제외.
+    mixed_units = len({round(mult, 6) for mult in sample.unit_mults}) > 1
+    unit_text = "unit_mult " + "/".join(f"{mult:g}" for mult in sample.unit_mults)
+    if ratio > 1.0 or _scale_gap(sample):
         return Finding(
-            P3, "unit_scale",
-            "unit_mult " + "/".join(f"{mult:g}" for mult in sample.unit_mults)
-            + f" · 비율 {_fmt_ratio(ratio)}",
-            detected, NULL,
+            P3A, "unit_scale",
+            f"{unit_text} · 비율 {_fmt_ratio(ratio)}",
+            detected, NULL, switches,
+        )
+    if mixed_units:
+        return Finding(
+            P3B, "unit_meta_mixed",
+            f"{unit_text} · 값 분포 정상 · 비율 {_fmt_ratio(ratio)}",
+            detected, KEEP_FLAGGED, switches,
         )
 
     # P4 — 부호 파싱은 **원문 문자열이 남아 있지 않아** 과거 행에서 검출할 수 없다.
@@ -872,18 +963,18 @@ def classify(
         return Finding(
             R2, "rounding",
             f"차이 {_fmt_amount(delta)} ≤ 4u({_fmt_amount(rounding)})",
-            detected, KEEP,
+            detected, KEEP, switches,
         )
 
     # R1 — 판본 혼재: 전기 비교치 불일치 또는 같은 보고서의 접수번호 둘 이상.
     if restatement or duplicate_versions:
         evidence = "; ".join(list(restatement) + list(duplicate_versions))
-        return Finding(R1, "vintage_mix", evidence, detected, REBUILD)
+        return Finding(R1, "vintage_mix", evidence, detected, REBUILD, switches)
 
     return Finding(
         U, "unclassified",
         f"차이 {_fmt_amount(delta)} · 비율 {_fmt_ratio(ratio)}",
-        detected, QUARANTINE,
+        detected, QUARANTINE, switches,
     )
 
 
@@ -893,6 +984,9 @@ class AuditRow:
 
     sample: Sample
     finding: Finding
+    #: A4 — 같은 법인의 전년도 행이 스캔(``groups``)에 없었다. ``True`` 랴면 R1 증거를
+    #: 만들 수 없어 U로 흘러갈 수 있다(``PRIOR_YEAR_ABSENT``).
+    prior_year_absent: bool = False
 
     @property
     def ratio(self) -> Optional[float]:
@@ -907,8 +1001,21 @@ class AuditRow:
             return self.sample.legacy_value - self.sample.annual
         return self.sample.fixed_value - self.sample.annual
 
+    def residuals(self) -> Tuple[Optional[float], ...]:
+        return tuple(self.sample.residuals.get(code) for code in QUARTER_CODES)
+
     def as_dict(self) -> Dict[str, object]:
-        return {**self.sample.as_dict(), **self.finding.as_dict(), "delta": self.delta}
+        residual_flat = {
+            f"residual_{i}": self.sample.residuals.get(code)
+            for i, code in enumerate(QUARTER_CODES, 1)
+        }
+        return {
+            **self.sample.as_dict(),
+            **self.finding.as_dict(),
+            "delta": self.delta,
+            **residual_flat,
+            "prior_year_absent": self.prior_year_absent,
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -934,6 +1041,8 @@ class VerdictInputs:
     r1_single_vintage: Optional[int]
     rev_account_homogeneity: Optional[float]
     r3_ratio: Optional[float] = None
+    #: v2 — P3b(메타데이터만 혼재·값 정상)는 결함이 아니라 건수 병기다(FAIL 사유 아님).
+    p3b: int = 0
 
 
 def af_g0_ttm_verdict(m: VerdictInputs) -> Tuple[str, str]:
@@ -942,12 +1051,15 @@ def af_g0_ttm_verdict(m: VerdictInputs) -> Tuple[str, str]:
     ``FAIL`` = 결함이 있다. ``HOLD`` = 판정 보류(G0 진입 차단 유지). ``PASS`` = 충족.
     **측정하지 못한 필수 항목이 있으면 PASS로 가지 않는다** — 비율이 좋아도
     절차가 확인되지 않았으면 통과가 아니다.
+
+    v2: 결함 클래스는 ``P1·P3a·P4``다. ``P3b``(``m.p3b``)는 값이 정상인 메타데이터
+    혼재라 FAIL 사유가 아니고 건수로만 병기된다.
     """
 
     if m.s0 is not None and m.s0 >= 1:
         return "FAIL", "측정 절차 불일치(S0) — 비율의 정의가 서지 않는다"
     if m.p1 + m.p3 + (m.p4 or 0) >= 1:
-        return "FAIL", "코드 결함 클래스(P1·P3·P4)가 남아 있다"
+        return "FAIL", "코드 결함 클래스(P1·P3a·P4)가 남아 있다"
     if m.rev_account_valid is not None and m.rev_account_valid < 1.0:
         return "FAIL", "매출 계정이 아닌 값이 분모로 선택된다(P2)"
     if m.ttm_scope_all is False:
@@ -1014,8 +1126,10 @@ class Audit:
     )
     harness_rows: int = 0
     harness_path: str = ""
-
-    # -- 집계 ------------------------------------------------------------
+    #: v1 케이스 CSV의 ``(corp_code, bsns_year) → class_code`` — 주면 v1→v2 이동표를 낸다.
+    v1_classes: Mapping[Tuple[str, int], str] = field(
+        default_factory=dict, compare=False, repr=False
+    )
     @property
     def comparable(self) -> Tuple[Sample, ...]:
         return tuple(s for s in self.samples if s.comparable)
@@ -1037,6 +1151,27 @@ class Audit:
     def incomparable(self) -> Dict[str, int]:
         counts = Counter(s.status for s in self.samples if not s.comparable)
         return dict(sorted(counts.items()))
+
+    # -- A4 — 전년도 행 부재 -------------------------------------------
+    def prior_year_absent_rows(self) -> Tuple[AuditRow, ...]:
+        return tuple(row for row in self.rows if row.prior_year_absent)
+
+    def prior_year_absent_samples(self) -> int:
+        """비교 가능 표본 중 전년도 행이 ``groups`` 에 없던 것의 수."""
+
+        absent = 0
+        for sample in self.comparable:
+            prior = self.group_rows.get(sample.corp_code, {}).get(sample.bsns_year - 1)
+            if not prior:
+                absent += 1
+        return absent
+
+    def class_diff(self) -> Optional[Dict[str, object]]:
+        """v1 클래스 CSV를 줬을 때만 v1→v2 이동표를 만든다(안 주면 ``None``)."""
+
+        if not self.v1_classes:
+            return None
+        return class_transition(self.rows, self.v1_classes)
 
     def by_year(self) -> List[Dict[str, object]]:
         out = []
@@ -1101,6 +1236,10 @@ class Audit:
             "p5_ratio": (len(p5) / total) if total else None,
             "r3_count": len(r3),
             "r3_ratio": (1.0 - len(r3) / total) if total else None,
+            "p3a_count": sum(1 for row in self.rows if row.finding.code == P3A),
+            "p3b_count": sum(1 for row in self.rows if row.finding.code == P3B),
+            "prior_year_absent": len(self.prior_year_absent_rows()),
+            "prior_year_absent_samples": self.prior_year_absent_samples(),
             "p4": None,
             "p4_note": "원문 금액 문자열이 저장돼 있지 않아 과거 행에서 검출할 수 없다(파서는 수정, 재수집분부터 유효)",
             "ttm_scope_labeled_ratio": 1.0,
@@ -1152,7 +1291,8 @@ class Audit:
         return VerdictInputs(
             s0=(all_counts.get(S0, 0) if self.harness_rows else None),
             p1=fixed_counts[P1],
-            p3=fixed_counts[P3],
+            p3=fixed_counts[P3A],
+            p3b=fixed_counts[P3B],
             p4=None,  # 원문 문자열 미보존 — 과거 행 검출 불가
             rev_account_valid=metrics["rev_account_valid"],  # type: ignore[arg-type]
             ttm_scope_all=None,  # 엔진 산출물 미측정(C6)
@@ -1206,6 +1346,7 @@ class Audit:
             "metrics": metrics,
             "incomparable": self.incomparable(),
             "harness": {"path": self.harness_path, "rows": self.harness_rows},
+            "class_diff": self.class_diff(),
             "rows": [row.as_dict() for row in self.rows],
         }
 
@@ -1232,15 +1373,86 @@ def audit_samples(
         harness_flagged = harness_ratio is not None and harness_ratio > tolerance
         if not (legacy or fixed or harness_flagged):
             continue
+        restatement, switches = _restatement_notes(groups, sample.corp_code, sample.bsns_year)
         finding = classify(
             sample,
             tolerance=tolerance,
-            restatement=_restatement_notes(groups, sample.corp_code, sample.bsns_year),
+            restatement=restatement,
             duplicate_versions=_duplicate_versions(sample, groups),
             harness_ratio=harness_ratio,
+            account_switches=switches,
         )
-        rows.append(AuditRow(sample=sample, finding=finding))
+        prior = groups.get(sample.corp_code, {}).get(int(sample.bsns_year) - 1)
+        rows.append(AuditRow(sample=sample, finding=finding, prior_year_absent=not prior))
     return tuple(sorted(rows, key=lambda row: (row.sample.bsns_year, row.sample.corp_code)))
+
+
+# ---------------------------------------------------------------------------
+# v1 대비 클래스 이동표 (규칙 버전 v2 감사 기록, 무극이 §4.1)
+# ---------------------------------------------------------------------------
+
+def load_v1_classes(path: str) -> Dict[Tuple[str, int], str]:
+    """v1 케이스 CSV(``ttm-audit-v1.csv``) → ``(corp_code, bsns_year) → class_code``.
+
+    읽는 열은 ``corp_code``·``bsns_year``·``class_code`` 뿐이다. 다른 열(금액 등)은
+    메모리에 남기지 않는다.
+    """
+
+    table: Dict[Tuple[str, int], str] = {}
+    text = Path(path).read_text(encoding="utf-8-sig")
+    reader = csv.DictReader(io.StringIO(text))
+    for row in reader:
+        corp = str(row.get("corp_code") or "").strip()
+        year = str(row.get("bsns_year") or "").strip()
+        code = str(row.get("class_code") or "").strip()
+        if not corp or not year.isdigit() or not code:
+            continue
+        table[(corp, int(year))] = code
+    return table
+
+
+def class_transition(
+    rows: Sequence[AuditRow],
+    v1_classes: Mapping[Tuple[str, int], str],
+) -> Dict[str, object]:
+    """v1 클래스 → v2 클래스 이동표. v1 ``P3`` 는 v2 ``P3a``·``P3b`` 로 갈린다.
+
+    * ``matrix``: ``{v1 클래스: {v2 클래스: 건수}}`` — v1 에 없고 v2 에만 있으면 ``NEW``.
+    * ``moved``: v1→v2 클래스가 바뀐 건 목록.
+    * ``resolved``: v1 불일치였는데 v2 불일치가 아닌 건(클래스 ``RESOLVED``).
+    """
+
+    transitions: Counter = Counter()
+    moved: List[Dict[str, object]] = []
+    current_keys = set()
+    for row in rows:
+        key = (row.sample.corp_code, int(row.sample.bsns_year))
+        current_keys.add(key)
+        before = v1_classes.get(key, "NEW")
+        after = row.finding.code
+        transitions[(before, after)] += 1
+        if before != "NEW" and before != after:
+            moved.append({"corp_code": key[0], "bsns_year": key[1], "v1": before, "v2": after})
+    resolved: List[Dict[str, object]] = []
+    resolved_by_class: Counter = Counter()
+    for (corp, year), code in sorted(v1_classes.items()):
+        if (corp, year) in current_keys:
+            continue
+        resolved.append({"corp_code": corp, "bsns_year": year, "v1": code, "v2": "RESOLVED"})
+        resolved_by_class[code] += 1
+    matrix: Dict[str, Dict[str, int]] = {}
+    for (before, after), count in sorted(transitions.items()):
+        matrix.setdefault(before, {})[after] = count
+    return {
+        "v1_rows": len(v1_classes),
+        "v2_rows": len(rows),
+        "moved_count": len(moved),
+        "resolved_count": len(resolved),
+        "matrix": matrix,
+        "resolved_by_class": dict(sorted(resolved_by_class.items())),
+        "moved": moved,
+        "resolved": resolved,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -1381,6 +1593,10 @@ def render_markdown(audit: Audit, *, samples: int = 5) -> str:
                 ["기간 매핑 결함(P5) 비율", _fmt_share(metrics["p5_ratio"]), "0건 (Pass)"],
                 ["fs 단일 기준(R3)", _fmt_share(metrics["r3_ratio"]), "≥ 99.5%"],
                 ["분모 무결성", _fmt_share(metrics["denominator_share"]), "≥ 85%"],
+                ["단위 배율 P3a(값 배율)", f"{metrics['p3a_count']:,}", "결함 — FAIL 대상"],
+                ["단위 배율 P3b(메타만 혼재)", f"{metrics['p3b_count']:,}", "KEEP_FLAGGED — FAIL 대상 아님"],
+                ["전년도 행 부재(PRIOR_YEAR_ABSENT, 불일치 건)", f"{metrics['prior_year_absent']:,}", "—"],
+                ["전년도 행 부재(비교 가능 표본)", f"{metrics['prior_year_absent_samples']:,}", "—"],
                 ["영업이익 TTM 불일치(R7)",
                  f"{metrics['op_ttm']['mismatch']:,}/{metrics['op_ttm']['checked']:,}",
                  "—"],
@@ -1477,7 +1693,12 @@ def render_markdown(audit: Audit, *, samples: int = 5) -> str:
     lines.append("## 13. 방법과 한계")
     lines.append("")
     lines.append("- 판정식·분류 순서는 무극이 설계 §3.2·§4.3 그대로입니다: "
-                 "`S0` → `P1` → `P3` → `R2` → `R1` → `U`.")
+                 "`S0` → `P1` → `P3a` → `P3b` → `R2` → `R1` → `U` "
+                 "(v2에서 `P3` 가 값 배율 `P3a` 와 메타 혼재 `P3b` 로 나뉘었다).")
+    lines.append("- `ttm-audit-v2`(Patch A): A1 분기 잔차(`residual_1..4`) · A2 `R1` 계정 정합"
+                 "(`ACCOUNT_SWITCH` 는 비교에서 건넌다) · A3 `P3a`(값 배율, 결함)/`P3b`(메타만 혼재, "
+                 "`KEEP_FLAGGED` — FAIL 대상 아님) · A4 전년도 적재(`PRIOR_YEAR_ABSENT`).")
+    lines.append("- `ttm-audit-v1` 과의 차이는 §14의 이동표로 함께 냅니다 — 문턱(0.5%)은 바꾸지 않았습니다.")
     lines.append("- `legacy`는 고치기 전 `single()`(연간 행의 당기 금액을 4분기로 씀)을 재현한 값입니다. "
                  "PR #12 보고의 126건이 이 측정이며, `fixed`가 고친 코드의 재측정값입니다.")
     lines.append("- 비교 조건: CFS 우선(없으면 OFS), 연간+4분기, **반기·3분기의 직접 분기 금액이 최소 하나**. "
@@ -1496,6 +1717,49 @@ def render_markdown(audit: Audit, *, samples: int = 5) -> str:
                  f"--tolerance {audit.tolerance:g}"
                  + (f" --years {','.join(str(y) for y in audit.years)}" if audit.years else "")
                  + "`")
+    lines.append("")
+
+    # -- 14. v1 대비 클래스 이동표 --------------------------------------
+    lines.append("## 14. v1 대비 클래스 이동표")
+    lines.append("")
+    diff = audit.class_diff()
+    if diff is None:
+        lines.append(
+            "- v1 케이스 CSV(`--v1-csv <ttm-audit-v1.csv>`)를 주지 않아 자리만 열어 둡니다. "
+            "주면 같은 입력의 v1 클래스와 v2 클래스를 대조해 이동표를 채웁니다."
+        )
+        lines.append("")
+        lines.extend(
+            _table(
+                ["v1 \\ v2", *[f"`{code}`" for code in A_CLASSES], "해소(RESOLVED)", "계"],
+                [["v1 클래스 (예: `P3`·`R1`·`U`)", "", "", "", "", "", "", "", "", ""]],
+            )
+        )
+    else:
+        matrix = diff["matrix"]  # type: ignore[index]
+        resolved_by = diff["resolved_by_class"]  # type: ignore[index]
+        v1_codes = sorted(set(matrix) - {"NEW"})
+        if "NEW" in matrix:
+            v1_codes.append("NEW")
+        rows_out = []
+        for before in v1_codes:
+            cells = matrix[before]
+            row_cells = [f"`{before}`"] + [f"{cells.get(code, 0):,}" for code in A_CLASSES]
+            resolved = resolved_by.get(before, 0)
+            total = sum(cells.values()) + resolved
+            row_cells += [f"{resolved:,}", f"{total:,}"]
+            rows_out.append(row_cells)
+        lines.extend(
+            _table(
+                ["v1 \\ v2", *[f"`{code}`" for code in A_CLASSES], "해소(RESOLVED)", "계"],
+                rows_out,
+            )
+        )
+        lines.append("")
+        lines.append(
+            f"- v1 {diff['v1_rows']:,}건 · v2 {diff['v2_rows']:,}건 · 클래스 이동 "
+            f"{diff['moved_count']:,}건 · 해소 {diff['resolved_count']:,}건"
+        )
     lines.append("")
     return "\n".join(lines)
 
@@ -1520,6 +1784,9 @@ CSV_HEADER: Tuple[str, ...] = (
     "rules_version", "as_of",
     # -- 감사용 추가 열(무극이 고정 열 뒤에 붙인다) --
     "legacy_delta", "legacy_mismatch_ratio", "detected_by", "value_policy",
+    # -- v2 추가 열(Patch A) — 기존 열 순서·의미 불변 --
+    "residual_1", "residual_2", "residual_3", "residual_4",
+    "account_switches", "prior_year_absent",
 )
 
 
@@ -1553,6 +1820,13 @@ def _csv_row(row: AuditRow, as_of: str) -> List[str]:
         _ratio_text(sample.legacy_ratio),
         row.finding.detected_by,
         row.finding.value_policy,
+    ])
+    cells.extend(
+        "" if value is None else f"{value:.4f}" for value in row.residuals()
+    )
+    cells.extend([
+        "; ".join(row.finding.account_switches),
+        "true" if row.prior_year_absent else "false",
     ])
     return cells
 
@@ -1618,6 +1892,15 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--root", default=None, help="저장 루트 (기본 kr-alpha-finder/data/_store)")
     parser.add_argument("--markets", default="KOSPI,KOSDAQ", help="쉼표 구분 시장. 'all'이면 전부")
     parser.add_argument("--years", default=None, help="쉼표 구분 사업연도 (기본 전체)")
+    parser.add_argument(
+        "--with-prior-year",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="--years 각 연도의 전년도를 함께 적재한다(기본 켬 — 전기 비교·R1 증거용). "
+             "--no-with-prior-year 로 끈다",
+    )
+    parser.add_argument("--v1-csv", default=None,
+                        help="v1 케이스 CSV(ttm-audit-v1.csv) — 주면 v1→v2 클래스 이동표를 채운다")
     parser.add_argument("--tolerance", type=float, default=TTM_TOLERANCE,
                         help=f"불일치 문턱 (기본 {TTM_TOLERANCE:g})")
     parser.add_argument("--harness-csv", default=None,
@@ -1662,8 +1945,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print(f"하네스 CSV를 읽지 못했다: {exc}", file=sys.stderr)
             return 2
 
+    v1_classes: Dict[Tuple[str, int], str] = {}
+    if args.v1_csv:
+        try:
+            v1_classes = load_v1_classes(args.v1_csv)
+        except OSError as exc:
+            print(f"v1 케이스 CSV를 읽지 못했다: {exc}", file=sys.stderr)
+            return 2
+
     store = SnapshotStore(root)
-    groups, market_by_corp, scan, unfiltered = scan_store(store, markets=markets, years=years)
+    groups, market_by_corp, scan, unfiltered = scan_store(
+        store, markets=markets, years=years, with_prior_year=bool(args.with_prior_year)
+    )
     if scan.partitions == 0:
         print(
             f"저장된 dart_fin 파티션이 없다: {root} "
@@ -1673,7 +1966,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
 
     as_of = args.as_of or datetime.now(KST).date().isoformat()
-    samples = build_samples(groups, market_by_corp, unfiltered)
+    samples = build_samples(groups, market_by_corp, unfiltered, years=years)
     rows = audit_samples(
         samples, groups=groups, tolerance=float(args.tolerance),
         harness=harness or None, harness_path=args.harness_csv or "",
@@ -1690,6 +1983,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         group_rows=groups,
         harness_rows=len(harness),
         harness_path=args.harness_csv or "",
+        v1_classes=v1_classes,
     )
 
     markdown = render_markdown(audit, samples=max(0, int(args.samples)))

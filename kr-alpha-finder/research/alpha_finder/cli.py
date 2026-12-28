@@ -18,17 +18,28 @@ from pathlib import Path
 from typing import Dict, List
 
 from .backtest import PipelineConfig, export_snapshot_csv, export_spec, run_pipeline, verify_invariance
+from .catalysts import catalyst_tags
 from .fixtures import T0, add_future_data, build_full_fixture
-from .report import NEW_CANDIDATE_GATE, write_report
+from .report import (
+    NEW_CANDIDATE_GATE,
+    PROVISIONAL_MODE,
+    REPORT_RULE_VERSION,
+    write_report,
+)
 from .scoring import AF_V2_BLOCK_WEIGHTS, RULE_VERSION, active_block_weights
 
 
 def draft_weekly_payload(result, gate: float = NEW_CANDIDATE_GATE) -> Dict:
-    """Turn a pipeline result into the weekly report payload (demo text)."""
+    """Turn a pipeline result into the weekly report payload (demo text).
+
+    v2 주간 리포트 — ``mode: PROVISIONAL`` (관찰 목록), ``allocatable: false``,
+    ``g0_passed: false``, 데이터 기준일 3종, 후보별 촉매 태그·함정 경고·결측 표시.
+    """
     rows = [r for r in result.snapshot.rows if r.score_total >= gate][:10]
     candidates: List[Dict] = []
     for row in rows:
         catalysts = result.catalysts.get(row.ticker, ())
+        tags = catalyst_tags(catalysts)
         hypothesis = catalysts[0].hypothesis if catalysts else "정량 점수 상위 — 가설 미작성"
         valuation = result.valuations.get(row.ticker)
         multiples = []
@@ -47,19 +58,30 @@ def draft_weekly_payload(result, gate: float = NEW_CANDIDATE_GATE) -> Dict:
             "score_total": row.score_total,
             "rank_change": "신규",
             "evidence": list(row.evidence),
+            "catalysts": tags,
+            "trap_warnings": [],
+            "missing_or_flags": list(row.flags),
         })
     focus = candidates[:5]
+    as_of = result.as_of.isoformat()
     return {
         "week": "2026-W49",
-        "as_of": result.as_of.isoformat(),
+        "as_of": as_of,
+        "as_of_price": as_of,
+        "as_of_disclosure": as_of,
+        "as_of_financial": as_of,
+        "mode": PROVISIONAL_MODE,
+        "allocatable": False,
+        "g0_passed": False,
         "snapshot_sha256": result.snapshot.sha256(),
-        "rule_version": RULE_VERSION,
+        "rule_version": REPORT_RULE_VERSION,
         "gate": gate,
         "universe": {
             "members": len(result.universe.members),
             "excluded": len(result.universe.excluded),
             "label": result.universe.config.label,
             "config_fingerprint": result.universe.config_fingerprint,
+            "funnel": result.universe.funnel(),
         },
         "new_candidates": candidates,
         "focus": focus,

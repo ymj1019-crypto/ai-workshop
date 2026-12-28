@@ -32,9 +32,12 @@ from data.ttm_diagnose import (
     NO_EXPLICIT_SINGLE,
     NO_FS_BASIS,
     NO_REV_ACCOUNT,
+    NULL,
     P1,
     P2,
     P3,
+    P3A,
+    P3B,
     P4,
     P5,
     QUARANTINE,
@@ -49,8 +52,10 @@ from data.ttm_diagnose import (
     af_g0_ttm_verdict,
     audit_samples,
     build_samples,
+    class_transition,
     fin_row_from_stored,
     load_harness,
+    load_v1_classes,
     main,
     render_csv,
     render_json,
@@ -177,9 +182,13 @@ def run(
     harness: dict[tuple[str, int], float] | None = None,
     tolerance: float = 0.005,
     years=None,
+    with_prior_year: bool = False,
+    v1_classes=None,
 ) -> Audit:
-    groups, markets, scan, best = scan_store(store, markets=("KOSPI", "KOSDAQ"), years=years)
-    samples = build_samples(groups, markets, best)
+    groups, markets, scan, best = scan_store(
+        store, markets=("KOSPI", "KOSDAQ"), years=years, with_prior_year=with_prior_year
+    )
+    samples = build_samples(groups, markets, best, years=years)
     rows = audit_samples(samples, groups=groups, tolerance=tolerance, harness=harness)
     return Audit(
         as_of="2026-12-09",
@@ -193,6 +202,7 @@ def run(
         group_rows=groups,
         harness_rows=len(harness or {}),
         harness_path="harness.csv" if harness else "",
+        v1_classes=v1_classes or {},
     )
 
 
@@ -430,20 +440,34 @@ def test_a_rounding_gap_within_the_display_unit_is_r2(store):
     assert row.finding.value_policy == "KEEP"
 
 
-def test_a_mixed_unit_is_p3(store):
+def test_a_mixed_unit_is_p3b_metadata_only(store):
+    # 실측 B — unit_mult만 2종이고 값 분포는 정상 → P3b, KEEP_FLAGGED(결함 아님).
     rows = year_rows(singles=restated_singles())
     rows[0] = make_row("11013", Q1, three_month=Q1, mult=1_000_000.0)
     write_rows(store, rows)
     row = only_row(run(store))
-    assert row.finding.code == P3
+    assert row.finding.code == P3B
+    assert row.finding.sub_reason == "unit_meta_mixed"
+    assert row.finding.value_policy == "KEEP_FLAGGED"
     assert "unit_mult" in row.finding.evidence
+    assert "값 분포 정상" in row.finding.evidence
 
 
-def test_a_scale_outlier_is_p3(store):
+def test_a_scale_outlier_is_p3a_value_scale(store):
+    # 실측 H — 값이 10³배 이상 어긋남 → P3a, NULL(결함).
     rows = year_rows(singles=restated_singles())
     rows[2] = make_row("11014", Q3, three_month=1.0e15)
     write_rows(store, rows)
-    assert only_row(run(store)).finding.code == P3
+    row = only_row(run(store))
+    assert row.finding.code == P3A
+    assert row.finding.sub_reason == "unit_scale"
+    assert row.finding.value_policy == NULL
+
+
+def test_p3b_is_not_a_defect_in_the_verdict():
+    # 결함 클래스는 P1·P3a·P4뿐이다 — P3b는 건수로만 병기된다.
+    assert af_g0_ttm_verdict(_inputs(p3=0, p3b=3)) == ("PASS", "모든 클래스·비율·분모·라벨 충족")
+    assert af_g0_ttm_verdict(_inputs(p3=1, p3b=0)) == ("FAIL", "코드 결함 클래스(P1·P3a·P4)가 남아 있다")
 
 
 def test_a_restatement_with_prior_year_evidence_is_r1(store):
@@ -500,7 +524,9 @@ def test_the_p1_value_policy_uses_the_annual_amount(store):
 
 def test_every_class_has_a_label_and_appears_in_the_taxonomy():
     assert set(CLASS_CODES) == set(CLASS_LABELS)
-    assert set(A_CLASSES) | set(B_CLASSES) | {P1, R1, R2, U, S0, P3} <= set(CLASS_CODES)
+    assert set(A_CLASSES) | set(B_CLASSES) | {P1, R1, R2, U, S0, P3A, P3B} <= set(CLASS_CODES)
+    assert P3A in A_CLASSES and P3B in A_CLASSES
+    assert P3A not in B_CLASSES and P3B not in B_CLASSES
 
 
 # ---------------------------------------------------------------------------
@@ -572,8 +598,8 @@ def test_the_verdict_passes_only_when_everything_is_measured_and_clean():
     "overrides,reason",
     [
         ({"s0": 1}, "측정 절차 불일치(S0) — 비율의 정의가 서지 않는다"),
-        ({"p1": 1}, "코드 결함 클래스(P1·P3·P4)가 남아 있다"),
-        ({"p3": 2}, "코드 결함 클래스(P1·P3·P4)가 남아 있다"),
+        ({"p1": 1}, "코드 결함 클래스(P1·P3a·P4)가 남아 있다"),
+        ({"p3": 2}, "코드 결함 클래스(P1·P3a·P4)가 남아 있다"),
         ({"rev_account_valid": 0.99}, "매출 계정이 아닌 값이 분모로 선택된다(P2)"),
         ({"unclassified": 6}, "미분류(U) 5건 초과 — 분류 축 추가 필요"),
         ({"ratio": 0.02}, "불일치 비율 1% 초과"),
@@ -813,7 +839,7 @@ def test_the_module_imports_no_network_client():
 def test_the_gate_rules_are_not_tuned_after_measurement():
     # 무극이 §3.1의 문턱·배수가 코드에 그대로 있어야 한다(사후 조정 금지).
     source = MODULE_SOURCE.read_text(encoding="utf-8")
-    assert 'RULES_VERSION = "ttm-audit-v1"' in source
+    assert 'RULES_VERSION = "ttm-audit-v2"' in source
     assert "ROUNDING_UNITS = 4" in source
     assert "TTM_TOLERANCE" in source      # 0.5%는 dart_fin에서 온다
 
@@ -843,3 +869,146 @@ def test_the_denominator_counts_years_that_have_an_annual_report(store):
     assert audit.incomparable() == {"NO_FOUR_QUARTERS": 1}
     # 분모 무결성 50% → FAIL (80% 미달)
     assert audit.verdict()[0] == "FAIL"
+
+
+# ---------------------------------------------------------------------------
+# Patch A (ttm-audit-v2) — 무극이 원인 조사 §4.2 테스트 1~6
+# ---------------------------------------------------------------------------
+
+def test_patch_a1_quarterly_residuals_localise_the_gap(store):
+    # 실측: 반기 3개월만 어긋난 합성 4행 → residual_2 ≠ 0, residual_3 = 0, residual_4 = 0
+    singles = {
+        "11013": Q1,
+        "11012": 1_250_000_000_000.0,      # 반기 누적 차이 1.2조 대비 +5e10
+        "11014": Q3 - HALF,
+        "11011": ANNUAL - Q3,
+    }
+    write_rows(store, year_rows(singles=singles))
+    audit = run(store)
+    sample = only_sample(audit)
+    assert sample.residuals["11013"] == pytest.approx(0.0)
+    assert sample.residuals["11012"] == pytest.approx(5e10)
+    assert sample.residuals["11014"] == pytest.approx(0.0)
+    assert sample.residuals["11011"] == pytest.approx(0.0)
+    row = only_row(audit)
+    data = row.as_dict()
+    assert data["residual_2"] == pytest.approx(5e10)
+    assert data["residual_3"] == pytest.approx(0.0)
+    assert data["residual_4"] == pytest.approx(0.0)
+    assert data["residuals"]["11012"] == pytest.approx(5e10)
+
+    import csv as _csv
+    import io as _io
+
+    text = render_csv(audit)
+    header, record = list(_csv.reader(_io.StringIO(text)))[:2]
+    cells = dict(zip(header, record))
+    assert float(cells["residual_2"]) == pytest.approx(5e10)
+    assert float(cells["residual_4"]) == pytest.approx(0.0)
+
+
+def test_patch_a2_account_switch_is_not_a_restatement(store):
+    # 실측 J 재현: 매출액 ↔ 영업수익 표기 변경. 전기 비교치가 달라도 R1 이 아니다.
+    write_rows(store, year_rows(year=2023, annual=4.0e12))          # FY2023 반기 매출액 2.2조
+    rows = year_rows(singles=restated_singles())
+    rows[1] = make_row("11012", HALF, three_month=1_200_000_000_000.0,
+                       nm="영업수익", frmtrm=1_100_000_000_000.0)
+    write_rows(store, rows)
+    audit = run(store)
+    row = next(r for r in audit.rows if r.sample.bsns_year == 2024)
+    assert row.finding.code == U                    # 거짓 R1 제거 → U
+    assert "전기 비교치" not in row.finding.evidence
+    assert any("계정 전환" in note for note in row.finding.account_switches)
+    assert "계정 전환" in render_csv(audit)
+
+
+def test_patch_a2_picks_the_same_account_and_ignores_the_other(store):
+    # 같은 보고서에 매출액·영업수익이 함께 있고 재작성은 없다 — 최신 선택 규칙으로 매출액을
+    # 골라 전기 비교치(2.2조)가 저장값(2.2조)과 일치한다. v1의 목록 첫 행 선택이면 거짓 R1.
+    write_rows(store, year_rows(year=2023, annual=4.0e12))
+    rows = year_rows(singles=restated_singles())
+    rows[1] = make_row("11012", HALF, three_month=1_200_000_000_000.0,
+                       nm="매출액", frmtrm=2_200_000_000_000.0)
+    rows.append(make_row("11012", HALF, three_month=1_200_000_000_000.0,
+                         nm="영업수익", frmtrm=1_100_000_000_000.0))
+    write_rows(store, rows)
+    audit = run(store)
+    row = next(r for r in audit.rows if r.sample.bsns_year == 2024)
+    assert row.finding.code == U
+    assert row.finding.account_switches == ()
+    assert "전기 비교치" not in row.finding.evidence
+
+
+def test_patch_a4_with_prior_year_loads_the_previous_year(store):
+    write_rows(store, year_rows(year=2023, annual=4.0e12))
+    write_rows(store, year_rows(singles=restated_singles()))
+    audit = run(store, years=(2024,), with_prior_year=True)
+    assert 2023 in audit.group_rows["00000001"]     # 전년도가 groups 에 적재
+    assert {s.bsns_year for s in audit.samples} == {2024}   # 표본은 감사 연도만
+    assert len(audit.rows) == 1
+    assert audit.rows[0].prior_year_absent is False
+    assert audit.metrics()["prior_year_absent"] == 0
+    assert audit.metrics()["prior_year_absent_samples"] == 0
+
+    without = run(store, years=(2024,), with_prior_year=False)
+    assert 2023 not in without.group_rows["00000001"]
+    assert without.rows[0].prior_year_absent is True
+    assert without.metrics()["prior_year_absent"] == 1
+    assert without.metrics()["prior_year_absent_samples"] == 1
+
+
+def test_patch_a6_same_input_twice_is_byte_identical(store, tmp_path):
+    write_rows(store, year_rows(singles=restated_singles()))
+    audit = run(store)
+    assert render_csv(audit) == render_csv(run(store))
+    out_a, out_b = tmp_path / "a", tmp_path / "b"
+    assert main(["--root", str(store.root), "--out-dir", str(out_a), "--as-of", "2026-12-09"]) == 0
+    assert main(["--root", str(store.root), "--out-dir", str(out_b), "--as-of", "2026-12-09"]) == 0
+    for name in ("ttm-audit-2026-12-09.csv", "ttm-audit-2026-12-09.json", "ttm-audit-2026-12-09.md"):
+        assert (out_a / name).read_bytes() == (out_b / name).read_bytes()
+
+
+def test_the_v1_csv_is_read_and_the_transition_table_is_rendered(tmp_path, store):
+    v1_path = tmp_path / "v1.csv"
+    v1_path.write_text(
+        "corp_code,bsns_year,class_code\n00000001,2023,P3\n00000001,2024,R1\n\n",
+        encoding="utf-8",
+    )
+    assert load_v1_classes(str(v1_path)) == {("00000001", 2023): "P3", ("00000001", 2024): "R1"}
+
+    write_rows(store, year_rows(singles=restated_singles()))
+    audit = run(store, v1_classes=load_v1_classes(str(v1_path)))
+    diff = audit.class_diff()
+    assert diff is not None
+    assert diff["matrix"]["R1"]["U"] == 1
+    assert diff["resolved_by_class"] == {"P3": 1}
+    assert diff["moved_count"] == 1 and diff["resolved_count"] == 1
+    text = render_markdown(audit)
+    assert "## 14. v1 대비 클래스 이동표" in text
+    assert "`R1`" in text and "해소(RESOLVED)" in text
+    payload = json.loads(render_json(audit))
+    assert payload["class_diff"]["v1_rows"] == 2
+
+
+def test_the_empty_markdown_template_has_a_class_diff_slot(store):
+    write_rows(store, year_rows())
+    text = render_markdown(run(store))
+    assert "## 14. v1 대비 클래스 이동표" in text
+    assert "--v1-csv" in text
+
+
+def test_cli_years_loads_the_prior_year_by_default(store, tmp_path):
+    write_rows(store, year_rows(year=2023, annual=4.0e12))
+    write_rows(store, year_rows(singles=restated_singles()))
+    out_on = tmp_path / "on"
+    assert main(["--root", str(store.root), "--years", "2024", "--out-dir", str(out_on),
+                 "--as-of", "2026-12-09"]) == 0
+    payload = json.loads((out_on / "ttm-audit-2026-12-09.json").read_text(encoding="utf-8"))
+    assert payload["years"] == [2024]
+    assert payload["metrics"]["prior_year_absent"] == 0      # 기본 켬
+
+    out_off = tmp_path / "off"
+    assert main(["--root", str(store.root), "--years", "2024", "--no-with-prior-year",
+                 "--out-dir", str(out_off), "--as-of", "2026-12-09"]) == 0
+    payload_off = json.loads((out_off / "ttm-audit-2026-12-09.json").read_text(encoding="utf-8"))
+    assert payload_off["metrics"]["prior_year_absent"] == 1
