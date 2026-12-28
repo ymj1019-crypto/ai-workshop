@@ -193,8 +193,15 @@ class Store:
         return rows
 
     def daily_totals(self, day: str) -> DailyTotals:
+        """당일 **매수 총액**(합산 캡 기준) — 매도는 더하지도 빼지도 않는다.
+
+        `side` 가 없거나 비면 매수로 센다(`sleeve.read_swing_exposure` 와 같은 규칙).
+        `count`·`labels` 는 매수·매도 주문 전체다.
+        """
         rows = [r for r in self.read_orders(day) if r.get("state") in SENT_STATES]
-        return DailyTotals(amount_krw=float(sum(float(r.get("amount_krw", 0) or 0) for r in rows)),
+        buy_amount = sum(float(r.get("amount_krw", 0) or 0) for r in rows
+                         if str(r.get("side") or "buy") == "buy")
+        return DailyTotals(amount_krw=float(buy_amount),
                            count=len(rows), labels=[str(r.get("label", "")) for r in rows])
 
     def symbol_totals(self, day: str, symbol: str) -> DailyTotals:
