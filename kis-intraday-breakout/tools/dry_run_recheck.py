@@ -34,6 +34,7 @@ CONFIG_EXAMPLE_PATH = TRACK_DIR / "config.example.json"
 ENV_EXAMPLE_PATH = TRACK_DIR / "env.example"
 GUARD_PATH = TRACK_DIR / "intraday" / "guard.py"
 TESTS_DIR = TRACK_DIR / "tests"
+RUNTIME_DIRS = (TRACK_DIR / "state", TRACK_DIR / "logs")
 
 MAX_TEST_WORKERS = 4
 DOCTOR_TIMEOUT_S = 20.0
@@ -48,6 +49,7 @@ STRIP_ENV_PREFIXES = ("KIS_", "INTRADAY_")
 STRIP_ENV_NAMES = ("MAX_PER_SYMBOL_KRW", "MAX_TOTAL_KRW")
 
 RAN_RE = re.compile(r"^Ran\s+(\d+)\s+tests?\s+in\s+", re.MULTILINE)
+SKIP_RE = re.compile(r"\bskipped=(\d+)")
 FAIL_RE = re.compile(r"^(FAIL|ERROR):\s+(.+?)\s*$", re.MULTILINE)
 
 
@@ -115,6 +117,17 @@ def _snapshot_integrity_targets() -> tuple[dict[str, str], list[str]]:
         except OSError as exc:
             errors.append(f"해시 계산 실패: {rel} ({exc})")
     return hashes, errors
+
+
+def _snapshot_runtime_dirs() -> dict[str, tuple[int, int]]:
+    """원본 state/·logs/ 의 파일별 (크기, 수정 시각). 내용은 읽지 않는다."""
+    snapshot: dict[str, tuple[int, int]] = {}
+    for base in RUNTIME_DIRS:
+        for path in base.rglob("*"):
+            if path.is_file():
+                stat = path.stat()
+                snapshot[path.relative_to(TRACK_DIR).as_posix()] = (stat.st_size, stat.st_mtime_ns)
+    return snapshot
 
 
 def _build_child_env(base_env: Mapping[str, str] | None = None) -> tuple[dict[str, str], int]:
@@ -310,7 +323,9 @@ def _check_runner_exit(
     base_env: dict[str, str],
     env_overrides: dict[str, str] | None = None,
     timeout_s: float,
+    expected_block: str | None = None,
 ) -> CheckResult:
+    """종료코드를 확인한다. `expected_block` 이 있으면 `[차단]` 줄에 그 사유가 있는지도 본다."""
     env = dict(base_env)
     if env_overrides:
         env.update(env_overrides)
@@ -324,11 +339,22 @@ def _check_runner_exit(
             elapsed_s=elapsed,
             tail=_tail_text(output),
         )
+    blocked_as_expected = expected_block is None or any(
+        "[차단]" in line and expected_block in line for line in output.splitlines())
+    if code == expected_code and not blocked_as_expected:
+        return CheckResult(
+            label=label,
+            passed=False,
+            summary=f"종료코드 {code} 는 맞지만 차단 사유 '{expected_block}' 문구가 없음",
+            elapsed_s=elapsed,
+            tail=_tail_text(output),
+        )
     if code == expected_code:
         return CheckResult(
             label=label,
             passed=True,
-            summary=f"종료코드 {code} (기대 {expected_code})",
+            summary=f"종료코드 {code} (기대 {expected_code})"
+                    + (f" · 차단 사유 '{expected_block}' 확인" if expected_block else ""),
             elapsed_s=elapsed,
         )
     return CheckResult(
@@ -358,22 +384,25 @@ def _run_one_test_file(test_file: Path, base_env: dict[str, str]) -> dict:
     code, output, err, elapsed = _run_subprocess(cmd, env=env, timeout_s=TEST_FILE_TIMEOUT_S)
     ran_matches = RAN_RE.findall(output)
     ran_count = int(ran_matches[-1]) if ran_matches else 0
+    skip_matches = SKIP_RE.findall(output)
+    skipped_count = int(skip_matches[-1]) if skip_matches else 0
     failed_names = [f"{kind}: {name}" for kind, name in FAIL_RE.findall(output)]
 
-    passed = err is None and code == 0 and ran_count >= 1
+    passed = err is None and code == 0 and ran_count > skipped_count
     reason = ""
     if err is not None:
         reason = err
     elif code != 0:
         reason = f"종료코드 {code}"
-    elif ran_count < 1:
-        reason = "실행된 테스트 0개"
+    elif ran_count <= skipped_count:
+        reason = f"실제로 실행된 테스트 0개(건너뜀 {skipped_count}개)"
 
     return {
         "file": test_file.name,
         "passed": passed,
         "code": code,
         "ran": ran_count,
+        "skipped": skipped_count,
         "failed_names": failed_names,
         "reason": reason,
         "elapsed_s": elapsed,
@@ -407,6 +436,7 @@ def _check_unit_tests(base_env: dict[str, str]) -> CheckResult:
                     "passed": False,
                     "code": None,
                     "ran": 0,
+                    "skipped": 0,
                     "failed_names": [],
                     "reason": f"실행 예외: {type(exc).__name__}: {exc}",
                     "elapsed_s": 0.0,
@@ -417,6 +447,7 @@ def _check_unit_tests(base_env: dict[str, str]) -> CheckResult:
     passed_files = sum(1 for item in results if item["passed"])
     total_files = len(results)
     total_ran = sum(item["ran"] for item in results)
+    total_skipped = sum(item["skipped"] for item in results)
     failed_items = [item for item in results if not item["passed"]]
 
     details: list[str] = []
@@ -431,7 +462,7 @@ def _check_unit_tests(base_env: dict[str, str]) -> CheckResult:
 
     elapsed = time.monotonic() - t0
     summary = (
-        f"파일 {passed_files}/{total_files} 통과, 총 테스트 {total_ran}개 실행 "
+        f"파일 {passed_files}/{total_files} 통과, 총 테스트 {total_ran}개 중 건너뜀 {total_skipped}개 "
         f"(병렬 {workers}개)"
     )
     if not failed_items:
@@ -493,6 +524,24 @@ def _check_integrity(
     )
 
 
+def _check_runtime_dirs(before: dict[str, tuple[int, int]]) -> CheckResult:
+    """(g) 점검 전후 원본 state/·logs/ 의 파일 목록·크기·수정 시각 비교."""
+    t0 = time.monotonic()
+    after = _snapshot_runtime_dirs()
+    issues = [f"파일 사라짐: {rel}" for rel in sorted(set(before) - set(after))]
+    issues += [f"파일 추가됨: {rel}" for rel in sorted(set(after) - set(before))]
+    issues += [f"파일 변경됨: {rel}" for rel in sorted(set(before) & set(after))
+               if before[rel] != after[rel]]
+    return CheckResult(
+        label="(g) 원본 state/·logs/ 무변경",
+        passed=not issues,
+        summary=(f"변경 {len(issues)}건 (다른 watch/scan 이 함께 돌고 있었는지 먼저 확인)" if issues
+                 else f"대상 {len(after)}개 파일 전후 동일"),
+        elapsed_s=time.monotonic() - t0,
+        details=issues,
+    )
+
+
 def _print_result(result: CheckResult) -> None:
     status = "PASS" if result.passed else "FAIL"
     print(f"[{status}] {result.label} - {result.summary} ({result.elapsed_s:.2f}s)")
@@ -517,6 +566,7 @@ def main() -> int:
     print(f"트랙 폴더: {TRACK_DIR}")
 
     before_hashes, before_errors = _snapshot_integrity_targets()
+    before_runtime = _snapshot_runtime_dirs()
     child_env, removed_env = _build_child_env()
     print(
         f"자식 환경 사본: DRY_RUN=true, ALLOW_LIVE=false, PYTHONUTF8=1, "
@@ -566,11 +616,12 @@ def main() -> int:
 
             # (c) 실주문 요청 차단 (전역 옵션 --live 는 서브커맨드 앞)
             blocked_cases = [
-                ("(c-1) --live doctor", ["--live", "doctor"], None),
-                ("(c-2) DRY_RUN=false doctor", ["doctor"], {"DRY_RUN": "false"}),
-                ("(c-3) ALLOW_LIVE=true doctor", ["doctor"], {"ALLOW_LIVE": "true"}),
+                ("(c-1) --live doctor", ["--live", "doctor"], None, "--live"),
+                ("(c-2) DRY_RUN=false doctor", ["doctor"], {"DRY_RUN": "false"}, "DRY_RUN=false"),
+                ("(c-3) ALLOW_LIVE=true doctor", ["doctor"], {"ALLOW_LIVE": "true"},
+                 "ALLOW_LIVE=true"),
             ]
-            for label, args, overrides in blocked_cases:
+            for label, args, overrides, expected_block in blocked_cases:
                 res = _check_runner_exit(
                     label,
                     args,
@@ -579,6 +630,7 @@ def main() -> int:
                     base_env=child_env,
                     env_overrides=overrides,
                     timeout_s=DOCTOR_TIMEOUT_S,
+                    expected_block=expected_block,
                 )
                 results.append(res)
                 _print_result(res)
@@ -624,6 +676,11 @@ def main() -> int:
     r_int = _check_integrity(before_hashes, before_errors)
     results.append(r_int)
     _print_result(r_int)
+
+    # (g) 원본 state/·logs/ 무변경
+    r_runtime = _check_runtime_dirs(before_runtime)
+    results.append(r_runtime)
+    _print_result(r_runtime)
 
     passed_count = sum(1 for r in results if r.passed)
     failed_count = len(results) - passed_count
