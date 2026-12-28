@@ -92,7 +92,7 @@ python kis-intraday-breakout/tools/dry_run_recheck.py
 
 - **병합 전 표본**과 **병합 후 표본**을 같은 승률·손익·예산 차단 집계에 섞지 않는다.
 - 각 표본 묶음에 다음 메타데이터를 함께 남긴다.
-  - `cap_basis`: `buy_sell_sum`(수정 전, 매수+매도 합산) / `daily_buy_total`(수정 후, 당일 매수 총액)
+  - `cap_basis`: `buy_sell_sum`(수정 전, 매수+매도 합산) / `daily_buy_total`(수정 후, 종목별·합산 한도 모두 당일 매수 총액)
   - 기준 커밋 SHA 및 병합 구분 (`합산 캡 수정 전` / `합산 캡 수정 후`)
   - 수집 기간(날짜 범위) 및 `universe.mode` (`static` / `scanner` / `fixed_watch_symbols`)
   - `swing_exposure_strict` 값(기본 `true`, fail-closed) 및 `shared_lock_dir` 위치(기본 `state`, 자기 폴더)
