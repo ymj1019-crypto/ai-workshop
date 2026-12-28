@@ -162,6 +162,9 @@ class SimulatedRehearsalTest(TempCase):
         payload = json.loads(json.dumps(self.result.to_dict(), ensure_ascii=False))
         self.assertEqual(len(payload["days"]), 3)
         self.assertIn("totals", payload)
+        for day in payload["days"]:
+            for context in day["context"].values():
+                self.assertEqual(context["prev_close_check"]["cross_check"], "NOT_APPLICABLE")
 
 
 class NoLookaheadTest(TempCase):

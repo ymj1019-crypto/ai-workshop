@@ -208,6 +208,8 @@ class PrevCloseCheck:
     secondary_source: str = ""
     tolerance_pct: float = DEFAULT_PREV_CLOSE_TOLERANCE_PCT
     diff_pct: float = 0.0
+    cross_check: str = "NOT_APPLICABLE"
+    secondary_date: str = ""
 
     @property
     def conflict(self) -> bool:
@@ -224,6 +226,7 @@ class PrevCloseCheck:
         return {"date": self.date, "prev_close": self.prev_close, "source": self.source,
                 "agreement": self.agreement, "primary_close": self.primary_close,
                 "primary_source": self.primary_source,
+                "cross_check": self.cross_check, "secondary_date": self.secondary_date,
                 "secondary_close": self.secondary_close,
                 "secondary_source": self.secondary_source,
                 "tolerance_pct": self.tolerance_pct, "diff_pct": round(self.diff_pct, 3),
@@ -251,14 +254,15 @@ def resolve_prev_close(primary_rows: Iterable[Mapping[str, object]],
     | 두 소스가 오차 밖 | `mismatch` (진입 차단) | **둘 중 낮은 값**(등락률을 크게 봐 상한을 엄격히) |
     | 한 소스만 있거나 부 소스의 마지막 확정일이 더 오래됨 | `single_source` | 확인된 값(둘 다 있으면 주 소스) |
     | 없음 | `missing` | 0 (등락률 계산 불가 → 진입 차단) |
+
+    부 소스가 없는 단일 소스 경로는 None 을 전달한다. 대조 예정이지만 조회값이 없으면 빈 목록을 전달한다.
     """
     day = as_date(date)
     primary_day, primary = _prev_close_from(primary_rows or [], day)
     secondary_day, secondary = _prev_close_from(secondary_rows or [], day)
-    if secondary_day < primary_day:
-        secondary = 0.0
+    stale = secondary > 0 and secondary_day < primary_day
     tolerance = max(0.0, float(tolerance_pct))
-    if primary > 0 and secondary > 0:
+    if primary > 0 and secondary > 0 and not stale:
         base = min(primary, secondary)
         diff = abs(primary - secondary) / base * 100.0 if base > 0 else 0.0
         if diff <= tolerance + 1e-9:
@@ -266,21 +270,35 @@ def resolve_prev_close(primary_rows: Iterable[Mapping[str, object]],
                                   agreement="ok", primary_close=primary,
                                   primary_source=primary_source,
                                   secondary_close=secondary, secondary_source=secondary_source,
-                                  tolerance_pct=tolerance, diff_pct=diff)
+                                  tolerance_pct=tolerance, diff_pct=diff,
+                                  cross_check="PRIMARY_STALE" if secondary_day > primary_day else "OK",
+                                  secondary_date=secondary_day)
         return PrevCloseCheck(date=day, prev_close=min(primary, secondary),
                               source=f"{primary_source}|min", agreement="mismatch",
                               primary_close=primary, primary_source=primary_source,
                               secondary_close=secondary, secondary_source=secondary_source,
-                              tolerance_pct=tolerance, diff_pct=diff)
+                              tolerance_pct=tolerance, diff_pct=diff,
+                              cross_check="MISMATCH", secondary_date=secondary_day)
+    cross_check = "NOT_APPLICABLE"
+    if secondary_rows is not None:
+        if primary <= 0:
+            cross_check = "PRIMARY_MISSING"
+        else:
+            cross_check = "SKIPPED_STALE" if stale else "SKIPPED_MISSING"
     if primary > 0:
         return PrevCloseCheck(date=day, prev_close=primary, source=primary_source,
                               agreement="single_source", primary_close=primary,
-                              primary_source=primary_source, tolerance_pct=tolerance)
+                              primary_source=primary_source, tolerance_pct=tolerance,
+                              cross_check=cross_check, secondary_date=secondary_day,
+                              secondary_close=secondary,
+                              secondary_source=secondary_source if secondary_day else "")
     if secondary > 0:
         return PrevCloseCheck(date=day, prev_close=secondary, source=secondary_source,
                               agreement="single_source", secondary_close=secondary,
-                              secondary_source=secondary_source, tolerance_pct=tolerance)
-    return PrevCloseCheck(date=day, agreement="missing", tolerance_pct=tolerance)
+                              secondary_source=secondary_source, tolerance_pct=tolerance,
+                              cross_check=cross_check, secondary_date=secondary_day)
+    return PrevCloseCheck(date=day, agreement="missing", tolerance_pct=tolerance,
+                          cross_check=cross_check)
 
 
 # ---------------------------------------------------------------- 그날의 게이트 묶음

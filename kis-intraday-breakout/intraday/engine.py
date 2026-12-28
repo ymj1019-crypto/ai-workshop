@@ -29,7 +29,7 @@ from .entry import EntryContext, EntryDecision, Failure, evaluate as evaluate_en
 from .errors import DuplicateBlocked
 from .exit_rules import (ExitDecision, ExitMarket, Position, advance, apply_exit,
                          evaluate_exit, new_position)
-from .gates import DayGates
+from .gates import BUCKET_NORMAL, BUCKET_UNVERIFIED, DayGates
 from .limits import CircuitBreaker
 from .sleeve import Budget, acquire_shared_lock, compute_budget, read_swing_exposure, lock_key
 from .state import Store
@@ -37,7 +37,7 @@ from .ticks import tick_size
 
 SHADOW_STATE = "filled"       # 모의 체결 표시(실주문 아님)
 BAN_CODE = "F1"              # 당일 +10% 초과 — 그날 영구 금지
-SOURCE_CONFLICT_CODE = "D1"  # 전일 종가 소스 불일치 — 보수 판정으로 진입 차단
+SOURCE_CONFLICT_CODE = "D1"  # 전일 종가 불일치 또는 실전 설정에서 대조 생략
 
 
 @dataclass(frozen=True)
@@ -60,6 +60,17 @@ class DayContext:
     prev_close_alt: float = 0.0            # 대조 소스의 전일 종가
     prev_close_agreement: str = ""         # ok | mismatch | single_source | missing
     prev_close_conflict: bool = False      # 불일치 → 진입 차단(D1)
+    cross_check: str = "NOT_APPLICABLE"
+    prev_close_alt_date: str = ""
+
+    def cross_check_tags(self) -> dict:
+        """대조 상태와 부 소스 값. 대조하지 못한 표본은 정상 표본에서 분리한다."""
+        tags = {"cross_check": self.cross_check, "prev_close_alt": self.prev_close_alt,
+                "prev_close_alt_date": self.prev_close_alt_date}
+        if (self.cross_check.startswith(("SKIPPED_", "PRIMARY_")) and self.gates is not None
+                and self.gates.sample_bucket == BUCKET_NORMAL):
+            tags["sample_bucket"] = BUCKET_UNVERIFIED
+        return tags
 
     def to_dict(self) -> dict:
         payload = {"symbol": self.symbol, "date": self.date, "prev_close": self.prev_close,
@@ -67,9 +78,10 @@ class DayContext:
                    "avg_turnover_20": round(self.avg_turnover_20), "ma5": round(self.ma5, 2),
                    "day_open": self.day_open,
                    "prev_close_source": self.prev_close_source,
-                   "prev_close_alt": self.prev_close_alt,
-                   "prev_close_agreement": self.prev_close_agreement}
+                   "prev_close_agreement": self.prev_close_agreement,
+                   **self.cross_check_tags()}
         payload.update(self.gates.tags() if self.gates is not None else {})
+        payload.update(self.cross_check_tags())
         return payload
 
 
@@ -181,11 +193,14 @@ class Engine:
 
     # ------------------------------------------------------------ 게이트·금지 기록
     def _tags(self, symbol: str) -> dict:
-        """그 종목·그날의 게이트 태그(시장 필터·블랙아웃·표본 분류). 게이트가 없으면 빈 dict."""
+        """그 종목·그날의 게이트와 전일 종가 대조 태그."""
         runtime = self.runtimes.get(str(symbol))
-        if runtime is None or runtime.context is None or runtime.context.gates is None:
+        if runtime is None or runtime.context is None:
             return {}
-        return runtime.context.gates.tags()
+        ctx = runtime.context
+        tags = ctx.gates.tags() if ctx.gates is not None else {}
+        tags.update(ctx.cross_check_tags())
+        return tags
 
     def _record_ban(self, symbol: str, *, hhmm: int, price: float, prev_close: float,
                     change_pct: float, source: str) -> dict:
@@ -268,7 +283,7 @@ class Engine:
 
         * `F1` — 한 번 +10% 를 넘으면 그 종목은 그날 영구 금지. 나중에 가격이 내려와
           등락률이 다시 +10% 아래가 되어도 풀리지 않는다(파일에 남아 재시작해도 이어진다).
-        * `D1` — 전일 종가 소스 불일치(KIS vs 네이버 > 허용 오차). 보수 판정으로 진입 차단.
+        * `D1` — 전일 종가 소스 불일치, KIS 종가 누락·지연, 실전 설정의 대조 생략 시 진입 차단.
         """
         extra: list[Failure] = []
         ban = self.bans.get(str(symbol))
@@ -282,6 +297,12 @@ class Engine:
                 code=SOURCE_CONFLICT_CODE, kind="ban",
                 detail=(f"전일 종가 소스 불일치({ctx.prev_close_source} {ctx.prev_close:,.0f} vs "
                         f"{ctx.prev_close_alt:,.0f}) — 보수 판정으로 진입 차단")))
+        elif ctx.cross_check.startswith("PRIMARY_"):
+            extra.append(Failure(code=SOURCE_CONFLICT_CODE, kind="ban",
+                                 detail=f"KIS 전일 종가 누락 또는 지연({ctx.cross_check}) — 진입 차단"))
+        elif ctx.cross_check.startswith("SKIPPED_") and (not self.cfg.dry_run or self.cfg.allow_live):
+            extra.append(Failure(code=SOURCE_CONFLICT_CODE, kind="ban",
+                                 detail=f"전일 종가 대조 생략({ctx.cross_check}) — 실전 설정 진입 차단"))
         if not extra:
             return decision
         known = set(decision.codes())
@@ -459,7 +480,7 @@ class Engine:
         return dict(self.positions)
 
     def summary(self) -> dict:
-        gates = {symbol: runtime.context.gates.to_dict()
+        gates = {symbol: {**runtime.context.gates.to_dict(), **runtime.context.cross_check_tags()}
                  for symbol, runtime in self.runtimes.items()
                  if runtime.context is not None and runtime.context.gates is not None}
         return {"day": self.day, "circuit": self.circuit.summary(self.cfg),

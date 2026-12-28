@@ -169,6 +169,7 @@ class PrevCloseSourceTest(unittest.TestCase):
         self.assertEqual(check.agreement, "ok")
         self.assertEqual(check.prev_close, 67_500.0)       # 주 소스(KIS) 값
         self.assertFalse(check.conflict)
+        self.assertEqual(check.cross_check, "OK")
 
     def test_mismatch_uses_lower_value_and_flags_conflict(self):
         """12/14 리허설 사례 — 네이버 68,900 vs 실제 67,500(2.1% 차)."""
@@ -176,6 +177,7 @@ class PrevCloseSourceTest(unittest.TestCase):
         self.assertEqual(check.agreement, "mismatch")
         self.assertTrue(check.conflict)
         self.assertTrue(check.conservative)
+        self.assertEqual(check.cross_check, "MISMATCH")
         self.assertEqual(check.prev_close, 67_500.0)       # 낮은 값 = 등락률을 크게 본다
         self.assertGreater(check.diff_pct, 2.0)
 
@@ -191,6 +193,7 @@ class PrevCloseSourceTest(unittest.TestCase):
         self.assertEqual(check.agreement, "single_source")
         self.assertEqual(check.prev_close, 67_500.0)
         self.assertFalse(check.conflict)
+        self.assertEqual(check.cross_check, "SKIPPED_MISSING")
 
     def test_older_secondary_is_ignored_even_with_a_today_row(self):
         cross = [{"date": "20261210", "close": 72_300},
@@ -198,8 +201,17 @@ class PrevCloseSourceTest(unittest.TestCase):
         check = resolve_prev_close(self.PRIMARY, cross, "20261214")
         self.assertEqual(check.agreement, "single_source")
         self.assertEqual(check.prev_close, 67_500)
-        self.assertEqual(check.secondary_close, 0)
+        record = check.to_dict()
+        self.assertEqual(record["cross_check"], "SKIPPED_STALE")
+        self.assertEqual(record["secondary_date"], "2026-12-10")
+        self.assertEqual(record["secondary_close"], 72_300)
         self.assertFalse(check.conflict)
+
+    def test_single_source_without_cross_check(self):
+        check = resolve_prev_close(self.SECONDARY, None, "2026-12-14",
+                                   primary_source="naver")
+        self.assertEqual(check.agreement, "single_source")
+        self.assertEqual(check.cross_check, "NOT_APPLICABLE")
 
     def test_newer_secondary_is_still_compared(self):
         cross = [{"date": "2026-12-12", "close": 68_900}]
@@ -208,16 +220,23 @@ class PrevCloseSourceTest(unittest.TestCase):
         self.assertEqual(check.secondary_close, 68_900)
         self.assertTrue(check.conflict)
 
+    def test_newer_secondary_with_same_price_marks_primary_stale(self):
+        cross = [{"date": "2026-12-12", "close": 67_500}]
+        check = resolve_prev_close(self.PRIMARY, cross, "2026-12-14")
+        self.assertEqual(check.cross_check, "PRIMARY_STALE")
+
     def test_secondary_only(self):
         check = resolve_prev_close([], self.SECONDARY, "2026-12-14",
                                    primary_source="kis", secondary_source="naver")
         self.assertEqual(check.agreement, "single_source")
         self.assertEqual(check.source, "naver")
+        self.assertEqual(check.cross_check, "PRIMARY_MISSING")
         self.assertEqual(check.prev_close, 68_900.0)
 
     def test_missing_both(self):
         check = resolve_prev_close([], [], "2026-12-14")
         self.assertEqual(check.agreement, "missing")
+        self.assertEqual(check.cross_check, "PRIMARY_MISSING")
         self.assertEqual(check.prev_close, 0.0)
 
     def test_tolerance_is_configurable(self):

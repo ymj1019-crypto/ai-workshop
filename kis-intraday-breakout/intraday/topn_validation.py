@@ -289,7 +289,7 @@ def _simulate_day(cfg: Config, samples: Mapping[str, SymbolSample], date: str,
             avg_turnover_20=stats.avg_turnover_20, ma5=stats.ma5, day_open=day_open,
             gates=symbol_gates, prev_close_source=check.source or "verified_daily",
             prev_close_alt=check.secondary_close, prev_close_agreement=check.agreement,
-            prev_close_conflict=check.conflict)
+            prev_close_conflict=check.conflict, cross_check=check.cross_check)
         runtimes[symbol] = _Runtime(symbol=symbol, context=context, day_open=day_open)
         streams.extend((int(bar.hhmm), symbol, bar) for bar in bars)
     if not runtimes:

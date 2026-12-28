@@ -222,7 +222,10 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
         stats = daily_stats(rows, day)
         bars = feed.minute_bars(symbol)
         quote = feed.quote(symbol)
-        cross = getattr(feed, "cross_daily", lambda _symbol: [])(symbol)
+        cross = (
+            None if primary_source == "naver"
+            else getattr(feed, "cross_daily", lambda _symbol: None)(symbol)
+        )
         check = resolve_prev_close(rows, cross, day,
                                    tolerance_pct=cfg.gates.prev_close_tolerance_pct,
                                    primary_source=primary_source or "kis",
@@ -249,7 +252,8 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
             gates=symbol_gates, prev_close_source=check.source or primary_source,
             prev_close_alt=check.secondary_close,
             prev_close_agreement=check.agreement,
-            prev_close_conflict=check.conflict)
+            prev_close_conflict=check.conflict, cross_check=check.cross_check,
+            prev_close_alt_date=check.secondary_date)
     return contexts
 
 
