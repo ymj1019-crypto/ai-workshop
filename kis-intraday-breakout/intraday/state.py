@@ -16,6 +16,7 @@ v0 는 섀도이므로 여기서 만드는 `state="sent"` 는 **모의 체결**�
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 from contextlib import contextmanager
@@ -37,6 +38,19 @@ from .exit_rules import Position
 from .limits import CircuitBreaker
 
 SENT_STATES = ("accepted", "sent", "filled")
+
+
+def is_buy_side(side) -> bool:
+    """`sell` 이 분명할 때만 매도로 본다. 없거나 모르는 값은 매수로 세어 한도를 보수적으로 잡는다."""
+    return str(side or "").strip().lower() != "sell"
+
+
+def order_amount_krw(row: dict) -> float:
+    """장부 한 줄의 금액. 음수·비유한 값은 한도를 되살릴 수 있어 `ValueError` 로 거부한다."""
+    amount = float(row.get("amount_krw", 0) or 0)
+    if not math.isfinite(amount) or amount < 0:
+        raise ValueError(f"장부 금액이 비정상입니다: amount_krw={row.get('amount_krw')!r}")
+    return amount
 
 
 @dataclass
@@ -195,13 +209,12 @@ class Store:
     def daily_totals(self, day: str) -> DailyTotals:
         """당일 **매수 총액**(합산 캡 기준) — 매도는 더하지도 빼지도 않는다.
 
-        `side` 가 없거나 비면 매수로 센다(`sleeve.read_swing_exposure` 와 같은 규칙).
+        `side` 가 `sell` 이 아니면 매수로 센다(`sleeve.read_swing_exposure` 와 같은 규칙).
         `count`·`labels` 는 매수·매도 주문 전체다.
         """
         rows = [r for r in self.read_orders(day) if r.get("state") in SENT_STATES]
-        buy_amount = sum(float(r.get("amount_krw", 0) or 0) for r in rows
-                         if str(r.get("side") or "buy") == "buy")
-        return DailyTotals(amount_krw=float(buy_amount),
+        amounts = [(is_buy_side(r.get("side")), order_amount_krw(r)) for r in rows]
+        return DailyTotals(amount_krw=float(sum(amount for buy, amount in amounts if buy)),
                            count=len(rows), labels=[str(r.get("label", "")) for r in rows])
 
     def symbol_totals(self, day: str, symbol: str) -> DailyTotals:

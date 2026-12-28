@@ -66,6 +66,16 @@ class StoreTest(TempCase):
                                       "amount_krw": 50_000})
         self.assertEqual(self.store.daily_totals(DAY).amount_krw, 150_000)
 
+    def test_journal_only_clear_sell_is_excluded(self):
+        for side in (" SELL ", "Sell", "sell"):
+            self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                          "amount_krw": 100_000})
+        self.assertEqual(self.store.daily_totals(DAY).amount_krw, 0)
+        for side in ("BUY", " buy ", "매수", None):
+            self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                          "amount_krw": 100_000})
+        self.assertEqual(self.store.daily_totals(DAY).amount_krw, 400_000)
+
     def test_journal_missing_day(self):
         self.assertEqual(self.store.read_orders("2026-01-01"), [])
 
@@ -241,6 +251,28 @@ class ExposureTest(TempCase):
         self.assertEqual(budget.per_symbol_left, 400_000)
         self.assertEqual(budget.total_left, 0)
         self.assertEqual(budget.budget_krw, 0)
+
+    def test_invalid_own_amount_blocks_new_entry(self):
+        for index, (side, amount) in enumerate((
+                ("buy", -400_000), ("sell", -400_000), ("buy", float("nan")),
+                ("buy", float("inf")), ("buy", "abc"))):
+            with self.subTest(side=side, amount=amount):
+                store = Store(self.tmp / f"own-{index}").ensure()
+                store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                         "amount_krw": amount})
+                with self.assertRaises(ValueError):
+                    store.daily_totals(DAY)
+                budget = compute_budget(self.cfg, "468530", DAY, store)
+                self.assertTrue(budget.blocked)
+                self.assertEqual(budget.blocked_reason, "own_journal_invalid")
+                self.assertEqual(budget.budget_krw, 0)
+
+    def test_swing_journal_side_is_normalized(self):
+        rows = [{"symbol": "468530", "state": "filled", "side": side, "amount_krw": 100_000}
+                for side in ("BUY", " buy ", "SELL")]
+        (self.swing / f"orders-{DAY}.jsonl").write_text(
+            "\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+        self.assertEqual(read_swing_exposure(self.swing, ("468530",), DAY).total, 200_000)
 
     def test_corrupt_position_is_warning(self):
         (self.swing / "position-468530.json").write_text("{bad json", encoding="utf-8")
