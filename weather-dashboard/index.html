@@ -33,6 +33,7 @@
   --bar-warm:#E7A27C;
   --nav:rgba(255,255,255,.94);
   --ic-sun:#F2A53B; --ic-cloud:#DDE5EE; --ic-cloud2:#C7D3E0; --ic-rain:#3182F6; --ic-snow:#6E9FE8;
+  --nl-cloud-a:#F8FAFC; --nl-cloud-b:#B4C4D8; --nl-cloud-stroke:#94A3B8; --nl-sun:#F59E0B; --nl-rain:#2563EB; --nl-snow:#0284C7; --nl-thunder:#D97706;
   --rain-fill:#BFD9FA; --rain-fill-2:#DCEAFC; --rain-line:#6FA6EE; --gauge-bg:#F4F8FD;
   --map-bg:#E7ECF1; --map-land:#F3F5F7; --map-river:#D8E6F5; --map-park:#E3EBDD; --map-road:#E0E5EA; --map-label:#8A94A0;
   --band:rgba(91,134,214,.15);
@@ -60,6 +61,7 @@ html[data-theme="dark"]{
   --bar-warm:#B9734F;
   --nav:rgba(17,19,24,.92);
   --ic-sun:#E3A34A; --ic-cloud:#3A4250; --ic-cloud2:#4B5566; --ic-rain:#5B9BF8; --ic-snow:#8AB3F0;
+  --nl-cloud-a:#E4EBF4; --nl-cloud-b:#8CA0BA; --nl-cloud-stroke:#CBD5E1; --nl-sun:#FBBF24; --nl-rain:#60A5FA; --nl-snow:#7DD3FC; --nl-thunder:#FBBF24;
   --rain-fill:#24466F; --rain-fill-2:#1A3350; --rain-line:#5B9BF8; --gauge-bg:#141C28;
   --map-bg:#0F141A; --map-land:#161B22; --map-river:#1B2B3D; --map-park:#1A2620; --map-road:#212832; --map-label:#6E7885;
   --band:rgba(127,165,234,.20);
@@ -614,25 +616,18 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
 .nat-map-card{position:relative;flex:0 0 auto;height:310px;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--map-bg)}
 .nat-map-card canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .nat-badges{position:absolute;inset:0;pointer-events:none}
-.nat-badge{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;margin:0;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.10);-webkit-tap-highlight-color:transparent;overflow:visible}
-.nat-badge .b-row{display:flex;align-items:center;justify-content:center}
-.nat-badge .b-ico{display:block;flex:0 0 auto}
-.nat-badge .b-temp{display:block;font-weight:700;white-space:nowrap;letter-spacing:-0.01em}
-.nat-badge .b-name{display:block;font-weight:600;white-space:nowrap;letter-spacing:-0.01em;color:var(--ink2)}
-.nat-badge.sel{background:var(--ink);border-color:var(--ink);color:var(--bg)}
-.nat-badge.sel .b-name{color:var(--bg);opacity:.85}
-/* v2.4.6 전국 탭 가시성: 날씨 아이콘 팔레트·뱃지 테두리/그림자·온도 텍스트 (전국 뷰에만 적용) */
-#view-national{--ic-sun:#F59E0B;--ic-cloud:#64748B;--ic-cloud2:#475569;--ic-rain:#2563EB;--ic-snow:#0369A1;--nat-temp:#0F172A;--nat-name:#334155;--nat-border:#94A3B8;--nat-badge-shadow:0 2px 6px rgba(15,23,42,.22),0 1px 2px rgba(15,23,42,.14);--nat-day-dim:.5;--nat-day-dim-f:.55}
-html[data-theme="dark"] #view-national{--ic-sun:#FBBF24;--ic-cloud:#94A3B8;--ic-cloud2:#CBD5E1;--ic-rain:#60A5FA;--ic-snow:#7DD3FC;--nat-temp:#F8FAFC;--nat-name:#CBD5E1;--nat-border:#64748B;--nat-badge-shadow:0 2px 7px rgba(0,0,0,.5);--nat-day-dim:.68;--nat-day-dim-f:.8}
-#view-national .nat-badge{border-color:var(--nat-border);box-shadow:var(--nat-badge-shadow)}
-#view-national .nat-badge .b-temp{font-weight:800;color:var(--nat-temp)}
-#view-national .nat-badge .b-name{color:var(--nat-name)}
-#view-national .nat-badge.sel{background:#0F172A;border-color:#0F172A;color:#FFFFFF;box-shadow:0 3px 10px rgba(15,23,42,.35);--ic-sun:#FFFFFF;--ic-cloud:#FFFFFF;--ic-cloud2:#FFFFFF;--ic-rain:#FFFFFF;--ic-snow:#FFFFFF}
-#view-national .nat-badge.sel .b-temp{color:#FFFFFF}
-#view-national .nat-badge.sel .b-name{color:#FFFFFF;opacity:.9}
-html[data-theme="dark"] #view-national .nat-badge.sel{background:var(--ink);border-color:var(--ink);color:var(--bg);box-shadow:0 3px 10px rgba(0,0,0,.6);--ic-sun:var(--bg);--ic-cloud:var(--bg);--ic-cloud2:var(--bg);--ic-rain:var(--bg);--ic-snow:var(--bg)}
-html[data-theme="dark"] #view-national .nat-badge.sel .b-temp{color:var(--bg)}
-html[data-theme="dark"] #view-national .nat-badge.sel .b-name{color:var(--bg);opacity:.9}
+/* v2.4.8 전국 탭 원기날씨풍: 어두운 반투명 세로 카드 [도시명] / [큰 날씨 아이콘] / [온도] + 흰 구름 */
+.nat-badge{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;margin:0;background:rgba(30,41,59,.80);border:1px solid rgba(255,255,255,.20);color:#FFFFFF;cursor:pointer;white-space:nowrap;box-shadow:0 6px 14px rgba(15,23,42,.30),0 1px 3px rgba(15,23,42,.24);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);-webkit-tap-highlight-color:transparent;overflow:visible}
+.nat-badge .b-ico{display:block;flex:0 0 auto;overflow:visible}
+.nat-badge .b-temp{display:block;font-weight:800;white-space:nowrap;letter-spacing:-0.01em;color:#FFFFFF}
+.nat-badge .b-name{display:block;font-weight:600;white-space:nowrap;letter-spacing:-0.01em;color:rgba(248,250,252,.88)}
+.nat-badge.sel{background:rgba(2,6,23,.93);border-color:#38BDF8;box-shadow:0 0 0 1.5px #38BDF8,0 8px 18px rgba(15,23,42,.42)}
+.nat-badge.sel .b-name{color:#FFFFFF;opacity:.95}
+html[data-theme="dark"] .nat-badge{background:rgba(15,23,42,.84);border-color:rgba(255,255,255,.22);box-shadow:0 6px 16px rgba(0,0,0,.55),0 1px 3px rgba(0,0,0,.4)}
+html[data-theme="dark"] .nat-badge.sel{background:rgba(2,6,23,.95);border-color:#7DD3FC;box-shadow:0 0 0 1.5px #7DD3FC,0 8px 18px rgba(0,0,0,.6)}
+/* 날짜 선택일 강조(비선택은 연하게) — 아이콘은 전국 전용 그라데이션 심볼(#i-nb-* / #i-nl-*) */
+#view-national{--nat-day-dim:.5;--nat-day-dim-f:.55}
+html[data-theme="dark"] #view-national{--nat-day-dim:.68;--nat-day-dim-f:.8}
 .nat-skel{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:10px;padding:64px 22px 54px;background:var(--map-bg)}
 .nat-skel[hidden]{display:none}
 .nat-skel i{display:block;border-radius:14px;background:linear-gradient(90deg,var(--track) 20%,var(--line) 38%,var(--track) 56%);background-size:400% 100%;animation:sk-sh 1.4s ease infinite}
@@ -759,6 +754,63 @@ html[data-theme="dark"] #view-national .nat-badge.sel .b-name{color:var(--bg);op
       <path d="M12 19v2.7M10.83 19.67l2.34 1.36M13.17 19.67l-2.34 1.36"/>
       <path d="M16 17.9v2.7M14.83 18.57l2.34 1.36M17.17 18.57l-2.34 1.36"/>
     </g>
+  </symbol>
+  <!-- v2.4.8 전국 탭 전용 아이콘: 뱃지=어두운 카드 위 흰 구름(#i-nb-*), 목록=밝은 슬레이트-블루 그라데이션 구름(#i-nl-*) -->
+  <linearGradient id="ng-nb-cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F2F7FD"/><stop offset="1" stop-color="#C9D8EA"/></linearGradient>
+  <radialGradient id="ng-nb-sun" cx=".38" cy=".34" r=".8"><stop offset="0" stop-color="#FFE98A"/><stop offset=".55" stop-color="#FBBF24"/><stop offset="1" stop-color="#F59E0B"/></radialGradient>
+  <linearGradient id="ng-nl-cloud" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--nl-cloud-a)"/><stop offset="1" stop-color="var(--nl-cloud-b)"/></linearGradient>
+  <symbol id="i-nb-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4.7" fill="url(#ng-nb-sun)"/>
+    <path d="M12 1.6v2.6M12 19.8v2.6M1.6 12h2.6M19.8 12h2.6M4.65 4.65l1.85 1.85M17.5 17.5l1.85 1.85M4.65 19.35l1.85-1.85M17.5 6.5l1.85-1.85" fill="none" stroke="#FBBF24" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-nb-partly" viewBox="0 0 24 24">
+    <circle cx="8.4" cy="8.4" r="3.7" fill="url(#ng-nb-sun)"/>
+    <path d="M8.4 1.9v1.9M1.9 8.4h1.9M3.8 3.8l1.35 1.35M13 3.8l-1.35 1.35M3.8 13l1.35-1.35" fill="none" stroke="#FBBF24" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M9.7 19.4h7.8a3.75 3.75 0 0 0 .5-7.47A4.95 4.95 0 0 0 8.7 11.6a3.93 3.93 0 0 0 1 7.8Z" fill="url(#ng-nb-cloud)"/>
+    <path d="M9.7 19.4h7.8a3.75 3.75 0 0 0 .5-7.47A4.95 4.95 0 0 0 8.7 11.6a3.93 3.93 0 0 0 1 7.8Z" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".85" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-nb-cloud" viewBox="0 0 24 24">
+    <path d="M7.6 18.4h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 9.2a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nb-cloud)"/>
+    <path d="M7.6 18.4h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 9.2a4.65 4.65 0 0 0 1.1 9.2Z" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".9" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-nb-rain" viewBox="0 0 24 24">
+    <path d="M7.6 15.3h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 6.1a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nb-cloud)"/>
+    <path d="M7.6 15.3h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 6.1a4.65 4.65 0 0 0 1.1 9.2Z" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".85" stroke-linejoin="round"/>
+    <path d="M8.5 17.7l-.9 3M12.5 17.7l-.9 3M16.5 17.7l-.9 3" fill="none" stroke="#60A5FA" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-nb-snow" viewBox="0 0 24 24">
+    <path d="M7.6 15h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 5.8a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nb-cloud)"/>
+    <path d="M7.6 15h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 5.8a4.65 4.65 0 0 0 1.1 9.2Z" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".85" stroke-linejoin="round"/>
+    <g fill="none" stroke="#E0F2FE" stroke-width="1.5" stroke-linecap="round"><path d="M8 17.9v2.7M6.83 18.57l2.34 1.36M9.17 18.57l-2.34 1.36"/><path d="M12 19v2.7M10.83 19.67l2.34 1.36M13.17 19.67l-2.34 1.36"/><path d="M16 17.9v2.7M14.83 18.57l2.34 1.36M17.17 18.57l-2.34 1.36"/></g>
+  </symbol>
+  <symbol id="i-nb-thunder" viewBox="0 0 24 24">
+    <path d="M7.6 15.3h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 6.1a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nb-cloud)"/>
+    <path d="M7.6 15.3h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 6.1a4.65 4.65 0 0 0 1.1 9.2Z" fill="none" stroke="#FFFFFF" stroke-opacity=".9" stroke-width=".85" stroke-linejoin="round"/>
+    <path d="M13.3 14.5l-3.4 4.6h2.2l-1 3.4 3.6-4.8h-2.2l.8-3.2z" fill="#FDE047"/>
+  </symbol>
+  <symbol id="i-nl-sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4.5" fill="var(--nl-sun)"/>
+    <path d="M12 1.7v2.4M12 19.9v2.4M1.7 12h2.4M19.9 12h2.4M4.75 4.75l1.7 1.7M17.55 17.55l1.7 1.7M4.75 19.25l1.7-1.7M17.55 6.45l1.7-1.7" fill="none" stroke="var(--nl-sun)" stroke-width="1.9" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-nl-partly" viewBox="0 0 24 24">
+    <circle cx="8.3" cy="8.3" r="3.5" fill="var(--nl-sun)"/>
+    <path d="M8.3 2v1.6M2 8.3h1.6M3.7 3.7l1.2 1.2M12.9 3.7l-1.2 1.2M3.7 12.9l1.2-1.2" fill="none" stroke="var(--nl-sun)" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M9.7 19.4h7.8a3.75 3.75 0 0 0 .5-7.47A4.95 4.95 0 0 0 8.7 11.6a3.93 3.93 0 0 0 1 7.8Z" fill="url(#ng-nl-cloud)" stroke="var(--nl-cloud-stroke)" stroke-width="1.1" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-nl-cloud" viewBox="0 0 24 24">
+    <path d="M7.6 18.4h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 9.2a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nl-cloud)" stroke="var(--nl-cloud-stroke)" stroke-width="1.2" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-nl-rain" viewBox="0 0 24 24">
+    <path d="M7.6 15.3h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 6.1a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nl-cloud)" stroke="var(--nl-cloud-stroke)" stroke-width="1.05" stroke-linejoin="round"/>
+    <path d="M8.5 17.7l-.9 3M12.5 17.7l-.9 3M16.5 17.7l-.9 3" fill="none" stroke="var(--nl-rain)" stroke-width="1.9" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="i-nl-snow" viewBox="0 0 24 24">
+    <path d="M7.6 15h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 5.8a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nl-cloud)" stroke="var(--nl-cloud-stroke)" stroke-width="1.05" stroke-linejoin="round"/>
+    <g fill="none" stroke="var(--nl-snow)" stroke-width="1.4" stroke-linecap="round"><path d="M8 17.9v2.7M6.83 18.57l2.34 1.36M9.17 18.57l-2.34 1.36"/><path d="M12 19v2.7M10.83 19.67l2.34 1.36M13.17 19.67l-2.34 1.36"/><path d="M16 17.9v2.7M14.83 18.57l2.34 1.36M17.17 18.57l-2.34 1.36"/></g>
+  </symbol>
+  <symbol id="i-nl-thunder" viewBox="0 0 24 24">
+    <path d="M7.6 15.3h9a4.3 4.3 0 0 0 .6-8.56A5.7 5.7 0 0 0 6.5 6.1a4.65 4.65 0 0 0 1.1 9.2Z" fill="url(#ng-nl-cloud)" stroke="var(--nl-cloud-stroke)" stroke-width="1.05" stroke-linejoin="round"/>
+    <path d="M13.3 14.5l-3.4 4.6h2.2l-1 3.4 3.6-4.8h-2.2l.8-3.2z" fill="var(--nl-thunder)"/>
   </symbol>
   <symbol id="i-gps" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6.1"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><path d="M12 2.4v3M12 18.6v3M2.4 12h3M18.6 12h3"/></g></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="M6.5 9.5 12 15l5.5-5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -4469,7 +4521,7 @@ var NAT_BOUNDS = { minLat:33.0, maxLat:38.6, minLon:125.0, maxLon:131.2 };
 var NAT_DAY_LABELS = ['오늘', '내일', '모레'];
 var NAT_CACHE_KEY = 'kw_nat_v1';
 var NAT_TTL = 10 * 60 * 1000;
-var NAT_BADGE_LINE_EM = 1.25, NAT_BADGE_MIN_W = 48;
+var NAT_BADGE_LINE_EM = 1.25, NAT_BADGE_MIN_W = 44;
 var NAT = { data:null, at:0, loading:null, error:null, stale:false, day:0, selected:null, ro:null };
 var NAT_TILES = {}, NAT_TILE_N = 0, NAT_TILE_MAX = 400;
 var NAT_VIEW = null;
@@ -4570,6 +4622,15 @@ function natBadgeCode(w, idx){
   return (d && d.code != null) ? d.code : w.curCode;
 }
 
+/* v2.4.8 원기날씨풍 전국 전용 아이콘: 뱃지=어두운 카드 위 흰 구름(#i-nb-*), 목록=밝은 슬레이트-블루 그라데이션 구름(#i-nl-*) */
+var NAT_ICON_B = { 'i-sun':'i-nb-sun', 'i-partly':'i-nb-partly', 'i-cloud':'i-nb-cloud', 'i-rain':'i-nb-rain', 'i-snow':'i-nb-snow', 'i-thunder':'i-nb-thunder' };
+var NAT_ICON_L = { 'i-sun':'i-nl-sun', 'i-partly':'i-nl-partly', 'i-cloud':'i-nl-cloud', 'i-rain':'i-nl-rain', 'i-snow':'i-nl-snow', 'i-thunder':'i-nl-thunder' };
+function natIcon(code, kind){
+  var base = (code === 95 || code === 96 || code === 99) ? 'i-thunder' : wmo(code)[0];
+  var map = kind === 'l' ? NAT_ICON_L : NAT_ICON_B;
+  return map[base] || (kind === 'l' ? 'i-nl-cloud' : 'i-nb-cloud');
+}
+
 /* ── 단일 Web Mercator 뷰포트 · 뱃지 치수 · 충돌 회피 (NationalMath.kt 와 같은 식) ── */
 function natWorldU(lon){ return (lon + 180) / 360; }
 function natWorldV(lat){ var p = lat * Math.PI / 180; return (1 - Math.log(Math.tan(p) + 1 / Math.cos(p)) / Math.PI) / 2; }
@@ -4589,18 +4650,18 @@ function natLatLonToScreen(vp, lat, lon){
   };
 }
 function natBadgeMetrics(scale){
+  // v2.4.8 원기날씨풍 세로 3단 카드: [도시명] / [큰 날씨 아이콘] / [온도] — 아이콘 24*s (기존 15*s 에서 +60%)
   var s = (isFinite(scale) && scale > 0) ? scale : 1;
-  var iconSize = 15 * s, tempFont = 9.5 * s, nameFont = 8.5 * s;
+  var iconSize = 24 * s, tempFont = 12 * s, nameFont = 9.5 * s;
   var tempLine = tempFont * NAT_BADGE_LINE_EM, nameLine = nameFont * NAT_BADGE_LINE_EM;
-  var padH = 5 * s, padV = 3.5 * s, rowGap = 1.5 * s, iconTextGap = 1 * s;
-  var row1 = Math.max(iconSize, tempLine), row2 = nameLine;
-  var height = padV * 2 + row1 + rowGap + row2;
-  var tempTextW = tempFont * 2.35, nameTextW = nameFont * 3.1;
-  var contentW = Math.max(iconSize + iconTextGap + tempTextW, nameTextW);
-  var width = Math.max(NAT_BADGE_MIN_W * s, contentW + padH * 2);
+  var padH = 6 * s, padV = 4 * s, rowGap = 0.75 * s, border = 1;
+  var height = border * 2 + padV * 2 + nameLine + rowGap + iconSize + rowGap + tempLine;
+  var nameTextW = nameFont * 3.1, tempTextW = tempFont * 2.5;
+  var contentW = Math.max(iconSize, nameTextW, tempTextW);
+  var width = Math.max(NAT_BADGE_MIN_W * s, contentW + padH * 2 + border * 2);
   return {
     width: width, height: height, iconSize: iconSize, tempFont: tempFont, nameFont: nameFont,
-    tempLine: tempLine, nameLine: nameLine, padH: padH, padV: padV, rowGap: rowGap, iconTextGap: iconTextGap, scale: s
+    tempLine: tempLine, nameLine: nameLine, padH: padH, padV: padV, rowGap: rowGap, border: border, scale: s
   };
 }
 function natBadgeLayout(w, h, bw, bh, marginPx, gapPx, bounds, padPx){
@@ -4760,16 +4821,14 @@ function natRender(){
     var wd = dataById[c.id];
     var temp = wd ? natBadgeTemp(wd, day) : null;
     var code = wd ? natBadgeCode(wd, day) : null;
-    var icon = wmo(code)[0];
+    var icon = natIcon(code, 'b');
     var sel = NAT.selected === c.id;
     html += '<button type="button" class="nat-badge' + (sel ? ' sel' : '') + '" data-city="' + c.id + '" aria-pressed="' + sel + '"' +
       ' aria-label="' + esc(c.name + ' ' + natFormatTemp(temp)) + '"' +
-      ' style="left:' + pos.x.toFixed(2) + 'px;top:' + pos.y.toFixed(2) + 'px;min-width:' + m.width.toFixed(2) + 'px;min-height:' + m.height.toFixed(2) + 'px;padding:' + m.padV.toFixed(2) + 'px ' + m.padH.toFixed(2) + 'px;border-radius:' + (8 * s).toFixed(2) + 'px">' +
-      '<span class="b-row" style="gap:' + m.iconTextGap.toFixed(2) + 'px">' +
-        '<svg class="b-ico" aria-hidden="true" style="width:' + m.iconSize.toFixed(2) + 'px;height:' + m.iconSize.toFixed(2) + 'px"><use href="#' + icon + '"/></svg>' +
-        '<span class="b-temp n" style="font-size:' + m.tempFont.toFixed(2) + 'px;line-height:' + m.tempLine.toFixed(2) + 'px">' + natFormatTemp(temp) + '</span>' +
-      '</span>' +
-      '<span class="b-name" style="margin-top:' + m.rowGap.toFixed(2) + 'px;font-size:' + m.nameFont.toFixed(2) + 'px;line-height:' + m.nameLine.toFixed(2) + 'px">' + esc(c.name) + '</span>' +
+      ' style="left:' + pos.x.toFixed(2) + 'px;top:' + pos.y.toFixed(2) + 'px;min-width:' + m.width.toFixed(2) + 'px;min-height:' + m.height.toFixed(2) + 'px;padding:' + m.padV.toFixed(2) + 'px ' + m.padH.toFixed(2) + 'px;border-radius:' + (10 * s).toFixed(2) + 'px;gap:' + m.rowGap.toFixed(2) + 'px">' +
+      '<span class="b-name" style="font-size:' + m.nameFont.toFixed(2) + 'px;line-height:' + m.nameLine.toFixed(2) + 'px">' + esc(c.name) + '</span>' +
+      '<svg class="b-ico" aria-hidden="true" style="width:' + m.iconSize.toFixed(2) + 'px;height:' + m.iconSize.toFixed(2) + 'px"><use href="#' + icon + '"/></svg>' +
+      '<span class="b-temp n" style="font-size:' + m.tempFont.toFixed(2) + 'px;line-height:' + m.tempLine.toFixed(2) + 'px">' + natFormatTemp(temp) + '</span>' +
     '</button>';
   });
   badgesEl.innerHTML = html;
@@ -4787,7 +4846,7 @@ function natRender(){
         for(var k = 0; k < 3; k++){
           var dk = natDayAt(wd, k);
           var ck = (dk && dk.code != null) ? dk.code : wd.curCode;
-          dayIcons += '<svg class="r-day' + (k === day ? ' on' : '') + '" data-day="' + k + '" aria-hidden="true"><use href="#' + wmo(ck)[0] + '"/></svg>';
+          dayIcons += '<svg class="r-day' + (k === day ? ' on' : '') + '" data-day="' + k + '" aria-hidden="true"><use href="#' + natIcon(ck, 'l') + '"/></svg>';
         }
         return '<li><button type="button" class="nat-row' + (sel ? ' sel' : '') + '" data-city="' + wd.id + '" aria-pressed="' + sel + '" aria-label="' + esc(wd.name + ' ' + dayKey + ' 날씨 · 다시 누르면 홈에서 보기') + '">' +
           '<span class="r-name">' + esc(wd.name) + '</span>' +
@@ -4975,7 +5034,7 @@ if(q0.get('scrollTo')){
 window.__KW = {
   version: 'web-2.4.5', KMA_PROXY_CORS: KMA_PROXY_CORS, dfsGrid: dfsGrid,
   national: natViewInfo, natRefresh: function(){ return natLoad(true); }, natPick: natPickCity, natCities: NAT_CITIES,
-  natViewportFor: natViewportFor, natBadgeMetrics: natBadgeMetrics, natBadgeLayout: natBadgeLayout, natDraw: natScheduleDraw,
+  natViewportFor: natViewportFor, natBadgeMetrics: natBadgeMetrics, natBadgeLayout: natBadgeLayout, natIcon: natIcon, natDraw: natScheduleDraw,
   kmaBaseNcst: kmaBaseNcst, kmaBaseUltra: kmaBaseUltra, kmaBaseVilage: kmaBaseVilage,
   kmaNcst: kmaNcst, kmaFcst: kmaFcst, applyKmaOverlay: applyKmaOverlay, kmaSkyIcon: kmaSkyIcon,
   kmaMidCity: kmaMidCity, kmaMidTmFcList: kmaMidTmFcList, kmaMidParseTa: kmaMidParseTa, kmaMidParseLand: kmaMidParseLand, kmaWfIcon: kmaWfIcon,
