@@ -14,6 +14,7 @@ from intraday import config as config_mod
 from intraday import feed_naver, simulator, watch
 from intraday.bars1m import Bar
 from intraday.clock import KST
+from intraday.errors import QuoteFailed
 from intraday.feed_rest import Quote, parse_quote
 from intraday.shadow import ShadowLog, summarize
 from intraday.state import Store, atomic_write_json
@@ -297,6 +298,161 @@ class RunOnceTest(TempCase):
         run = watch.run_once(self.cfg, StubNoQuoteFeed(self.sample), self.store, self.log,
                              day=DAY, drop_forming=False)
         self.assertEqual(run.summary["circuit"]["entries"], 1)
+
+
+class CycleFeed:
+    """주기마다 주어진 봉까지만 돌려주는 오프라인 피드."""
+
+    name = "cycle"
+
+    def __init__(self, samples, day, count, *, fail_symbol=None):
+        self.samples = {sample.symbol: sample for sample in samples}
+        self.day = day
+        self.count = count
+        self.fail_symbol = fail_symbol
+        self.quotes = []
+
+    def minute_bars(self, symbol):
+        return self.samples[symbol].bars(self.day)[:self.count]
+
+    def daily_rows(self, symbol):
+        return self.samples[symbol].daily
+
+    def quote(self, symbol):
+        if symbol == self.fail_symbol and symbol in self.quotes:
+            raise QuoteFailed("시험용 호가 실패")
+        self.quotes.append(symbol)
+        return None
+
+
+class WatchLoopTest(TempCase):
+    def setUp(self):
+        super().setUp()
+        fsync = patch("intraday.state.os.fsync")
+        fsync.start()
+        self.addCleanup(fsync.stop)
+
+    def _cycle(self, folder, samples, day, count, *, fail_symbol=None):
+        universe = replace(self.cfg.universe, static_symbols=[sample.symbol for sample in samples])
+        cfg = replace(self.cfg, universe=universe,
+                      shared_lock_dir=str(folder / "locks"))
+        store = Store(folder / "output")
+        feed = CycleFeed(samples, day, count, fail_symbol=fail_symbol)
+        run = watch.run_once(cfg, feed, store, ShadowLog(folder / "events", day),
+                             day=day, drop_forming=False)
+        return run, store, feed
+
+    def _snapshot(self, run, store, symbols):
+        return (run.summary["circuit"], run.summary["trades"], run.summary["open"],
+                store.load_positions(symbols), store.read_orders(run.day))
+
+    def _compare(self, scenario, samples, steps):
+        day = samples[0].dates()[0]
+        bars = samples[0].bars(day)
+        folder = self.tmp / f"{scenario}-{steps}"
+        baseline, store, _ = self._cycle(folder / "once", samples, day, len(bars))
+        symbols = tuple(sample.symbol for sample in samples)
+        expected = self._snapshot(baseline, store, symbols)
+        events = []
+        count = 0
+        while count < len(bars):
+            for step in steps:
+                count = min(count + step, len(bars))
+                run, store, _ = self._cycle(folder / "loop", samples, day, count)
+                events.extend(run.events)
+                if count == len(bars):
+                    break
+        self.assertEqual(run.summary["circuit"], baseline.summary["circuit"])
+        self.assertEqual(len(events), len(baseline.events))
+        for actual, event in zip(events, baseline.events):
+            self.assertEqual(actual, event)
+        self.assertEqual(self._snapshot(run, store, symbols), expected)
+        again, store, feed = self._cycle(folder / "loop", samples, day, len(bars))
+        self.assertEqual(again.events, [])
+        self.assertEqual(self._snapshot(again, store, symbols), expected)
+        self.assertEqual(feed.quotes, [])
+
+    def test_each_sample_matches_minute_cycles(self):
+        for scenario in simulator.SCENARIOS:
+            with self.subTest(scenario=scenario):
+                self._compare(scenario, [simulator.make_sample(scenario)], (1,))
+
+    def test_irregular_cycles_match(self):
+        for scenario in simulator.SCENARIOS:
+            with self.subTest(scenario=scenario):
+                self._compare(scenario, [simulator.make_sample(scenario)], (1, 3, 7))
+
+    def test_two_symbols_match(self):
+        self._compare("pair", list(simulator.make_pair("win").values()), (1,))
+
+    def _signal_count(self, samples):
+        bars = samples[0].bars(DAY)
+        run, _, _ = self._cycle(self.tmp / "reference", samples, DAY, len(bars))
+        signal = next(e for e in run.events if e.get("reason") == "SIGNAL")
+        return next(i for i, bar in enumerate(bars, 1) if bar.hhmm == signal["hhmm"])
+
+    def test_restart_fills_signal_once_on_following_bar(self):
+        samples = [simulator.make_sample("win")]
+        count = self._signal_count(samples)
+        folder = self.tmp / "resume"
+        run, _, _ = self._cycle(folder, samples, DAY, count)
+        self.assertEqual(run.events[-1].get("reason"), "SIGNAL")
+        run, store, _ = self._cycle(folder, samples, DAY, count + 1)
+        entries = [e for e in run.events if e["type"] == "entry"]
+        self.assertEqual([e["hhmm"] for e in entries], [samples[0].bars(DAY)[count].hhmm])
+        again, store, _ = self._cycle(folder, samples, DAY, count + 1)
+        self.assertEqual(again.events, [])
+        self.assertEqual(len(store.read_orders(DAY)), 1)
+
+    def test_invalid_pending_is_discarded(self):
+        samples = [simulator.make_sample("win")]
+        count = self._signal_count(samples)
+        for case in ("stale", "corrupt", "other-day", "bad-qty", "bad-budget"):
+            with self.subTest(case=case):
+                folder = self.tmp / case
+                _, store, _ = self._cycle(folder, samples, DAY, count)
+                path = store.dir / f"loop-{DAY}.json"
+                if case == "corrupt":
+                    path.write_text("{", encoding="utf-8")
+                elif case == "other-day":
+                    path.rename(store.dir / "loop-2026-11-30.json")
+                else:
+                    saved = json.loads(path.read_text(encoding="utf-8"))
+                    pending = saved["pending"][samples[0].symbol]
+                    if case == "stale":
+                        pending["decision"]["hhmm"] -= 1
+                    elif case == "bad-qty":
+                        pending["qty"] = "10"
+                    else:
+                        pending["budget"]["budget_krw"] = []
+                    atomic_write_json(path, saved)
+                run, store, _ = self._cycle(folder, samples, DAY, count + 1)
+                self.assertEqual(run.summary["circuit"]["entries"], 0)
+                self.assertEqual(store.read_orders(DAY), [])
+
+    def test_quote_failure_after_other_symbol_fill_can_resume(self):
+        samples = [simulator.make_sample("win", symbol="445680"),
+                   simulator.make_sample("win")]
+        count = self._signal_count(samples)
+        folder = self.tmp / "failure"
+        baseline, expected, _ = self._cycle(self.tmp / "baseline", samples, DAY, count + 1)
+        self._cycle(folder, samples, DAY, count)
+        with self.assertRaises(QuoteFailed):
+            self._cycle(folder, samples, DAY, count + 1, fail_symbol=samples[1].symbol)
+        store = Store(folder / "output")
+        self.assertEqual(store.load_circuit(DAY).entries, 1)
+        self.assertEqual(len(store.read_orders(DAY)), 1)
+        bars = samples[0].bars(DAY)
+        self.assertEqual(store.load_progress(DAY), {
+            samples[0].symbol: bars[count].hhmm,
+            samples[1].symbol: bars[count - 1].hhmm,
+        })
+        run, store, _ = self._cycle(folder, samples, DAY, count + 1)
+        self.assertEqual([e["symbol"] for e in run.events if e["type"] == "entry"],
+                         [samples[1].symbol])
+        symbols = tuple(sample.symbol for sample in samples)
+        self.assertEqual(self._snapshot(run, store, symbols),
+                         self._snapshot(baseline, expected, symbols))
 
 
 MINUTE_XML = """<protocol><chartdata>

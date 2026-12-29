@@ -25,7 +25,7 @@ from typing import Protocol
 from .bars1m import Bar
 from .clock import fmt, now_kst, today_kst
 from .config import Config, symbol_market, symbol_name
-from .engine import DayContext, Engine
+from .engine import DayContext, Engine, PendingEntry
 from .feed_naver import SymbolSample, daily_stats, load_index_rows
 from .feed_rest import (INDEX_DAILY_MAX_PAGES, INDEX_DAILY_PAGE_ROWS, INDEX_DAILY_TARGET_SESSIONS,
                         Quote, RestFeed)
@@ -212,7 +212,9 @@ class ShadowRun:
                 "events": len(self.events)}
 
 
-def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
+def _contexts(cfg: Config, feed: ShadowFeed, day: str, *,
+              bars_by_symbol: dict[str, list[Bar]] | None = None,
+              quote_symbols: set[str] | None = None) -> dict[str, DayContext]:
     contexts: dict[str, DayContext] = {}
     gates = build_day_gates(
         day, getattr(feed, "market_rows", lambda: [])(),
@@ -222,8 +224,8 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
     for symbol in cfg.symbols:
         rows = feed.daily_rows(symbol)
         stats = daily_stats(rows, day)
-        bars = feed.minute_bars(symbol)
-        quote = feed.quote(symbol)
+        bars = feed.minute_bars(symbol) if bars_by_symbol is None else bars_by_symbol[symbol]
+        quote = feed.quote(symbol) if quote_symbols is None or symbol in quote_symbols else None
         cross = (
             None if primary_source == "naver"
             else getattr(feed, "cross_daily", lambda _symbol: None)(symbol)
@@ -264,45 +266,64 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
 def run_once(cfg: Config, feed: ShadowFeed, store: Store, log: ShadowLog, *,
              day: str | None = None, drop_forming: bool = True,
              spread_ticks: int = 1) -> ShadowRun:
-    """지금까지의 봉을 한 번 훑는다. 이미 처리한 봉은 건너뛴다."""
+    """처리한 봉으로 누적값을 복원하고 새 봉만 판정한다."""
     day = str(day or today_kst())
     store.ensure()
-    contexts = _contexts(cfg, feed, day)
     progress = store.load_progress(day)
     circuit = store.load_circuit(day)
-    engine = Engine(cfg, store, circuit=circuit, day=day)
-    engine.start_day(day, contexts)
+    pending, trades = store.load_loop(day)
 
-    run = ShadowRun(day=day)
+    bars_by_symbol = {symbol: feed.minute_bars(symbol) for symbol in cfg.symbols}
     streams: list[tuple[int, str, Bar]] = []
-    for symbol in cfg.symbols:
-        bars = feed.minute_bars(symbol)
+    for symbol, bars in bars_by_symbol.items():
         if drop_forming:
             current = now_kst()
             now_hhmm = current.hour * 100 + current.minute
             bars = [bar for bar in bars if int(bar.hhmm) < now_hhmm]
-        last = int(progress.get(symbol, 0))
-        streams.extend((bar.hhmm, symbol, bar) for bar in bars if int(bar.hhmm) > last)
+        streams.extend((bar.hhmm, symbol, bar) for bar in bars)
     streams.sort(key=lambda item: (item[0], item[1]))
+    quote_symbols = {symbol for hhmm, symbol, _ in streams if hhmm > progress.get(symbol, 0)}
+    contexts = _contexts(cfg, feed, day, bars_by_symbol=bars_by_symbol, quote_symbols=quote_symbols)
+    engine = Engine(cfg, store, circuit=circuit, day=day)
+    engine.start_day(day, contexts)
+    engine.trades.extend(trades)
+    for symbol, data in pending.items():
+        if symbol not in contexts or symbol in engine.positions:
+            continue
+        entry = PendingEntry.from_loop_dict(data)
+        if (entry is not None and entry.decision.symbol == symbol
+                and entry.decision.hhmm == progress.get(symbol)
+                and store.load_position(symbol) is None):
+            engine.pending[symbol] = entry
 
-    for hhmm, symbol, bar in streams:
-        quote = feed.quote(symbol)
-        events = engine.on_bar(
-            symbol, bar, spread_ticks=spread_ticks,
-            ask1_qty=(quote.ask1_qty if quote is not None else 0),
-            quote_price=(float(quote.last) if quote is not None else None),
-            ask1=(float(quote.ask1) if quote is not None else 0.0))
-        for event in events:
-            log.write(event)
-            run.events.append(event)
-        progress[symbol] = max(int(progress.get(symbol, 0)), int(hhmm))
-        run.processed[symbol] = progress[symbol]
+    run = ShadowRun(day=day)
+    try:
+        for hhmm, symbol, bar in streams:
+            if hhmm <= progress.get(symbol, 0):
+                engine.warm(symbol, bar)
+                continue
+            quote = feed.quote(symbol)
+            events = engine.on_bar(
+                symbol, bar, spread_ticks=spread_ticks,
+                ask1_qty=(quote.ask1_qty if quote is not None else 0),
+                quote_price=(float(quote.last) if quote is not None else None),
+                ask1=(float(quote.ask1) if quote is not None else 0.0))
+            progress[symbol] = int(hhmm)
+            run.processed[symbol] = progress[symbol]
+            for event in events:
+                log.write(event)
+                run.events.append(event)
 
-    for event in engine.finish_day():
-        log.write(event)
-        run.events.append(event)
-    store.save_progress(day, progress)
-    store.save_circuit(engine.circuit)
+        completed = [progress[symbol] for symbol in contexts if symbol in progress]
+        if completed and min(completed) >= 1530:
+            for event in engine.finish_day():
+                log.write(event)
+                run.events.append(event)
+    finally:
+        store.save_progress(day, progress)
+        store.save_circuit(engine.circuit)
+        store.save_loop(day, {symbol: entry.to_loop_dict() for symbol, entry in engine.pending.items()},
+                        engine.trades)
     run.summary = engine.summary()
     run.summary["feed"] = feed.name
     run.summary["notice"] = "v0 REST 섀도 — 모의 체결(실주문 0건)"

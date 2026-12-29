@@ -21,6 +21,7 @@ import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from math import isfinite
 from pathlib import Path
 
 try:                     # POSIX 전용 파일 잠금(프로세스가 죽으면 OS 가 자동 해제)
@@ -291,6 +292,24 @@ class Store:
         atomic_write_json(self.progress_path(day),
                           {str(k): int(v) for k, v in progress.items()})
 
+    # ------------------------------------------------------------ 감시 이어받기
+    def load_loop(self, day: str) -> tuple[dict, list[dict]]:
+        """당일 대기 신호와 종료 거래를 읽고 형식이 잘못된 항목은 버린다."""
+        try:
+            data = json.loads((self.dir / f"loop-{day}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
+            return {}, []
+        if not isinstance(data, dict):
+            return {}, []
+        pending = data.get("pending")
+        trades = data.get("trades")
+        return (pending if isinstance(pending, dict) else {},
+                [trade for trade in trades if _valid_loop_trade(trade)]
+                if isinstance(trades, list) else [])
+
+    def save_loop(self, day: str, pending: dict, trades: list[dict]) -> None:
+        atomic_write_json(self.dir / f"loop-{day}.json", {"pending": pending, "trades": trades})
+
     # ------------------------------------------------------------ 요약
     def write_summary(self, day: str, payload: dict) -> Path:
         path = self.dir / f"summary-{day}.json"
@@ -302,6 +321,18 @@ class Store:
         if not path.exists():
             return None
         return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _valid_loop_trade(trade: object) -> bool:
+    if not isinstance(trade, dict):
+        return False
+    return (all(isinstance(trade.get(key), str) for key in ("symbol", "kind"))
+            and all(type(trade.get(key)) is int for key in ("entry_hhmm", "exit_hhmm", "qty"))
+            and all(type(trade.get(key)) is int
+                    or (type(trade.get(key)) is float and isfinite(trade[key]))
+                    for key in ("entry_price", "exit_price", "pnl_pct", "net_krw", "net_pct"))
+            and isinstance(trade.get("actions"), list)
+            and all(isinstance(action, dict) for action in trade["actions"]))
 
 
 def atomic_write_json(path: Path, data: dict) -> None:
