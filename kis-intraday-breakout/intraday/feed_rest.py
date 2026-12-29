@@ -1,4 +1,4 @@
-"""KIS REST **조회 전용** 어댑터 — 현재가 `FHKST01010100`, 당일 1분봉 `FHKST03010200`, 일봉.
+"""KIS REST **조회 전용** 어댑터 — 현재가·호가, 당일 1분봉 `FHKST03010200`, 일봉.
 
 v0 는 웹소켓 없이 REST 만 쓴다(표준 라이브러리 `urllib`). 이 모듈에는 **주문 경로가 없다**:
 
@@ -12,12 +12,13 @@ v0 는 웹소켓 없이 REST 만 쓴다(표준 라이브러리 `urllib`). 이 �
 from __future__ import annotations
 
 import json
+import math
 import os
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
@@ -28,6 +29,7 @@ from .errors import LiveBlocked, QuoteFailed
 
 # ---------------------------------------------------------------- TR·경로
 TR_PRICE = "FHKST01010100"
+TR_BOOK = "FHKST01010200"
 TR_MINUTE = "FHKST03010200"
 TR_DAILY = "FHKST03010100"
 TR_INDEX_DAILY = "FHKUP03500100"
@@ -37,6 +39,7 @@ TR_RANK_FLUCTUATION = "FHPST01700000"  # 등락률 순위 (fluctuation)
 TR_RANK_VOLUME_POWER = "FHPST01680000"  # 체결강도 상위 (volume-power) — 선택(PR #43 Stage0 5콜)
 
 PATH_PRICE = "/uapi/domestic-stock/v1/quotations/inquire-price"
+PATH_BOOK = "/uapi/domestic-stock/v1/quotations/inquire-asking-price-exp-ccn"
 PATH_MINUTE = "/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice"
 PATH_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
 PATH_INDEX_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice"
@@ -44,9 +47,9 @@ PATH_RANK_VOLUME = "/uapi/domestic-stock/v1/quotations/volume-rank"
 PATH_RANK_FLUCTUATION = "/uapi/domestic-stock/v1/ranking/fluctuation"
 PATH_RANK_VOLUME_POWER = "/uapi/domestic-stock/v1/ranking/volume-power"
 
-READ_ONLY_TRS = frozenset({TR_PRICE, TR_MINUTE, TR_DAILY, TR_INDEX_DAILY,
+READ_ONLY_TRS = frozenset({TR_PRICE, TR_BOOK, TR_MINUTE, TR_DAILY, TR_INDEX_DAILY,
                            TR_RANK_VOLUME, TR_RANK_FLUCTUATION, TR_RANK_VOLUME_POWER})
-READ_ONLY_PATHS = frozenset({PATH_PRICE, PATH_MINUTE, PATH_DAILY, PATH_INDEX_DAILY,
+READ_ONLY_PATHS = frozenset({PATH_PRICE, PATH_BOOK, PATH_MINUTE, PATH_DAILY, PATH_INDEX_DAILY,
                              PATH_RANK_VOLUME, PATH_RANK_FLUCTUATION,
                              PATH_RANK_VOLUME_POWER})
 
@@ -157,6 +160,11 @@ class Quote:
     prev_close: int = 0
 
     @property
+    def vi_active(self) -> bool:
+        """VI 미발동 코드와 VI 정보가 없는 소스의 기본값만 통과한다."""
+        return self.vi_code not in ("N", "")
+
+    @property
     def spread(self) -> int:
         return max(0, int(self.ask1) - int(self.bid1))
 
@@ -181,18 +189,38 @@ def parse_quote(symbol: str, envelope: Mapping[str, Any]) -> Quote:
     last = int(_num(out.get("stck_prpr")))
     if last <= 0:
         raise QuoteFailed(f"현재가가 0입니다({symbol}) — 거래정지·응답 오류")
+    vi_code = out.get("vi_cls_code")
+    status = str(out.get("iscd_stat_cls_code") or "").strip()
     return Quote(
         symbol=str(symbol), last=last,
         open=int(_num(out.get("stck_oprc"))), high=int(_num(out.get("stck_hgpr"))),
         low=int(_num(out.get("stck_lwpr"))),
-        ask1=int(_num(out.get("askp1"))), bid1=int(_num(out.get("bidp1"))),
-        ask1_qty=int(_num(out.get("askp_rsqn1"))), bid1_qty=int(_num(out.get("bidp_rsqn1"))),
         volume=int(_num(out.get("acml_vol"))), turnover=_num(out.get("acml_tr_pbmn")),
         change_pct=_num(out.get("prdy_ctrt")),
-        vi_code=str(out.get("vi_cls_code") or ""),
-        halted=str(out.get("trht_yn") or "").upper() == "Y",
+        vi_code=str(vi_code) if vi_code is not None and str(vi_code).strip() else "UNKNOWN",
+        halted=out.get("temp_stop_yn") != "N" or status in ("", "58"),
         prev_close=int(_num(out.get("stck_sdpr"))),
     )
+
+
+def parse_book(symbol: str, envelope: Mapping[str, Any]) -> dict[str, int]:
+    """호가 응답에서 최우선 매도·매수 가격과 잔량을 읽는다."""
+    if str(envelope.get("rt_cd")) != "0":
+        raise KisCallError(f"호가 조회 실패({symbol}) rt_cd={envelope.get('rt_cd')} "
+                           f"msg={envelope.get('msg1')}",
+                           msg_cd=str(envelope.get("msg_cd") or ""))
+    out = envelope.get("output1")
+    if not isinstance(out, Mapping):
+        raise QuoteFailed(f"호가 응답 형식이 아닙니다({symbol})")
+    fields = {"ask1": "askp1", "bid1": "bidp1",
+              "ask1_qty": "askp_rsqn1", "bid1_qty": "bidp_rsqn1"}
+    book = {}
+    for name, key in fields.items():
+        value = _num(out.get(key), float("nan"))
+        if not math.isfinite(value) or value < 0:
+            raise QuoteFailed(f"호가 필드가 없거나 유효하지 않습니다({symbol}, {key})")
+        book[name] = int(value)
+    return book
 
 
 def parse_minute_bars(symbol: str, envelope: Mapping[str, Any]) -> list[Bar]:
@@ -476,9 +504,16 @@ class RestFeed:
             return require_universe_symbol(self.cfg, symbol)
         return require_symbol(symbol)
 
-    def quote(self, symbol: str) -> Quote:
+    def price(self, symbol: str) -> Quote:
         self._require(symbol)
         return parse_quote(symbol, self._call(PATH_PRICE, TR_PRICE, price_params(symbol)))
+
+    def book(self, symbol: str) -> dict[str, int]:
+        self._require(symbol)
+        return parse_book(symbol, self._call(PATH_BOOK, TR_BOOK, price_params(symbol)))
+
+    def quote(self, symbol: str) -> Quote:
+        return replace(self.price(symbol), **self.book(symbol))
 
     def minute_bars(self, symbol: str, hour: str = "153000") -> list[Bar]:
         self._require(symbol)
@@ -498,7 +533,7 @@ class RestFeed:
         stamp = str(hour)
         previous_oldest: int | None = None
         for _ in range(max(1, int(max_calls))):
-            page = self.minute_bars(symbol, stamp)
+            page = [bar for bar in self.minute_bars(symbol, stamp) if bar.hhmm <= _hhmm_of(stamp)]
             if not page:
                 break
             oldest = min(bar.hhmm for bar in page)
@@ -513,7 +548,7 @@ class RestFeed:
             stamp = f"{oldest // 100:02d}{oldest % 100:02d}00"
         return [collected[key] for key in sorted(collected)]
 
-    def minute_bars_paged(self, symbol: str, *, max_calls: int = 14,
+    def minute_bars_paged(self, symbol: str, *, hour: str = "153000", max_calls: int = 14,
                           floor: str = "0900") -> list[Bar]:
         """당일 1분봉을 **거슬러 올라가며** 모은다(1회 최대 30건 제한 대응).
 
@@ -522,10 +557,10 @@ class RestFeed:
         응답이 더 이상 과거로 안 가면(같은 페이지) 거기서 멈춘다 — 무한 호출 방지.
         """
         collected: dict[int, Bar] = {}
-        stamp = "153000"
+        stamp = str(hour)
         floor_hhmm = _hhmm_of(floor)
         for _ in range(max(1, int(max_calls))):
-            page = self.minute_bars(symbol, stamp)
+            page = [bar for bar in self.minute_bars(symbol, stamp) if bar.hhmm <= _hhmm_of(stamp)]
             if not page:
                 break
             before = min(collected) if collected else 9999

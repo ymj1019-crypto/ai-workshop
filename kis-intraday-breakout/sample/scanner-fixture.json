@@ -207,93 +207,133 @@
  },
  "quotes": {
   "123450": {
-   "rt_cd": "0",
-   "output": {
-    "stck_prpr": "12300",
-    "stck_oprc": "11800",
-    "stck_hgpr": "12423",
-    "stck_lwpr": "11800",
-    "askp1": "12310",
-    "bidp1": "12300",
-    "askp_rsqn1": "5000",
-    "bidp_rsqn1": "4000",
-    "acml_vol": "2600000",
-    "acml_tr_pbmn": "31980000000",
-    "prdy_ctrt": "5.2",
-    "vi_cls_code": "0",
-    "trht_yn": "N"
+   "price": {
+    "rt_cd": "0",
+    "output": {
+     "stck_prpr": "12300",
+     "stck_oprc": "11800",
+     "stck_hgpr": "12423",
+     "stck_lwpr": "11800",
+     "acml_vol": "2600000",
+     "acml_tr_pbmn": "31980000000",
+     "prdy_ctrt": "5.2",
+     "vi_cls_code": "N",
+     "temp_stop_yn": "N",
+     "iscd_stat_cls_code": "55"
+    }
+   },
+   "book": {
+    "rt_cd": "0",
+    "output1": {
+     "askp1": "12310",
+     "bidp1": "12300",
+     "askp_rsqn1": "5000",
+     "bidp_rsqn1": "4000"
+    }
    }
   },
   "234560": {
-   "rt_cd": "0",
-   "output": {
-    "stck_prpr": "45000",
-    "stck_oprc": "42000",
-    "stck_hgpr": "45450",
-    "stck_lwpr": "42000",
-    "askp1": "45050",
-    "bidp1": "45000",
-    "askp_rsqn1": "5000",
-    "bidp_rsqn1": "4000",
-    "acml_vol": "1250000",
-    "acml_tr_pbmn": "56250000000",
-    "prdy_ctrt": "8.1",
-    "vi_cls_code": "0",
-    "trht_yn": "N"
+   "price": {
+    "rt_cd": "0",
+    "output": {
+     "stck_prpr": "45000",
+     "stck_oprc": "42000",
+     "stck_hgpr": "45450",
+     "stck_lwpr": "42000",
+     "acml_vol": "1250000",
+     "acml_tr_pbmn": "56250000000",
+     "prdy_ctrt": "8.1",
+     "vi_cls_code": "N",
+     "temp_stop_yn": "N",
+     "iscd_stat_cls_code": "55"
+    }
+   },
+   "book": {
+    "rt_cd": "0",
+    "output1": {
+     "askp1": "45050",
+     "bidp1": "45000",
+     "askp_rsqn1": "5000",
+     "bidp_rsqn1": "4000"
+    }
    }
   },
   "345670": {
-   "rt_cd": "0",
-   "output": {
-    "stck_prpr": "8500",
-    "stck_oprc": "8300",
-    "stck_hgpr": "8585",
-    "stck_lwpr": "8300",
-    "askp1": "8510",
-    "bidp1": "8500",
-    "askp_rsqn1": "5000",
-    "bidp_rsqn1": "4000",
-    "acml_vol": "4100000",
-    "acml_tr_pbmn": "34850000000",
-    "prdy_ctrt": "2.3",
-    "vi_cls_code": "0",
-    "trht_yn": "N"
+   "price": {
+    "rt_cd": "0",
+    "output": {
+     "stck_prpr": "8500",
+     "stck_oprc": "8300",
+     "stck_hgpr": "8585",
+     "stck_lwpr": "8300",
+     "acml_vol": "4100000",
+     "acml_tr_pbmn": "34850000000",
+     "prdy_ctrt": "2.3",
+     "vi_cls_code": "N",
+     "temp_stop_yn": "N",
+     "iscd_stat_cls_code": "55"
+    }
+   },
+   "book": {
+    "rt_cd": "0",
+    "output1": {
+     "askp1": "8510",
+     "bidp1": "8500",
+     "askp_rsqn1": "5000",
+     "bidp_rsqn1": "4000"
+    }
    }
   },
   "111110": {
-   "rt_cd": "0",
-   "output": {
-    "stck_prpr": "10000",
-    "stck_oprc": "9600",
-    "stck_hgpr": "10100",
-    "stck_lwpr": "9600",
-    "askp1": "10010",
-    "bidp1": "10000",
-    "askp_rsqn1": "5000",
-    "bidp_rsqn1": "4000",
-    "acml_vol": "4000000",
-    "acml_tr_pbmn": "40000000000",
-    "prdy_ctrt": "4.0",
-    "vi_cls_code": "1",
-    "trht_yn": "N"
+   "price": {
+    "rt_cd": "0",
+    "output": {
+     "stck_prpr": "10000",
+     "stck_oprc": "9600",
+     "stck_hgpr": "10100",
+     "stck_lwpr": "9600",
+     "acml_vol": "4000000",
+     "acml_tr_pbmn": "40000000000",
+     "prdy_ctrt": "4.0",
+     "vi_cls_code": "Y",
+     "temp_stop_yn": "N",
+     "iscd_stat_cls_code": "55"
+    }
+   },
+   "book": {
+    "rt_cd": "0",
+    "output1": {
+     "askp1": "10010",
+     "bidp1": "10000",
+     "askp_rsqn1": "5000",
+     "bidp_rsqn1": "4000"
+    }
    }
   },
   "222220": {
-   "rt_cd": "0",
-   "output": {
-    "stck_prpr": "10000",
-    "stck_oprc": "9700",
-    "stck_hgpr": "10100",
-    "stck_lwpr": "9700",
-    "askp1": "10200",
-    "bidp1": "10000",
-    "askp_rsqn1": "5000",
-    "bidp_rsqn1": "4000",
-    "acml_vol": "3500000",
-    "acml_tr_pbmn": "35000000000",
-    "prdy_ctrt": "3.5",
-    "vi_cls_code": "0",
-    "trht_yn": "N"
+   "price": {
+    "rt_cd": "0",
+    "output": {
+     "stck_prpr": "10000",
+     "stck_oprc": "9700",
+     "stck_hgpr": "10100",
+     "stck_lwpr": "9700",
+     "acml_vol": "3500000",
+     "acml_tr_pbmn": "35000000000",
+     "prdy_ctrt": "3.5",
+     "vi_cls_code": "N",
+     "temp_stop_yn": "N",
+     "iscd_stat_cls_code": "55"
+    }
+   },
+   "book": {
+    "rt_cd": "0",
+    "output1": {
+     "askp1": "10200",
+     "bidp1": "10000",
+     "askp_rsqn1": "5000",
+     "bidp_rsqn1": "4000"
+    }
    }
   }
  },

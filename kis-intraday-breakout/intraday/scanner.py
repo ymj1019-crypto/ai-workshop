@@ -21,7 +21,7 @@ import hashlib
 import hmac
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
@@ -32,7 +32,7 @@ from .errors import QuoteFailed
 from .feed_naver import daily_stats
 from .feed_rest import (PATH_RANK_FLUCTUATION, PATH_RANK_VOLUME, PATH_RANK_VOLUME_POWER,
                         TR_RANK_FLUCTUATION, TR_RANK_VOLUME, TR_RANK_VOLUME_POWER,
-                        KisCallError, Quote, parse_daily_rows, parse_quote)
+                        KisCallError, Quote, parse_book, parse_daily_rows, parse_quote)
 from .ratelimit import CallPacer, call_with_retry, is_retryable
 from .state import atomic_write_json
 from .ticks import ticks_between
@@ -487,7 +487,7 @@ def evaluate_s1(candidate: Mapping[str, Any], quote: Quote | None,
             reasons.append("S1_GAP")     # 시초 갭 상한(옵션, 기본 꺼짐) — 갭 종목 C4-A 완화
     if quote.halted:
         reasons.append("F6")
-    if str(quote.vi_code or "").strip() not in ("", "0"):
+    if quote.vi_active:
         reasons.append("F5")
     if quote.ask1 > 0 and quote.bid1 > 0 and quote.last > 0:
         spread = ticks_between(quote.ask1, quote.bid1, quote.last)
@@ -869,7 +869,8 @@ class FixtureProvider:
         quotes = self.fixture.get("quotes") or {}
         if symbol not in quotes:
             raise QuoteFailed(f"fixture 에 현재가가 없습니다: {symbol}")
-        return parse_quote(symbol, quotes[symbol])
+        entry = quotes[symbol]           # KIS 처럼 현재가·호가 응답을 따로 담는다
+        return replace(parse_quote(symbol, entry["price"]), **parse_book(symbol, entry["book"]))
 
     def daily(self, symbol: str, start: str, end: str) -> list[dict]:
         self.calls += 1
@@ -941,7 +942,9 @@ class KisScannerProvider:
         return self._call(call)
 
     def quote(self, symbol: str) -> Quote:
-        return self._call(lambda: self.feed.quote(symbol))
+        price = self._call(lambda: self.feed.price(symbol))
+        book = self._call(lambda: self.feed.book(symbol))
+        return replace(price, **book)
 
     def daily(self, symbol: str, start: str, end: str) -> list[dict]:
         return self._call(lambda: self.feed.daily_bars(symbol, start, end))

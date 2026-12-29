@@ -5,6 +5,7 @@ import json
 import unittest
 import urllib.parse
 from datetime import date, timedelta
+from pathlib import Path
 
 from unittest.mock import patch
 
@@ -40,16 +41,10 @@ class FakeOpener:
         return FakeResponse(self.payload)
 
 
-QUOTE_ENVELOPE = {
-    "rt_cd": "0",
-    "output": {
-        "stck_prpr": "75,500", "stck_oprc": "74,000", "stck_hgpr": "78,800",
-        "stck_lwpr": "71,400", "askp1": "75,600", "bidp1": "75,500",
-        "askp_rsqn1": "120", "bidp_rsqn1": "80", "acml_vol": "328081",
-        "acml_tr_pbmn": "25600000000", "prdy_ctrt": "9.58",
-        "vi_cls_code": "0", "trht_yn": "N", "stck_sdpr": "68,900",
-    },
-}
+KIS_LIVE = json.loads(Path(__file__).with_name("kis_live_20261229_0901.json").read_text(
+    encoding="utf-8"))
+QUOTE_ENVELOPE = KIS_LIVE["price"]
+
 
 # 공식 주식당일분봉조회(v1_국내주식-022)의 체결 시각 필드는 stck_cntg_hour 다.
 MINUTE_ENVELOPE = {
@@ -69,21 +64,31 @@ MINUTE_ENVELOPE = {
 class QuoteParseTest(unittest.TestCase):
     def test_quote_fields(self):
         quote = feed_rest.parse_quote("468530", QUOTE_ENVELOPE)
-        self.assertEqual(quote.last, 75_500)
-        self.assertEqual(quote.open, 74_000)
-        self.assertEqual(quote.ask1, 75_600)
-        self.assertEqual(quote.ask1_qty, 120)
-        self.assertEqual(quote.volume, 328_081)
-        self.assertAlmostEqual(quote.change_pct, 9.58)
-        self.assertEqual(quote.spread, 100)
+        self.assertEqual((quote.last, quote.open, quote.volume), (110_700, 108_000, 1_000))
+        self.assertEqual((quote.ask1, quote.bid1, quote.ask1_qty, quote.bid1_qty), (0, 0, 0, 0))
+        self.assertAlmostEqual(quote.change_pct, 2.50)
+        self.assertFalse(quote.vi_active)
         self.assertFalse(quote.halted)
-        self.assertEqual(quote.prev_close, 68_900)      # stck_sdpr(기준가)
-        self.assertEqual(quote.to_dict()["prev_close"], 68_900)
+        self.assertEqual(quote.prev_close, 108_000)
+        self.assertEqual(quote.to_dict()["prev_close"], 108_000)
 
     def test_quote_halted_flag(self):
-        envelope = json.loads(json.dumps(QUOTE_ENVELOPE))
-        envelope["output"]["trht_yn"] = "Y"
-        self.assertTrue(feed_rest.parse_quote("468530", envelope).halted)
+        for field, values in (("temp_stop_yn", ("Y", None, "", "?")),
+                              ("iscd_stat_cls_code", ("58", None, ""))):
+            for value in values:
+                with self.subTest(field=field, value=value):
+                    out = dict(QUOTE_ENVELOPE["output"])
+                    if value is None:
+                        del out[field]
+                    else:
+                        out[field] = value
+                    self.assertTrue(feed_rest.parse_quote("468530", {**QUOTE_ENVELOPE, "output": out}).halted)
+
+    def test_non_halt_status_codes(self):
+        for code in ("00", "51", "52", "53", "54", "55", "56", "57", "59"):
+            with self.subTest(code=code):
+                out = {**QUOTE_ENVELOPE["output"], "iscd_stat_cls_code": code, "trht_yn": "Y"}
+                self.assertFalse(feed_rest.parse_quote("468530", {**QUOTE_ENVELOPE, "output": out}).halted)
 
     def test_quote_error_code(self):
         with self.assertRaises(QuoteFailed):
@@ -344,9 +349,53 @@ class BuildFeedTest(TempCase):
             feed_rest.build_feed(self.cfg, environ={})
 
     def test_with_env_token(self):
-        feed = feed_rest.build_feed(self.cfg, environ={"KIS_ACCESS_TOKEN": "t"},
-                                    opener=FakeOpener({"rt_cd": "0", "output": QUOTE_ENVELOPE["output"]}))
-        self.assertEqual(feed.quote("468530").last, 75_500)
+        responses = {"FHKST01010100": FakeOpener(QUOTE_ENVELOPE),
+                     "FHKST01010200": FakeOpener(KIS_LIVE["book"])}
+
+        def opener(request, timeout=None):
+            self.assertEqual(request.get_method(), "GET")
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(request.full_url).query)
+            self.assertEqual(query, {"FID_COND_MRKT_DIV_CODE": ["J"], "FID_INPUT_ISCD": ["468530"]})
+            return responses[request.headers["Tr_id"]](request, timeout)
+
+        feed = feed_rest.build_feed(self.cfg, environ={"KIS_ACCESS_TOKEN": "t"}, opener=opener)
+        quote = feed.quote("468530")
+        self.assertEqual(quote.last, 110_700)
+        self.assertEqual((quote.ask1, quote.bid1, quote.ask1_qty, quote.bid1_qty), (110_900, 110_700, 49, 27))
+        requests = responses["FHKST01010200"].requests
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(urllib.parse.urlsplit(requests[0].full_url).path,
+                         "/uapi/domestic-stock/v1/quotations/inquire-asking-price-exp-ccn")
+
+    def test_quote_fails_on_book_error(self):
+        transport = lambda _base, _path, tr, _params, _body: (
+            QUOTE_ENVELOPE if tr == feed_rest.TR_PRICE else {"rt_cd": "1", "msg_cd": "EGW00201"})
+        with self.assertRaises(feed_rest.KisCallError) as ctx:
+            feed_rest.RestFeed(self.cfg, transport).quote("468530")
+        self.assertEqual(ctx.exception.msg_cd, "EGW00201")
+
+    def test_quote_fails_on_invalid_book_fields(self):
+        for field in ("askp1", "bidp1", "askp_rsqn1", "bidp_rsqn1"):
+            for value in (None, "", "?", "-1", "nan", "inf"):
+                with self.subTest(field=field, value=value):
+                    out = dict(KIS_LIVE["book"]["output1"])
+                    if value is None:
+                        del out[field]
+                    else:
+                        out[field] = value
+                    book = {**KIS_LIVE["book"], "output1": out}
+                    transport = lambda _base, _path, tr, _params, _body: (
+                        QUOTE_ENVELOPE if tr == feed_rest.TR_PRICE else book)
+                    with self.assertRaises(QuoteFailed):
+                        feed_rest.RestFeed(self.cfg, transport).quote("468530")
+
+    def test_quote_accepts_zero_book_fields(self):
+        book = {**KIS_LIVE["book"], "output1": {
+            field: "0" for field in ("askp1", "bidp1", "askp_rsqn1", "bidp_rsqn1")}}
+        transport = lambda _base, _path, tr, _params, _body: (
+            QUOTE_ENVELOPE if tr == feed_rest.TR_PRICE else book)
+        feed = feed_rest.RestFeed(self.cfg, transport)
+        self.assertEqual(feed.quote("468530"), feed_rest.parse_quote("468530", QUOTE_ENVELOPE))
 
     def test_symbol_guard(self):
         feed = feed_rest.build_feed(self.cfg, environ={"KIS_ACCESS_TOKEN": "t"})
