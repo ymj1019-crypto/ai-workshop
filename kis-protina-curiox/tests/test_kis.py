@@ -5,13 +5,16 @@
 """
 from __future__ import annotations
 
+import json
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import _support
 
 from protina_curiox import kis
 from protina_curiox.config import Config
-from protina_curiox.guards import CapExceeded, LiveBlocked
+from protina_curiox.guards import CapExceeded, LiveBlocked, QuoteFailed
 
 
 class SpyTransport:
@@ -20,8 +23,11 @@ class SpyTransport:
 
     def __call__(self, base_url, path, tr_id, params, body):
         self.calls.append((base_url, path, tr_id, params, body))
-        return {"rt_cd": "0", "output": {"stck_prpr": "71700", "askp1": "71800",
-                                         "bidp1": "71700", "acml_vol": "285999"}}
+        if path == kis.PATH_PRICE:
+            return {"rt_cd": "0", "output": {"stck_prpr": "71700", "acml_vol": "285999"}}
+        if path == kis.PATH_BOOK:
+            return {"rt_cd": "0", "output1": {"askp1": "71800", "bidp1": "71700"}}
+        return {"rt_cd": "0"}
 
 
 class PayloadTest(unittest.TestCase):
@@ -141,9 +147,11 @@ class NoNetworkTest(unittest.TestCase):
 
     def test_symbol_guard_blocks(self):
         from protina_curiox.guards import SymbolGuardBlocked
-        client = kis.KisClient(Config(), transport=SpyTransport())
+        spy = SpyTransport()
+        client = kis.KisClient(Config(), transport=spy)
         with self.assertRaises(SymbolGuardBlocked):
             client.quote("005930")
+        self.assertEqual(spy.calls, [])
 
     def test_live_client_requires_open_gate(self):
         with self.assertRaises(LiveBlocked):
@@ -153,18 +161,67 @@ class NoNetworkTest(unittest.TestCase):
 
 
 class ParseTest(unittest.TestCase):
+    def test_quote_uses_two_gets_for_recorded_responses(self):
+        fixture = json.loads(Path(__file__).with_name("kis_live_20261229_0901.json")
+                             .read_text(encoding="utf-8"))
+        self.assertNotIn("askp1", fixture["price"]["output"])
+        opener = mock.Mock(side_effect=[(200, fixture["price"]), (200, fixture["book"])])
+        transport = kis.HttpTransport(app_key="k", app_secret="s", access_token="t",
+                                     opener=opener)
+        client = kis.KisClient(Config(), transport=transport)
+
+        quote = client.quote("468530")
+
+        self.assertEqual((quote.last, quote.ask1, quote.bid1), (110_700, 110_900, 110_700))
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(
+            [(method, url, headers["tr_id"], body)
+             for method, url, headers, body, _ in (call.args for call in opener.call_args_list)],
+            [
+                ("GET", client.base_url + "/uapi/domestic-stock/v1/quotations/inquire-price"
+                 "?FID_COND_MRKT_DIV_CODE=J&FID_INPUT_ISCD=468530", "FHKST01010100", None),
+                ("GET", client.base_url + "/uapi/domestic-stock/v1/quotations/"
+                 "inquire-asking-price-exp-ccn?FID_COND_MRKT_DIV_CODE=J&FID_INPUT_ISCD=468530",
+                 "FHKST01010200", None),
+            ],
+        )
+
+    def setUp(self):
+        self.price = {"rt_cd": "0", "output": {
+            "stck_prpr": "71700", "acml_vol": "1000", "vi_cls_code": "N"}}
+        self.book = {"rt_cd": "0", "output1": {"askp1": "71800", "bidp1": "71700"}}
+
     def test_parse_price(self):
-        quote = kis.parse_price("468530", {"rt_cd": "0", "output": {
-            "stck_prpr": "71700", "askp1": "71800", "bidp1": "71700", "acml_vol": "1000"}})
-        self.assertEqual(quote.last, 71_700)
+        quote = kis.parse_price("468530", self.price, self.book)
+        self.assertEqual((quote.last, quote.volume, quote.vi_code), (71_700, 1000, "N"))
         self.assertEqual(quote.spread, 100)
 
     def test_parse_price_failure(self):
-        from protina_curiox.guards import QuoteFailed
-        with self.assertRaises(QuoteFailed):
-            kis.parse_price("468530", {"rt_cd": "1", "msg1": "error"})
-        with self.assertRaises(QuoteFailed):
-            kis.parse_price("468530", {"rt_cd": "0", "output": {}})
+        failure = {"rt_cd": "1", "msg1": "error"}
+        for price, book in ((failure, self.book), (self.price, failure),
+                            ({"rt_cd": "0", "output": {}}, self.book),
+                            (self.price, {"rt_cd": "0", "output1": {}})):
+            with self.subTest(price=price, book=book), self.assertRaises(QuoteFailed):
+                kis.parse_price("468530", price, book)
+
+    def test_parse_price_rejects_invalid_numbers(self):
+        for fields in (self.price["output"], self.book["output1"]):
+            for field, original in fields.copy().items():
+                if field == "vi_cls_code":
+                    continue
+                for invalid in ("abc", "-1", "NaN", "Infinity"):
+                    with self.subTest(field=field, value=invalid):
+                        fields[field] = invalid
+                        with self.assertRaises(QuoteFailed):
+                            kis.parse_price("468530", self.price, self.book)
+                fields[field] = original
+
+    def test_parse_price_accepts_zero_on_either_side_of_book(self):
+        for ask, bid in ((0, 71_700), (71_800, 0)):
+            with self.subTest(ask=ask, bid=bid):
+                self.book["output1"] = {"askp1": str(ask), "bidp1": str(bid)}
+                quote = kis.parse_price("468530", self.price, self.book)
+                self.assertEqual((quote.ask1, quote.bid1), (ask, bid))
 
 
 if __name__ == "__main__":

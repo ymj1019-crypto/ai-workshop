@@ -149,8 +149,11 @@ class ShadowOrderTest(unittest.TestCase):
         transport.assert_not_called()
 
     def test_shadow_sell_and_quote_and_existing_buys_are_allowed(self):
-        transport = mock.Mock(return_value={"rt_cd": "0", "output": {
-            "stck_prpr": "10000", "askp1": "10010", "bidp1": "9990", "acml_vol": "1"}})
+        responses = {
+            kis.PATH_PRICE: {"rt_cd": "0", "output": {"stck_prpr": "10000", "acml_vol": "1"}},
+            kis.PATH_BOOK: {"rt_cd": "0", "output1": {"askp1": "10010", "bidp1": "9990"}},
+        }
+        transport = mock.Mock(side_effect=lambda base, path, tr_id, params, body: responses[path])
         client = kis.KisClient(Config(), transport=transport)
         for code in SHADOW_CODES:
             with self.subTest(sell_and_quote=code):
@@ -159,8 +162,12 @@ class ShadowOrderTest(unittest.TestCase):
                 self.assertEqual(sell["tr_id"], kis.TR_ORDER_SELL_PAPER)
                 transport.assert_not_called()
                 self.assertEqual(client.quote(code).last, 10_000)
-                transport.assert_called_once_with(client.base_url, kis.PATH_PRICE, kis.TR_PRICE,
-                                                  kis.price_params(code), None)
+                self.assertEqual(transport.call_args_list, [
+                    mock.call(client.base_url, kis.PATH_PRICE, kis.TR_PRICE,
+                              kis.price_params(code), None),
+                    mock.call(client.base_url, kis.PATH_BOOK, kis.TR_BOOK,
+                              kis.price_params(code), None),
+                ])
                 transport.reset_mock()
         for code in ENTRY_CODES:
             with self.subTest(buy=code):

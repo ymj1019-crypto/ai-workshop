@@ -41,6 +41,8 @@ BASE_URL_LIVE = "https://openapi.koreainvestment.com:9443"
 
 PATH_PRICE = "/uapi/domestic-stock/v1/quotations/inquire-price"
 TR_PRICE = "FHKST01010100"
+PATH_BOOK = "/uapi/domestic-stock/v1/quotations/inquire-asking-price-exp-ccn"
+TR_BOOK = "FHKST01010200"
 PATH_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice"
 TR_DAILY = "FHKST03010100"
 PATH_INDEX_DAILY = "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice"
@@ -207,18 +209,24 @@ class Quote:
         return max(0, self.ask1 - self.bid1)
 
 
-def parse_price(symbol: str, envelope: Mapping[str, Any]) -> Quote:
-    """inquire-price 응답 → Quote. 필드가 비면 QuoteFailed(계획을 만들지 않는다)."""
-    if str(envelope.get("rt_cd")) != "0":
-        raise QuoteFailed(f"시세 조회 실패 rt_cd={envelope.get('rt_cd')} msg={envelope.get('msg1')}")
-    out = envelope.get("output") or {}
+def parse_price(symbol: str, price_envelope: Mapping[str, Any],
+                book_envelope: Mapping[str, Any]) -> Quote:
+    """현재가 응답의 output 과 호가 응답의 output1 을 합쳐 Quote 를 만든다."""
+    for kind, envelope in (("시세", price_envelope), ("호가", book_envelope)):
+        if str(envelope.get("rt_cd")) != "0":
+            raise QuoteFailed(f"{kind} 조회 실패 rt_cd={envelope.get('rt_cd')} msg={envelope.get('msg1')}")
     try:
-        return Quote(symbol=str(symbol), last=int(float(out["stck_prpr"])),
-                     ask1=int(float(out["askp1"])), bid1=int(float(out["bidp1"])),
-                     volume=int(float(out.get("acml_vol") or 0)),
-                     vi_code=str(out.get("vi_cls_code") or ""))
-    except (KeyError, TypeError, ValueError) as exc:
-        raise QuoteFailed(f"시세 응답에 필요한 필드가 없습니다: {exc}") from exc
+        price = price_envelope["output"]
+        book = book_envelope["output1"]
+        values = (price["stck_prpr"], book["askp1"], book["bidp1"], price["acml_vol"])
+        numbers = [float(str(value)) for value in values]
+        if any(number < 0 for number in numbers):
+            raise ValueError("음수 시세 필드")
+        last, ask1, bid1, volume = map(int, numbers)
+        return Quote(symbol=str(symbol), last=last, ask1=ask1, bid1=bid1, volume=volume,
+                     vi_code=str(price.get("vi_cls_code") or ""))
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise QuoteFailed(f"시세 응답 필드가 누락되었거나 잘못되었습니다: {exc}") from exc
 
 
 # ---------------------------------------------------------------- 자격증명
@@ -474,8 +482,10 @@ class KisClient:
 
     def quote(self, symbol: str) -> Quote:
         require_symbol(self.cfg, symbol)
-        envelope = self._call(PATH_PRICE, TR_PRICE, price_params(symbol))
-        return parse_price(symbol, envelope)
+        params = price_params(symbol)
+        price_envelope = self._call(PATH_PRICE, TR_PRICE, params)
+        book_envelope = self._call(PATH_BOOK, TR_BOOK, params)
+        return parse_price(symbol, price_envelope, book_envelope)
 
     def daily_bars(self, symbol: str, start: str, end: str) -> list[dict]:
         require_symbol(self.cfg, symbol)
