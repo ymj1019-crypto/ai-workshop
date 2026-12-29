@@ -621,6 +621,18 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
 .nat-badge .b-name{display:block;font-weight:600;white-space:nowrap;letter-spacing:-0.01em;color:var(--ink2)}
 .nat-badge.sel{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 .nat-badge.sel .b-name{color:var(--bg);opacity:.85}
+/* v2.4.6 전국 탭 가시성: 날씨 아이콘 팔레트·뱃지 테두리/그림자·온도 텍스트 (전국 뷰에만 적용) */
+#view-national{--ic-sun:#F59E0B;--ic-cloud:#64748B;--ic-cloud2:#475569;--ic-rain:#2563EB;--ic-snow:#0369A1;--nat-temp:#0F172A;--nat-name:#334155;--nat-border:#94A3B8;--nat-badge-shadow:0 2px 6px rgba(15,23,42,.22),0 1px 2px rgba(15,23,42,.14);--nat-day-dim:.5;--nat-day-dim-f:.55}
+html[data-theme="dark"] #view-national{--ic-sun:#FBBF24;--ic-cloud:#94A3B8;--ic-cloud2:#CBD5E1;--ic-rain:#60A5FA;--ic-snow:#7DD3FC;--nat-temp:#F8FAFC;--nat-name:#CBD5E1;--nat-border:#64748B;--nat-badge-shadow:0 2px 7px rgba(0,0,0,.5);--nat-day-dim:.68;--nat-day-dim-f:.8}
+#view-national .nat-badge{border-color:var(--nat-border);box-shadow:var(--nat-badge-shadow)}
+#view-national .nat-badge .b-temp{font-weight:800;color:var(--nat-temp)}
+#view-national .nat-badge .b-name{color:var(--nat-name)}
+#view-national .nat-badge.sel{background:#0F172A;border-color:#0F172A;color:#FFFFFF;box-shadow:0 3px 10px rgba(15,23,42,.35);--ic-sun:#FFFFFF;--ic-cloud:#FFFFFF;--ic-cloud2:#FFFFFF;--ic-rain:#FFFFFF;--ic-snow:#FFFFFF}
+#view-national .nat-badge.sel .b-temp{color:#FFFFFF}
+#view-national .nat-badge.sel .b-name{color:#FFFFFF;opacity:.9}
+html[data-theme="dark"] #view-national .nat-badge.sel{background:var(--ink);border-color:var(--ink);color:var(--bg);box-shadow:0 3px 10px rgba(0,0,0,.6);--ic-sun:var(--bg);--ic-cloud:var(--bg);--ic-cloud2:var(--bg);--ic-rain:var(--bg);--ic-snow:var(--bg)}
+html[data-theme="dark"] #view-national .nat-badge.sel .b-temp{color:var(--bg)}
+html[data-theme="dark"] #view-national .nat-badge.sel .b-name{color:var(--bg);opacity:.9}
 .nat-skel{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:10px;padding:64px 22px 54px;background:var(--map-bg)}
 .nat-skel[hidden]{display:none}
 .nat-skel i{display:block;border-radius:14px;background:linear-gradient(90deg,var(--track) 20%,var(--line) 38%,var(--track) 56%);background-size:400% 100%;animation:sk-sh 1.4s ease infinite}
@@ -637,7 +649,9 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
 .nat-row{width:100%;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);text-align:left;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .nat-row.sel{background:var(--accent-soft);border-color:var(--accent)}
 .nat-row .r-name{width:58px;flex:0 0 58px;font-size:14px;font-weight:700;white-space:nowrap;letter-spacing:-0.01em}
-.nat-row .r-ico{width:28px;height:28px;flex:0 0 28px}
+.nat-row .r-days{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+.nat-row .r-days .r-day{display:block;width:18px;height:18px;flex:0 0 18px;opacity:var(--nat-day-dim);filter:saturate(var(--nat-day-dim-f));transition:width .16s ease,height .16s ease,flex-basis .16s ease,opacity .16s ease,filter .16s ease}
+.nat-row .r-days .r-day.on{width:28px;height:28px;flex:0 0 28px;opacity:1;filter:none}
 .nat-row .r-sp{flex:1 1 auto}
 .nat-row .r-temp{font-size:13px;font-weight:600;white-space:nowrap}
 .nat-row .r-min{color:var(--cold)} .nat-row .r-max{color:var(--warm)} .nat-row .r-sep{color:var(--ink4);font-size:11.5px;font-weight:400}
@@ -677,6 +691,12 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
   .nat-day-row{margin:0 -24px;padding:6px 24px 8px;position:static;background:none}
   .nat-map-card{aspect-ratio:1.55/1;height:auto;min-height:240px}
   .nat-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+}
+@media (min-width:600px) and (max-width:839px){
+  .nat-row{padding:9px 8px;gap:4px}
+  .nat-row .r-name{width:46px;flex-basis:46px}
+  .nat-row .r-pop{width:32px;flex-basis:32px}
+  .nat-row .r-days{gap:1px}
 }
 @media (min-width:840px){
   #view-home .topbar, #view-home .chips, #view-home .scroll{max-width:1280px}
@@ -4570,7 +4590,7 @@ function natLatLonToScreen(vp, lat, lon){
 }
 function natBadgeMetrics(scale){
   var s = (isFinite(scale) && scale > 0) ? scale : 1;
-  var iconSize = 13 * s, tempFont = 9.5 * s, nameFont = 8.5 * s;
+  var iconSize = 15 * s, tempFont = 9.5 * s, nameFont = 8.5 * s;
   var tempLine = tempFont * NAT_BADGE_LINE_EM, nameLine = nameFont * NAT_BADGE_LINE_EM;
   var padH = 5 * s, padV = 3.5 * s, rowGap = 1.5 * s, iconTextGap = 1 * s;
   var row1 = Math.max(iconSize, tempLine), row2 = nameLine;
@@ -4761,13 +4781,17 @@ function natRender(){
     } else {
       listEl.innerHTML = NAT.data.map(function(wd){
         var d = natDayAt(wd, day);
-        var code = (d && d.code != null) ? d.code : wd.curCode;
-        var icon = wmo(code)[0];
         var sel = NAT.selected === wd.id;
         var pop = (d && d.pop != null) ? d.pop : 0;
+        var dayIcons = '';
+        for(var k = 0; k < 3; k++){
+          var dk = natDayAt(wd, k);
+          var ck = (dk && dk.code != null) ? dk.code : wd.curCode;
+          dayIcons += '<svg class="r-day' + (k === day ? ' on' : '') + '" data-day="' + k + '" aria-hidden="true"><use href="#' + wmo(ck)[0] + '"/></svg>';
+        }
         return '<li><button type="button" class="nat-row' + (sel ? ' sel' : '') + '" data-city="' + wd.id + '" aria-pressed="' + sel + '" aria-label="' + esc(wd.name + ' ' + dayKey + ' 날씨 · 다시 누르면 홈에서 보기') + '">' +
           '<span class="r-name">' + esc(wd.name) + '</span>' +
-          '<svg class="r-ico" aria-hidden="true"><use href="#' + icon + '"/></svg>' +
+          '<span class="r-days" aria-hidden="true">' + dayIcons + '</span>' +
           '<span class="r-sp"></span>' +
           '<span class="r-temp n"><span class="r-min">' + natFormatTempInt(d ? d.tmin : null) + '</span><span class="r-sep"> / </span><span class="r-max">' + natFormatTempInt(d ? d.tmax : null) + '</span></span>' +
           '<span class="r-pop n' + (pop >= 30 ? ' hi' : '') + '">' + (pop > 0 ? pop + '%' : '') + '</span>' +
