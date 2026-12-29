@@ -4703,8 +4703,10 @@ function natRender(){
   if(STATE.tab !== 'national') return;
   var card = document.getElementById('natMapCard'), cv = document.getElementById('natCanvas'), badgesEl = document.getElementById('natBadges');
   if(!card || !cv || !badgesEl) return;
-  var r = card.getBoundingClientRect();
-  var w = Math.round(r.width), h = Math.round(r.height);
+  // 캔버스(#natCanvas)는 카드 테두리 안쪽(padding box)에 inset:0 으로 꽉 차 있다 —
+  //  뱃지 레이어(#natBadges)와 캔버스가 같은 원점·같은 픽셀 크기를 쓰도록 카드 테두리(1px)가 아닌 캔버스 상자로 잰다.
+  var r = cv.getBoundingClientRect();
+  var w = r.width, h = r.height;
   if(w < 40 || h < 40) return;
   var sc = natSizeClass();
   var s = sc === 'compact' ? 1 : (sc === 'medium' ? 1.15 : 1.25);
@@ -4801,17 +4803,17 @@ function natPickCity(id){
 }
 
 function natWatch(){
-  var card = document.getElementById('natMapCard');
-  if(!card || typeof ResizeObserver === 'undefined') return;
+  var cv = document.getElementById('natCanvas');
+  if(!cv || typeof ResizeObserver === 'undefined') return;
   if(NAT.ro) NAT.ro.disconnect();
   NAT.ro = new ResizeObserver(function(){
     if(STATE.tab !== 'national') return;
-    var r = card.getBoundingClientRect();
-    if(NAT_VIEW && Math.round(r.width) === NAT_VIEW.w && Math.round(r.height) === NAT_VIEW.h) return;
+    var r = cv.getBoundingClientRect();
+    if(NAT_VIEW && Math.abs(r.width - NAT_VIEW.w) < 0.5 && Math.abs(r.height - NAT_VIEW.h) < 0.5) return;
     clearTimeout(natResizeT);
     natResizeT = setTimeout(function(){ if(STATE.tab === 'national') natRender(); }, 40);
   });
-  NAT.ro.observe(card);
+  NAT.ro.observe(cv);
 }
 
 /* 레이더 카드 크기가 바뀌면(반응형 전환·첫 레이아웃) 캔버스를 그 크기에 다시 맞춘다 */
