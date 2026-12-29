@@ -96,7 +96,7 @@ svg{display:block}
   display:flex;flex-direction:column;transition:background .25s}
 .demo-foot{font-size:11.5px;color:var(--ink3);letter-spacing:0;text-align:center}
 
-@media (max-width:560px){
+@media (max-width:599px){
   html,body{overflow:hidden;background:var(--bg)}
   .stage{display:block;padding:0;min-height:0}
   .demo-bar,.demo-foot{display:none}
@@ -591,13 +591,122 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
 .radar-note{word-break:keep-all}
 .wdet-note{word-break:keep-all}
 .sheet-hint{word-break:keep-all}
-@media (min-width:561px){.attr-foot{display:none}}
-@media (max-width:560px){
+@media (min-width:600px){.attr-foot{display:none}}
+@media (max-width:599px){
   .hero-meta .aq-chip{height:21px;font-size:10.5px}
   .tdet-grid{grid-template-columns:repeat(4,1fr)}
   .aq-col .aq-v{font-size:20px}
 }
 
+/* ───────── version tag ───────── */
+.ver-tag{display:inline-block;margin-left:7px;padding:2px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:10.5px;font-weight:700;letter-spacing:0;vertical-align:1px;white-space:nowrap}
+
+/* ───────── 전국 (16개 주요 도시 · v2.4.5-alpha 동일) ───────── */
+.nat-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+.nat-title .vtitle{line-height:1.25}
+.nat-title .vsub{line-height:1.35}
+#natRefresh{flex:0 0 34px}
+.nat-body{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 24px;display:flex;flex-direction:column;gap:8px;scrollbar-width:none}
+.nat-body::-webkit-scrollbar{display:none}
+.nat-day-row{position:sticky;top:0;z-index:6;display:flex;gap:6px;margin:0 -20px;padding:6px 20px 8px;background:var(--bg)}
+.daychip{height:32px;padding:0 16px;border-radius:999px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink2);font-size:12.5px;font-weight:600;line-height:16px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;letter-spacing:-0.01em;-webkit-tap-highlight-color:transparent}
+.daychip[aria-selected="true"]{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:700}
+.nat-map-card{position:relative;flex:0 0 auto;height:310px;border-radius:18px;overflow:hidden;border:1px solid var(--line);background:var(--map-bg)}
+.nat-map-card canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.nat-badges{position:absolute;inset:0;pointer-events:none}
+.nat-badge{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;box-sizing:border-box;margin:0;background:var(--card);border:1px solid var(--line-strong);color:var(--ink);cursor:pointer;white-space:nowrap;box-shadow:0 1px 2px rgba(15,23,42,.10);-webkit-tap-highlight-color:transparent;overflow:visible}
+.nat-badge .b-row{display:flex;align-items:center;justify-content:center}
+.nat-badge .b-ico{display:block;flex:0 0 auto}
+.nat-badge .b-temp{display:block;font-weight:700;white-space:nowrap;letter-spacing:-0.01em}
+.nat-badge .b-name{display:block;font-weight:600;white-space:nowrap;letter-spacing:-0.01em;color:var(--ink2)}
+.nat-badge.sel{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.nat-badge.sel .b-name{color:var(--bg);opacity:.85}
+.nat-skel{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;gap:10px;padding:64px 22px 54px;background:var(--map-bg)}
+.nat-skel[hidden]{display:none}
+.nat-skel i{display:block;border-radius:14px;background:linear-gradient(90deg,var(--track) 20%,var(--line) 38%,var(--track) 56%);background-size:400% 100%;animation:sk-sh 1.4s ease infinite}
+.nat-skel i:nth-child(1){height:42%;width:70%}
+.nat-skel i:nth-child(2){height:24%;width:100%}
+.nat-skel i:nth-child(3){height:14%;width:52%}
+.nat-listbox{display:flex;flex-direction:column;min-height:0}
+.nat-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 4px 8px}
+.nat-list-head b{font-size:14px;font-weight:700;letter-spacing:-0.01em;color:var(--ink)}
+.nat-list-head span{font-size:11.5px;color:var(--ink3);white-space:nowrap}
+.nat-stale{margin:0 4px 6px;padding:8px 10px;border-radius:10px;background:var(--aq-bad-bg);border:1px solid var(--aq-bad);font-size:11px;line-height:1.45;color:var(--ink2);word-break:keep-all}
+.nat-stale[hidden]{display:none}
+.nat-list{list-style:none;display:flex;flex-direction:column;gap:6px}
+.nat-row{width:100%;display:flex;align-items:center;gap:8px;padding:10px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);text-align:left;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nat-row.sel{background:var(--accent-soft);border-color:var(--accent)}
+.nat-row .r-name{width:58px;flex:0 0 58px;font-size:14px;font-weight:700;white-space:nowrap;letter-spacing:-0.01em}
+.nat-row .r-ico{width:28px;height:28px;flex:0 0 28px}
+.nat-row .r-sp{flex:1 1 auto}
+.nat-row .r-temp{font-size:13px;font-weight:600;white-space:nowrap}
+.nat-row .r-min{color:var(--cold)} .nat-row .r-max{color:var(--warm)} .nat-row .r-sep{color:var(--ink4);font-size:11.5px;font-weight:400}
+.nat-row .r-pop{width:40px;flex:0 0 40px;text-align:right;font-size:12.5px;font-weight:500;color:var(--ink3);white-space:nowrap}
+.nat-row .r-pop.hi{color:var(--accent);font-weight:700}
+.nat-note-li{padding:18px 12px;text-align:center;font-size:12px;color:var(--ink3);line-height:1.6}
+
+/* ───────── v2.4.5-alpha 반응형 셸: Medium(≥600) NavigationRail · Expanded(≥840) 2분할/2열 ───────── */
+@media (min-width:600px){
+  html,body{overflow:hidden;background:var(--bg)}
+  .stage{display:block;padding:0;min-height:0;height:100vh;height:100dvh;background:var(--bg);overflow:hidden}
+  .demo-foot{display:none}
+  .demo-bar{display:flex;width:auto;max-width:none;margin:0;padding:8px 20px 8px 96px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:12px;min-height:46px;box-sizing:border-box}
+  .phone{width:calc(100vw - 80px);height:calc(100vh - 46px);height:calc(100dvh - 46px);margin-left:80px;padding:0;border-radius:0;background:var(--bg);box-shadow:none;flex:0 0 auto}
+  .screen{border-radius:0;height:100%;width:100%}
+  .statusbar{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0;opacity:0;pointer-events:none}
+  .tabbar{position:fixed;left:0;top:0;bottom:0;width:80px;height:100vh;height:100dvh;z-index:30;display:flex;flex-direction:column;border-top:0;border-right:1px solid var(--line);padding:0;background:var(--nav);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+  .tabs{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%;height:100%;padding:12px 0}
+  .tab{flex:0 0 auto;width:60px;height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;border-radius:16px;padding:6px 0;font-size:10.5px;margin:0}
+  .tab svg{width:23px;height:23px}
+  .tab.active{background:var(--accent-soft);color:var(--ink);font-weight:700}
+  .home-ind{display:none}
+  .sheet{top:0}
+  .vhead{padding:6px 24px 4px}
+  /* Medium: 왼쪽 레일 + 가운데 정렬(최대 760) · 전국 도시 목록 2열 */
+  #view-home .topbar, #view-home .chips, #view-home .scroll,
+  #view-hourly .vhead, #view-hourly .scroll,
+  #view-weekly .vhead, #view-weekly .scroll,
+  #view-radar .vhead, #view-radar .scroll{width:100%;max-width:760px;margin-left:auto;margin-right:auto}
+  #view-home .topbar, #view-home .chips{padding-left:20px;padding-right:20px;box-sizing:border-box}
+  #view-home .scroll{padding:0 20px 24px;box-sizing:border-box}
+  #view-hourly .scroll, #view-weekly .scroll, #view-radar .scroll{padding:0 24px 24px;box-sizing:border-box}
+  #view-radar .radar-card canvas{height:480px}
+  #view-hourly .seg2{width:calc(100% - 48px);max-width:712px;margin-left:auto;margin-right:auto;margin-bottom:10px;box-sizing:border-box}
+  #view-national .vhead{max-width:760px;margin-left:auto;margin-right:auto;padding-left:24px;padding-right:24px;box-sizing:border-box}
+  .nat-body{width:100%;max-width:760px;margin:0 auto;padding:0 24px 24px;box-sizing:border-box}
+  .nat-day-row{margin:0 -24px;padding:6px 24px 8px;position:static;background:none}
+  .nat-map-card{aspect-ratio:1.55/1;height:auto;min-height:240px}
+  .nat-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+}
+@media (min-width:840px){
+  #view-home .topbar, #view-home .chips, #view-home .scroll{max-width:1280px}
+  #view-home .topbar, #view-home .chips{padding-left:28px;padding-right:28px}
+  /* 홈 2열: 왼쪽 Hero·가족 동네 · 오른쪽 오늘 시간별·강수 게이지·자세히 보기 */
+  #view-home .scroll{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;align-content:start;padding:0 28px 28px;overflow-y:auto}
+  #view-home .scroll > *{margin-bottom:12px}
+  #view-home .hero{grid-column:1}
+  #view-home .family{grid-column:1}
+  #view-home .hsum{grid-column:2}
+  #view-home .gauge{grid-column:2}
+  #view-home .acc{grid-column:2}
+  #view-home .attr-foot{grid-column:1 / -1}
+  #view-hourly .vhead, #view-hourly .scroll, #view-weekly .vhead, #view-weekly .scroll{max-width:900px}
+  #view-hourly .seg2{max-width:852px}
+  #view-national .vhead{max-width:1440px;padding-left:28px;padding-right:28px}
+  /* 전국 2분할: 왼쪽 60% 날짜+지도 · 오른쪽 40% 16개 도시 자체 스크롤 목록 */
+  .nat-body{display:grid;grid-template-columns:60fr 40fr;grid-template-rows:auto 1fr;grid-template-areas:"chips list" "map list";gap:10px 18px;max-width:1440px;margin:0 auto;width:100%;padding:8px 28px 20px;overflow:hidden;box-sizing:border-box}
+  .nat-day-row{grid-area:chips;margin:0;padding:0;align-self:center}
+  .nat-map-card{grid-area:map;height:100%;min-height:0;aspect-ratio:auto}
+  .nat-listbox{grid-area:list;min-height:0;overflow:hidden}
+  .nat-list{display:flex;flex-direction:column;gap:6px;flex:1 1 auto;overflow-y:auto;min-height:0;padding-right:2px;scrollbar-width:thin}
+  /* 레이더 2분할: 왼쪽 62% 지도 · 오른쪽 38% 컨트롤·타임라인·안내 */
+  #view-radar .vhead, #view-radar .scroll{max-width:1440px}
+  #view-radar .scroll{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:auto auto 1fr;gap:10px 18px;padding:0 28px 20px;overflow:hidden;box-sizing:border-box}
+  #view-radar .radar-card{grid-column:1;grid-row:1 / -1;height:100%;min-height:0;margin-bottom:0}
+  #view-radar .radar-card canvas{height:100%}
+  #view-radar .radar-ctrl{grid-column:2;grid-row:1;margin-bottom:0}
+  #view-radar .radar-note{grid-column:2;grid-row:2}
+}
 </style>
 </head>
 <body>
@@ -651,11 +760,13 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8.4 5.7v12.6l10-6.3z" fill="currentColor"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7.5 5.6h3v12.8h-3zM13.5 5.6h3v12.8h-3z" fill="currentColor"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.6l4.6 4.6L19 7.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-public" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8M12 3.6c2.7 2.3 4.1 5 4.1 8.4s-1.4 6.1-4.1 8.4M12 3.6c-2.7 2.3-4.1 5-4.1 8.4s1.4 6.1 4.1 8.4"/></g></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1"/><path d="M19.4 4.6v4h-4"/></g></symbol>
 </defs></svg>
 
 <div class="stage">
   <div class="demo-bar">
-    <div class="demo-title"><b>종합 기상현황</b>실시간 날씨 대시보드</div>
+    <div class="demo-title"><b>종합 기상현황</b>실시간 날씨 대시보드<span class="ver-tag" id="verTag">v2.4.5-alpha</span></div>
     <div class="demo-controls">
       <span class="live-badge loading" id="srcBadge"><i class="live-dot"></i><span id="srcBadgeTx">불러오는 중</span></span>
       <span class="live-badge upd" id="updBadge">업데이트 확인 중</span>
@@ -799,6 +910,38 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
           </div>
         </section>
 
+        <!-- ═════════ NATIONAL ═════════ -->
+        <section class="view" id="view-national" data-view="national" aria-label="전국">
+          <div class="vhead">
+            <div class="nat-title">
+              <h1 class="vtitle">전국</h1>
+              <span class="vsub" id="natSub">16개 주요 도시 · 오늘~모레</span>
+            </div>
+            <button type="button" class="icon-btn" id="natRefresh" aria-label="전국 날씨 새로고침"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+          </div>
+          <div class="nat-body" id="natScroll">
+            <div class="nat-day-row" id="natDayChips" role="tablist" aria-label="날짜 선택">
+              <button type="button" class="daychip" data-day="0" role="tab" aria-selected="true">오늘</button>
+              <button type="button" class="daychip" data-day="1" role="tab" aria-selected="false">내일</button>
+              <button type="button" class="daychip" data-day="2" role="tab" aria-selected="false">모레</button>
+            </div>
+            <div class="nat-map-card" id="natMapCard">
+              <canvas id="natCanvas" aria-label="전국 16개 도시 날씨 지도"></canvas>
+              <div class="nat-badges" id="natBadges"></div>
+              <div class="nat-skel" id="natSkel" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="radar-err" id="natErr" hidden>
+                <p>지도를 불러오지 못했어요</p>
+                <button type="button" class="radar-retry" id="natRetry">다시 시도</button>
+              </div>
+            </div>
+            <div class="nat-listbox" id="natListBox">
+              <div class="nat-list-head"><b>주요 도시</b><span id="natListMeta">16개 도시 · 오늘</span></div>
+              <div class="nat-stale" id="natStale" hidden></div>
+              <ul class="nat-list" id="natList"></ul>
+            </div>
+          </div>
+        </section>
+
         <!-- ═════════ WEEKLY ═════════ -->
         <section class="view" id="view-weekly" data-view="weekly" aria-label="주간">
           <div class="vhead">
@@ -830,6 +973,7 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
           <button type="button" class="tab active" data-tab="home" role="tab" aria-selected="true"><svg><use href="#i-home"/></svg>홈</button>
           <button type="button" class="tab" data-tab="hourly" role="tab" aria-selected="false"><svg><use href="#i-clock"/></svg>시간별</button>
           <button type="button" class="tab" data-tab="radar" role="tab" aria-selected="false"><svg><use href="#i-radar"/></svg>레이더</button>
+          <button type="button" class="tab" data-tab="national" role="tab" aria-selected="false"><svg><use href="#i-public"/></svg>전국</button>
           <button type="button" class="tab" data-tab="weekly" role="tab" aria-selected="false"><svg><use href="#i-cal"/></svg>주간</button>
         </div>
         <div class="home-ind"></div>
@@ -889,7 +1033,8 @@ html[data-theme="dark"] .radar-chip.fc b{color:#B7A6FF}
    · 레이더     : RainViewer 실측(-2h~지금) + Open-Meteo 단기예측 강수격자(+1~6h) + EOX 무지명 타일 + 한글 라벨 레이어 (키 없음)
    · 기상청 4.1~4.3 : Cloudflare Worker 프록시 경유 (strict CORS 적용 후 활성 · KMA_PROXY_CORS=true)
    · 기상청 중기예보(MidFcstInfoService) : 주간 탭 5~10일 후 기온(getMidTa·도시 regId) + 육상(getMidLandFcst·광역 regId)
-   · URL 파라미터 : ?tab=home|hourly|radar|weekly &lat=&lon=&name=
+   · 전국       : v2.4.5-alpha 와 동일한 16개 주요 도시(오늘/내일/모레) · Open-Meteo 배치 1회 · EOX 무지명 지도 · 단일 Web Mercator 뷰포트
+   · URL 파라미터 : ?tab=home|hourly|radar|national|weekly &day=0|1|2 &lat=&lon=&name=
    ══════════════════════════════════════════════════════════════════════════ */
 
 var $ = function(s, r){ return (r||document).querySelector(s); };
@@ -2820,7 +2965,7 @@ function syncUrl(){
   } catch(e){}
 }
 function setTab(tab){
-  if(['home','hourly','radar','weekly'].indexOf(tab) < 0) tab = 'home';
+  if(['home','hourly','radar','national','weekly'].indexOf(tab) < 0) tab = 'home';
   var changed = STATE.tab !== tab;
   STATE.tab = tab;
   $$('.view').forEach(function(v){ v.classList.toggle('active', v.dataset.view === tab); });
@@ -2833,8 +2978,10 @@ function setTab(tab){
     var sc = $('#view-' + tab + ' .scroll'); if(sc) sc.scrollTop = 0;
     syncUrl();
   }
+  if(tab === 'national'){ natEnsure(); }
   if(tab === 'radar'){
     initRadar();
+    requestAnimationFrame(function(){ if(STATE.tab === 'radar') initRadar(); });
     rDirty = true;
     if(!RV.frames.length && (Date.now() - RV.lastTry > 60000)) loadRadar().catch(function(){});
     if(RV.frames.length){
@@ -4024,6 +4171,21 @@ $('#themeSeg').addEventListener('click', function(e){
   STATE.theme = b.dataset.theme; saveStore(); renderAll(); syncUrl();
 });
 $$('.tab').forEach(function(b){ b.addEventListener('click', function(){ setTab(b.dataset.tab); }); });
+if($('#natRefresh')) $('#natRefresh').addEventListener('click', function(){ natLoad(true); });
+if($('#natDayChips')) $('#natDayChips').addEventListener('click', function(e){
+  var b = e.target.closest('.daychip'); if(!b) return;
+  NAT.day = Number(b.dataset.day) || 0;
+  if(STATE.tab === 'national') natRender();
+});
+if($('#natBadges')) $('#natBadges').addEventListener('click', function(e){
+  var b = e.target.closest('.nat-badge'); if(!b) return;
+  natPickCity(b.dataset.city);
+});
+if($('#natList')) $('#natList').addEventListener('click', function(e){
+  var b = e.target.closest('.nat-row'); if(!b) return;
+  natPickCity(b.dataset.city);
+});
+if($('#natRetry')) $('#natRetry').addEventListener('click', function(){ NAT_TILES = {}; NAT_TILE_N = 0; natRender(); });
 el.chips.addEventListener('click', function(e){
   var b = e.target.closest('.chip'); if(!b) return;
   selectLoc(b.dataset.loc);
@@ -4223,7 +4385,14 @@ function endRadarPtr(e){
 el.radarCanvas.addEventListener('pointerup', endRadarPtr);
 el.radarCanvas.addEventListener('pointercancel', endRadarPtr);
 el.radarCanvas.addEventListener('lostpointercapture', endRadarPtr);
-window.addEventListener('resize', function(){ if(STATE.tab === 'radar') initRadar(); });
+window.addEventListener('resize', function(){
+  if(STATE.tab === 'radar') initRadar();
+  clearTimeout(natResizeT);
+  natResizeT = setTimeout(function(){
+    if(STATE.tab === 'national') natRender();
+    else if(STATE.tab === 'home') renderGauge();
+  }, 80);
+});
 el.weekList.addEventListener('click', function(e){
   var btn = e.target.closest('.wrow-btn'); if(!btn) return;
   var li = btn.closest('.wrow'); if(!li) return;
@@ -4250,13 +4419,460 @@ window.addEventListener('storage', function(e){
   } catch(err){}
 });
 
+/* ───────────────────────────── 전국 (16개 주요 도시 · v2.4.5-alpha 동일) ─────────────────────────────
+   · v2.4.5-alpha `ui/national/NationalMath.kt` 와 같은 16개 도시·실좌표, 같은 Web Mercator 뷰포트(viewportFor),
+     같은 뱃지 치수(badgeMetrics: 줄 높이 1.25em 명시 + 패딩 + 최소 치수 — 고정 높이·clip 없음),
+     같은 충돌 회피(badgeLayout 600회)를 그대로 옮겼다.
+   · 지도: 레이더 탭과 같은 무지명 EOX Terrain Light 타일 + 다크 필터, 도시 이름은 전부 한글 뱃지 자체.
+   · 데이터: Open-Meteo 16개 도시 배치 요청 1회(current + daily 3일, Asia/Seoul) · 10분 캐시(localStorage).
+   · 반응형: Compact(<600) 지도 310px + 1열 목록 / Medium(600~839) 1.55:1 지도 + 2열 목록 /
+     Expanded(≥840) 왼쪽 60% 날짜+지도 · 오른쪽 40% 16개 도시 자체 스크롤 목록. */
+var NAT_CITIES = [
+  { id:'seoul',     name:'서울',   lat:37.5665, lon:126.9780, cat:'seoul' },
+  { id:'incheon',   name:'인천',   lat:37.4563, lon:126.7052, cat:'c_incheon' },
+  { id:'suwon',     name:'수원',   lat:37.2636, lon:127.0286, cat:'c_suwon' },
+  { id:'chuncheon', name:'춘천',   lat:37.8813, lon:127.7300, cat:'c_chuncheon' },
+  { id:'gangneung', name:'강릉',   lat:37.7519, lon:128.8761, cat:'c_gangneung' },
+  { id:'cheongju',  name:'청주',   lat:36.6424, lon:127.4890, cat:'c_cheongju' },
+  { id:'daejeon',   name:'대전',   lat:36.3504, lon:127.3845, cat:'c_daejeon' },
+  { id:'jeonju',    name:'전주',   lat:35.8242, lon:127.1480, cat:'c_jeonju' },
+  { id:'gwangju',   name:'광주',   lat:35.1595, lon:126.8526, cat:'c_gwangju' },
+  { id:'daegu',     name:'대구',   lat:35.8714, lon:128.6014, cat:'c_daegu' },
+  { id:'pohang',    name:'포항',   lat:36.0190, lon:129.3435, cat:'c_pohang' },
+  { id:'ulsan',     name:'울산',   lat:35.5384, lon:129.3114, cat:'c_ulsan' },
+  { id:'busan',     name:'부산',   lat:35.1796, lon:129.0756, cat:'busan' },
+  { id:'mokpo',     name:'목포',   lat:34.8118, lon:126.3922, cat:'c_mokpo' },
+  { id:'jeju',      name:'제주',   lat:33.4996, lon:126.5312, cat:'jeju' },
+  { id:'ulleung',   name:'울릉도', lat:37.4844, lon:130.9057, cat:'c_ulleung' }
+];
+var NAT_BOUNDS = { minLat:33.0, maxLat:38.6, minLon:125.0, maxLon:131.2 };
+var NAT_DAY_LABELS = ['오늘', '내일', '모레'];
+var NAT_CACHE_KEY = 'kw_nat_v1';
+var NAT_TTL = 10 * 60 * 1000;
+var NAT_BADGE_LINE_EM = 1.25, NAT_BADGE_MIN_W = 48;
+var NAT = { data:null, at:0, loading:null, error:null, stale:false, day:0, selected:null, ro:null };
+var NAT_TILES = {}, NAT_TILE_N = 0, NAT_TILE_MAX = 400;
+var NAT_VIEW = null;
+var natDrawRaf = 0, natResizeT = 0;
+
+function natSizeClass(){ return window.innerWidth < 600 ? 'compact' : (window.innerWidth < 840 ? 'medium' : 'expanded'); }
+function natRound(v){ var n = Number(v); if(!isFinite(n)) return null; var i = n < 0 ? -Math.round(Math.abs(n)) : Math.round(n); return i === 0 ? 0 : i; }
+function natFormatTemp(v){ if(v == null || !isFinite(Number(v))) return '—'; var i = natRound(v); return (i < 0 ? '−' + Math.abs(i) : String(i)) + '°'; }
+function natFormatTempInt(i){ if(i == null) return '—'; return (i < 0 ? '−' + Math.abs(i) : String(i)) + '°'; }
+
+function natBuildUrl(){
+  var la = NAT_CITIES.map(function(c){ return c.lat.toFixed(4); }).join(',');
+  var lo = NAT_CITIES.map(function(c){ return c.lon.toFixed(4); }).join(',');
+  return OM_FORECAST + '?latitude=' + la + '&longitude=' + lo +
+    '&current=temperature_2m,weather_code' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+    '&wind_speed_unit=ms&timezone=Asia%2FSeoul&forecast_days=3';
+}
+function natParse(res){
+  var arr = Array.isArray(res) ? res : [res];
+  return NAT_CITIES.map(function(c, i){
+    var r = arr[i] || {}, cur = r.current || {}, d = r.daily || {};
+    var times = d.time || [], codes = d.weather_code || [], tmax = d.temperature_2m_max || [], tmin = d.temperature_2m_min || [], pops = d.precipitation_probability_max || [];
+    var n = Math.min(3, times.length, codes.length, tmax.length, tmin.length, pops.length);
+    var days = [];
+    for(var k = 0; k < n; k++){
+      days.push({
+        date: times[k],
+        code: codes[k] == null ? null : Number(codes[k]),
+        tmin: natRound(tmin[k]),
+        tmax: natRound(tmax[k]),
+        pop: pops[k] == null ? null : Math.round(Number(pops[k]))
+      });
+    }
+    return {
+      id: c.id, name: c.name, lat: c.lat, lon: c.lon,
+      curT: fin(cur.temperature_2m),
+      curCode: cur.weather_code == null ? null : Number(cur.weather_code),
+      days: days
+    };
+  });
+}
+function natLoadCache(){
+  try {
+    var raw = localStorage.getItem(NAT_CACHE_KEY); if(!raw) return false;
+    var o = JSON.parse(raw); if(!o || !Array.isArray(o.data) || o.data.length !== NAT_CITIES.length) return false;
+    for(var i = 0; i < NAT_CITIES.length; i++){ if(!o.data[i] || o.data[i].id !== NAT_CITIES[i].id) return false; }
+    NAT.data = o.data; NAT.at = Number(o.at) || 0; NAT.stale = false;
+    return true;
+  } catch(e){ return false; }
+}
+function natSaveCache(){
+  try { localStorage.setItem(NAT_CACHE_KEY, JSON.stringify({ v:1, at: NAT.at, data: NAT.data })); } catch(e){}
+}
+function natLoad(force){
+  if(NAT.loading) return NAT.loading;
+  if(!force && NAT.data && Date.now() - NAT.at < NAT_TTL) return Promise.resolve(NAT.data);
+  NAT.error = null;
+  var p = fetchJSON(natBuildUrl(), 20000).then(function(res){
+    var data = natParse(res);
+    if(data.some(function(w){ return !w.days.length; })) throw new Error('전국 예보 형식이 올바르지 않아요');
+    NAT.data = data; NAT.at = Date.now(); NAT.stale = false; NAT.error = null; NAT.loading = null;
+    natSaveCache();
+    if(STATE.tab === 'national') natRender();
+    return data;
+  }).catch(function(err){
+    NAT.loading = null;
+    NAT.error = String((err && err.message) || err || 'error');
+    NAT.stale = !!NAT.data;
+    if(STATE.tab === 'national') natRender();
+    return null;
+  });
+  NAT.loading = p;
+  if(STATE.tab === 'national') natRender();
+  return p;
+}
+function natEnsure(){
+  if(NAT.loading) return;
+  if(NAT.data && Date.now() - NAT.at < NAT_TTL){ natRender(); return; }
+  natLoad(false);
+}
+function natAvailableDays(){ var n = 0; (NAT.data || []).forEach(function(w){ if(w && w.days && w.days.length > n) n = w.days.length; }); return n; }
+function natDayAt(w, idx){
+  if(!w || !w.days || !w.days.length) return null;
+  var i = Math.max(0, Math.min(w.days.length - 1, idx));
+  return w.days[i] || null;
+}
+function natBadgeTemp(w, idx){
+  if(!w) return null;
+  var d = natDayAt(w, idx);
+  if(idx === 0 && w.curT != null) return w.curT;
+  if(d && d.tmax != null) return d.tmax;
+  return w.curT;
+}
+function natBadgeCode(w, idx){
+  if(!w) return null;
+  var d = natDayAt(w, idx);
+  return (d && d.code != null) ? d.code : w.curCode;
+}
+
+/* ── 단일 Web Mercator 뷰포트 · 뱃지 치수 · 충돌 회피 (NationalMath.kt 와 같은 식) ── */
+function natWorldU(lon){ return (lon + 180) / 360; }
+function natWorldV(lat){ var p = lat * Math.PI / 180; return (1 - Math.log(Math.tan(p) + 1 / Math.cos(p)) / Math.PI) / 2; }
+function natViewportFor(w, h, bounds, pad){
+  var uMin = natWorldU(bounds.minLon), uMax = natWorldU(bounds.maxLon);
+  var vMin = natWorldV(bounds.maxLat), vMax = natWorldV(bounds.minLat);
+  var du = Math.abs(uMax - uMin) > 1e-12 ? (uMax - uMin) : 1;
+  var dv = Math.abs(vMax - vMin) > 1e-12 ? (vMax - vMin) : 1;
+  var availW = Math.max(1, w - 2 * pad), availH = Math.max(1, h - 2 * pad);
+  var scale = Math.min(availW / du, availH / dv);
+  return { w:w, h:h, centerU:(uMin + uMax) / 2, centerV:(vMin + vMax) / 2, worldScale: scale };
+}
+function natLatLonToScreen(vp, lat, lon){
+  return {
+    x: vp.w / 2 + (natWorldU(lon) - vp.centerU) * vp.worldScale,
+    y: vp.h / 2 + (natWorldV(lat) - vp.centerV) * vp.worldScale
+  };
+}
+function natBadgeMetrics(scale){
+  var s = (isFinite(scale) && scale > 0) ? scale : 1;
+  var iconSize = 13 * s, tempFont = 9.5 * s, nameFont = 8.5 * s;
+  var tempLine = tempFont * NAT_BADGE_LINE_EM, nameLine = nameFont * NAT_BADGE_LINE_EM;
+  var padH = 5 * s, padV = 3.5 * s, rowGap = 1.5 * s, iconTextGap = 1 * s;
+  var row1 = Math.max(iconSize, tempLine), row2 = nameLine;
+  var height = padV * 2 + row1 + rowGap + row2;
+  var tempTextW = tempFont * 2.35, nameTextW = nameFont * 3.1;
+  var contentW = Math.max(iconSize + iconTextGap + tempTextW, nameTextW);
+  var width = Math.max(NAT_BADGE_MIN_W * s, contentW + padH * 2);
+  return {
+    width: width, height: height, iconSize: iconSize, tempFont: tempFont, nameFont: nameFont,
+    tempLine: tempLine, nameLine: nameLine, padH: padH, padV: padV, rowGap: rowGap, iconTextGap: iconTextGap, scale: s
+  };
+}
+function natBadgeLayout(w, h, bw, bh, marginPx, gapPx, bounds, padPx){
+  if(!NAT_CITIES.length || w <= 0 || h <= 0) return [];
+  var halfW = bw / 2, halfH = bh / 2;
+  var minX = marginPx + halfW, maxX = Math.max(minX, w - marginPx - halfW);
+  var minY = marginPx + halfH, maxY = Math.max(minY, h - marginPx - halfH);
+  var vp = natViewportFor(w, h, bounds, padPx);
+  var pts = NAT_CITIES.map(function(c){
+    var p = natLatLonToScreen(vp, c.lat, c.lon);
+    return [Math.min(maxX, Math.max(minX, p.x)), Math.min(maxY, Math.max(minY, p.y))];
+  });
+  var needX = bw + gapPx, needY = bh + gapPx;
+  for(var it = 0; it < 600; it++){
+    var moved = false;
+    for(var i = 0; i < pts.length; i++){
+      for(var j = i + 1; j < pts.length; j++){
+        var dx = pts[j][0] - pts[i][0], dy = pts[j][1] - pts[i][1];
+        var ox = needX - Math.abs(dx), oy = needY - Math.abs(dy);
+        if(ox > 0 && oy > 0){
+          moved = true;
+          if(ox <= oy){
+            var px = ox / 2 + 0.01, sx = dx >= 0 ? 1 : -1;
+            pts[i][0] -= sx * px; pts[j][0] += sx * px;
+          } else {
+            var py = oy / 2 + 0.01, sy = dy >= 0 ? 1 : -1;
+            pts[i][1] -= sy * py; pts[j][1] += sy * py;
+          }
+          pts[i][0] = Math.min(maxX, Math.max(minX, pts[i][0])); pts[i][1] = Math.min(maxY, Math.max(minY, pts[i][1]));
+          pts[j][0] = Math.min(maxX, Math.max(minX, pts[j][0])); pts[j][1] = Math.min(maxY, Math.max(minY, pts[j][1]));
+        }
+      }
+    }
+    if(!moved) break;
+  }
+  return pts.map(function(p){ return { x:p[0], y:p[1] }; });
+}
+
+/* ── 무지명 타일 캐시 · 캔버스 그리기 ── */
+function natTile(url){
+  var t = NAT_TILES[url]; if(t) return t;
+  if(NAT_TILE_N >= NAT_TILE_MAX){ NAT_TILES = {}; NAT_TILE_N = 0; }
+  var img = new Image();
+  t = NAT_TILES[url] = { img:img, ok:false, err:false };
+  NAT_TILE_N++;
+  img.onload = function(){ t.ok = true; natScheduleDraw(); };
+  img.onerror = function(){ t.err = true; natScheduleDraw(); };
+  img.decoding = 'async';
+  img.src = url;
+  return t;
+}
+function natScheduleDraw(){
+  if(natDrawRaf) return;
+  natDrawRaf = requestAnimationFrame(function(){
+    natDrawRaf = 0;
+    if(STATE.tab === 'national' && NAT_VIEW) natDrawMapOnly();
+  });
+}
+function natDrawMapOnly(){
+  var V = NAT_VIEW; if(!V) return;
+  var cv = $('#natCanvas'); if(!cv) return;
+  var dpr = Math.min(3, window.devicePixelRatio || 1);
+  var pw = Math.round(V.w * dpr), ph = Math.round(V.h * dpr);
+  if(cv.width !== pw || cv.height !== ph){ cv.width = pw; cv.height = ph; }
+  var ctx = cv.getContext('2d'); if(!ctx) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, V.w, V.h);
+  ctx.fillStyle = cssVar('--map-bg'); ctx.fillRect(0, 0, V.w, V.h);
+  var dark = STATE.theme === 'dark';
+  var vp = V.vp;
+  var zoom = Math.max(4, Math.min(11, Math.round(Math.log2(Math.max(1, vp.worldScale / 256)))));
+  var n = Math.pow(2, zoom), ts = vp.worldScale / n;
+  var uMin = vp.centerU - (V.w / 2) / vp.worldScale, uMax = vp.centerU + (V.w / 2) / vp.worldScale;
+  var vMin = vp.centerV - (V.h / 2) / vp.worldScale, vMax = vp.centerV + (V.h / 2) / vp.worldScale;
+  var tx0 = Math.max(0, Math.floor(uMin * n)), tx1 = Math.min(n - 1, Math.floor(uMax * n));
+  var ty0 = Math.max(0, Math.floor(vMin * n)), ty1 = Math.min(n - 1, Math.floor(vMax * n));
+  ctx.save();
+  try { ctx.filter = dark ? 'invert(1) hue-rotate(180deg) brightness(.66) contrast(.92) saturate(.55)' : 'saturate(.78) brightness(1.03) contrast(.97)'; } catch(e){}
+  var pending = 0, errs = 0, ok = 0;
+  for(var ty = ty0; ty <= ty1; ty++){
+    for(var tx = tx0; tx <= tx1; tx++){
+      var url = BASE.tileUrl(zoom, tx, ty);
+      var t = natTile(url);
+      if(t.ok){
+        ok++;
+        var left = V.w / 2 + (tx / n - vp.centerU) * vp.worldScale;
+        var top = V.h / 2 + (ty / n - vp.centerV) * vp.worldScale;
+        ctx.drawImage(t.img, left, top, ts + 0.6, ts + 0.6);
+      } else if(t.err) errs++; else pending++;
+    }
+  }
+  ctx.restore();
+  ctx.fillStyle = dark ? 'rgba(10,14,20,.38)' : 'rgba(246,248,251,.16)';
+  ctx.fillRect(0, 0, V.w, V.h);
+  // 도시 기준점(정확한 투영 좌표) + 5px 넘게 밀린 뱃지에 지시선 — NationalTileBackdrop 과 같은 규칙
+  var dotR = 3.2, leaderThreshold = 5;
+  for(var i = 0; i < V.anchors.length; i++){
+    var a = V.anchors[i], c = V.positions[i] || a;
+    var dx = c.x - a.x, dy = c.y - a.y;
+    if(Math.abs(dx) > leaderThreshold || Math.abs(dy) > leaderThreshold){
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y);
+      ctx.strokeStyle = dark ? 'rgba(160,170,185,.55)' : 'rgba(139,149,161,.55)';
+      ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(a.x, a.y, dotR + 1.2, 0, Math.PI * 2); ctx.fillStyle = cssVar('--card'); ctx.fill();
+    ctx.beginPath(); ctx.arc(a.x, a.y, dotR, 0, Math.PI * 2); ctx.fillStyle = cssVar('--ink2'); ctx.fill();
+  }
+  V.zoom = zoom; V.tileSize = ts;
+  V.tileBounds = { zoom:zoom, x0:tx0, x1:tx1, y0:ty0, y1:ty1 };
+  V.tileOk = ok; V.tilePending = pending; V.tileErr = errs; V.dark = dark;
+  var sk = document.getElementById('natSkel');
+  if(sk) sk.hidden = !(ok === 0 && (pending > 0 || errs === 0));
+  var er = document.getElementById('natErr');
+  if(er) er.hidden = !(ok === 0 && errs > 0 && pending === 0);
+}
+
+/* ── 렌더: 날짜 칩 · 지도 뱃지 · 16개 도시 목록 ── */
+function natRender(){
+  if(STATE.tab !== 'national') return;
+  var card = document.getElementById('natMapCard'), cv = document.getElementById('natCanvas'), badgesEl = document.getElementById('natBadges');
+  if(!card || !cv || !badgesEl) return;
+  var r = card.getBoundingClientRect();
+  var w = Math.round(r.width), h = Math.round(r.height);
+  if(w < 40 || h < 40) return;
+  var sc = natSizeClass();
+  var s = sc === 'compact' ? 1 : (sc === 'medium' ? 1.15 : 1.25);
+  var m = natBadgeMetrics(s);
+  var pad = Math.max(m.width, m.height) / 2 + 4;
+  var vp = natViewportFor(w, h, NAT_BOUNDS, pad);
+  var anchors = NAT_CITIES.map(function(c){ return natLatLonToScreen(vp, c.lat, c.lon); });
+  var positions = natBadgeLayout(w, h, m.width, m.height, 2, 3, NAT_BOUNDS, pad);
+  var avail = natAvailableDays();
+  var day = avail > 0 ? Math.max(0, Math.min(avail - 1, NAT.day)) : 0;
+  var dayKey = NAT_DAY_LABELS[day] || '오늘';
+
+  $$('#natDayChips .daychip').forEach(function(b){
+    var on = Number(b.dataset.day) === day;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  var meta = document.getElementById('natListMeta');
+  if(meta) meta.textContent = '16개 도시 · ' + dayKey;
+  var stEl = document.getElementById('natStale');
+  if(stEl){
+    if(NAT.stale && NAT.error){ stEl.hidden = false; stEl.textContent = '최신 값을 받지 못해 이전 값을 보여드려요 · ' + NAT.error; }
+    else stEl.hidden = true;
+  }
+
+  var dataById = {};
+  (NAT.data || []).forEach(function(x){ dataById[x.id] = x; });
+  var html = '';
+  NAT_CITIES.forEach(function(c, i){
+    var pos = positions[i] || anchors[i] || { x:0, y:0 };
+    var wd = dataById[c.id];
+    var temp = wd ? natBadgeTemp(wd, day) : null;
+    var code = wd ? natBadgeCode(wd, day) : null;
+    var icon = wmo(code)[0];
+    var sel = NAT.selected === c.id;
+    html += '<button type="button" class="nat-badge' + (sel ? ' sel' : '') + '" data-city="' + c.id + '" aria-pressed="' + sel + '"' +
+      ' aria-label="' + esc(c.name + ' ' + natFormatTemp(temp)) + '"' +
+      ' style="left:' + pos.x.toFixed(2) + 'px;top:' + pos.y.toFixed(2) + 'px;min-width:' + m.width.toFixed(2) + 'px;min-height:' + m.height.toFixed(2) + 'px;padding:' + m.padV.toFixed(2) + 'px ' + m.padH.toFixed(2) + 'px;border-radius:' + (8 * s).toFixed(2) + 'px">' +
+      '<span class="b-row" style="gap:' + m.iconTextGap.toFixed(2) + 'px">' +
+        '<svg class="b-ico" aria-hidden="true" style="width:' + m.iconSize.toFixed(2) + 'px;height:' + m.iconSize.toFixed(2) + 'px"><use href="#' + icon + '"/></svg>' +
+        '<span class="b-temp n" style="font-size:' + m.tempFont.toFixed(2) + 'px;line-height:' + m.tempLine.toFixed(2) + 'px">' + natFormatTemp(temp) + '</span>' +
+      '</span>' +
+      '<span class="b-name" style="margin-top:' + m.rowGap.toFixed(2) + 'px;font-size:' + m.nameFont.toFixed(2) + 'px;line-height:' + m.nameLine.toFixed(2) + 'px">' + esc(c.name) + '</span>' +
+    '</button>';
+  });
+  badgesEl.innerHTML = html;
+
+  var listEl = document.getElementById('natList');
+  if(listEl){
+    if(!NAT.data){
+      listEl.innerHTML = '<li class="nat-note-li">' + (NAT.error ? '전국 날씨를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' : '16개 도시 날씨를 불러오는 중…') + '</li>';
+    } else {
+      listEl.innerHTML = NAT.data.map(function(wd){
+        var d = natDayAt(wd, day);
+        var code = (d && d.code != null) ? d.code : wd.curCode;
+        var icon = wmo(code)[0];
+        var sel = NAT.selected === wd.id;
+        var pop = (d && d.pop != null) ? d.pop : 0;
+        return '<li><button type="button" class="nat-row' + (sel ? ' sel' : '') + '" data-city="' + wd.id + '" aria-pressed="' + sel + '" aria-label="' + esc(wd.name + ' ' + dayKey + ' 날씨 · 다시 누르면 홈에서 보기') + '">' +
+          '<span class="r-name">' + esc(wd.name) + '</span>' +
+          '<svg class="r-ico" aria-hidden="true"><use href="#' + icon + '"/></svg>' +
+          '<span class="r-sp"></span>' +
+          '<span class="r-temp n"><span class="r-min">' + natFormatTempInt(d ? d.tmin : null) + '</span><span class="r-sep"> / </span><span class="r-max">' + natFormatTempInt(d ? d.tmax : null) + '</span></span>' +
+          '<span class="r-pop n' + (pop >= 30 ? ' hi' : '') + '">' + (pop > 0 ? pop + '%' : '') + '</span>' +
+        '</button></li>';
+      }).join('');
+    }
+  }
+
+  NAT_VIEW = {
+    w: w, h: h, sizeClass: sc, badgeScale: s, metrics: m, pad: pad, vp: vp,
+    anchors: anchors, positions: positions, day: day,
+    zoom: 0, tileSize: 0, tileBounds: null, tileOk: 0, tilePending: 0, tileErr: 0, dark: STATE.theme === 'dark'
+  };
+  natDrawMapOnly();
+}
+
+function natPickCity(id){
+  var c = null;
+  for(var i = 0; i < NAT_CITIES.length; i++){ if(NAT_CITIES[i].id === id){ c = NAT_CITIES[i]; break; } }
+  if(!c) return;
+  if(NAT.selected === id && c.cat && CATMAP[c.cat]){
+    // 두 번째 탭: 홈에서 이 도시의 예보 보기
+    selectLoc(c.cat);
+    setTab('home');
+    toast('‘' + c.name + '’ 날씨를 홈에서 보고 있어요');
+    return;
+  }
+  NAT.selected = id;
+  natRender();
+  var row = document.querySelector('#natList .nat-row[data-city="' + id + '"]');
+  if(row && row.scrollIntoView){ try { row.scrollIntoView({ block:'nearest' }); } catch(e){} }
+  toast('‘' + c.name + '’ 선택 · 다시 누르면 홈에서 날씨 보기');
+}
+
+function natWatch(){
+  var card = document.getElementById('natMapCard');
+  if(!card || typeof ResizeObserver === 'undefined') return;
+  if(NAT.ro) NAT.ro.disconnect();
+  NAT.ro = new ResizeObserver(function(){
+    if(STATE.tab !== 'national') return;
+    var r = card.getBoundingClientRect();
+    if(NAT_VIEW && Math.round(r.width) === NAT_VIEW.w && Math.round(r.height) === NAT_VIEW.h) return;
+    clearTimeout(natResizeT);
+    natResizeT = setTimeout(function(){ if(STATE.tab === 'national') natRender(); }, 40);
+  });
+  NAT.ro.observe(card);
+}
+
+/* 레이더 카드 크기가 바뀌면(반응형 전환·첫 레이아웃) 캔버스를 그 크기에 다시 맞춘다 */
+function radarWatch(){
+  var card = document.querySelector('.radar-card');
+  if(!card || typeof ResizeObserver === 'undefined') return;
+  var ro = new ResizeObserver(function(){
+    if(STATE.tab !== 'radar') return;
+    clearTimeout(natResizeT);
+    natResizeT = setTimeout(function(){ if(STATE.tab === 'radar') initRadar(); }, 40);
+  });
+  ro.observe(card);
+}
+
+function natViewInfo(){
+  var V = NAT_VIEW;
+  var out = {
+    sizeClass: natSizeClass(), day: NAT.day, effectiveDay: (natAvailableDays() > 0 ? Math.max(0, Math.min(natAvailableDays() - 1, NAT.day)) : 0),
+    selected: NAT.selected, loading: !!NAT.loading, error: NAT.error, stale: !!NAT.stale, at: NAT.at,
+    availDays: natAvailableDays(), dark: V ? V.dark : (STATE.theme === 'dark'),
+    cities: NAT_CITIES.map(function(c){ return { id:c.id, name:c.name, lat:c.lat, lon:c.lon, cat:c.cat }; }),
+    data: NAT.data ? NAT.data.map(function(w){
+      return { id:w.id, name:w.name, curT:w.curT, curCode:w.curCode, days:w.days.map(function(d){ return { date:d.date, code:d.code, tmin:d.tmin, tmax:d.tmax, pop:d.pop }; }) };
+    }) : null,
+    card: V ? { w:V.w, h:V.h } : null,
+    metrics: V ? V.metrics : null, pad: V ? V.pad : null, badgeScale: V ? V.badgeScale : null,
+    viewport: V ? { centerU:V.vp.centerU, centerV:V.vp.centerV, worldScale:V.vp.worldScale } : null,
+    anchors: V ? V.anchors.map(function(p){ return { x:p.x, y:p.y }; }) : null,
+    positions: V ? V.positions.map(function(p){ return { x:p.x, y:p.y }; }) : null,
+    zoom: V ? V.zoom : null, tileSize: V ? V.tileSize : null, tileBounds: V ? V.tileBounds : null,
+    tileOk: V ? V.tileOk : 0, tilePending: V ? V.tilePending : 0, tileErr: V ? V.tileErr : 0
+  };
+  if(V && V.tileBounds){
+    // 단일 Web Mercator 뷰포트 정합: 타일 꼭짓점 식과 도시 핀 투영식의 최대 오차(px) — 0 이어야 한다
+    var vp = V.vp, z = V.tileBounds.zoom, n = Math.pow(2, z), ts = vp.worldScale / n, maxErr = 0;
+    for(var i = 0; i < V.anchors.length; i++){
+      var c = NAT_CITIES[i];
+      var ex = vp.w / 2 + (natWorldU(c.lon) - vp.centerU) * vp.worldScale;
+      var ey = vp.h / 2 + (natWorldV(c.lat) - vp.centerV) * vp.worldScale;
+      maxErr = Math.max(maxErr, Math.abs(ex - V.anchors[i].x), Math.abs(ey - V.anchors[i].y));
+    }
+    var tx = V.tileBounds.x0, ty = V.tileBounds.y0;
+    var tileLeft = vp.w / 2 + (tx / n - vp.centerU) * vp.worldScale;
+    var tileTop = vp.h / 2 + (ty / n - vp.centerV) * vp.worldScale;
+    var cornerL = vp.w / 2 + (natWorldU(-180 + (tx / n) * 360) - vp.centerU) * vp.worldScale;
+    var cornerT = vp.h / 2 + (natWorldV(latOfV(ty / n)) - vp.centerV) * vp.worldScale;
+    maxErr = Math.max(maxErr, Math.abs(tileLeft - cornerL), Math.abs(tileTop - cornerT));
+    out.parity = { maxErr: maxErr, tileZoom: z, tileSize: ts, tilesX: V.tileBounds.x1 - V.tileBounds.x0 + 1, tilesY: V.tileBounds.y1 - V.tileBounds.y0 + 1 };
+  }
+  return out;
+}
+
 /* ───────────────────────────── URL params / init ───────────────────────────── */
 function applyUrl(){
   var q = new URLSearchParams(location.search);
   if(q.get('theme') === 'dark') STATE.theme = 'dark';
   if(q.get('theme') === 'light') STATE.theme = 'light';
   var tab = q.get('tab');
-  if(tab && ['home','hourly','radar','weekly'].indexOf(tab) >= 0) STATE.tab = tab;
+  if(tab && ['home','hourly','radar','national','weekly'].indexOf(tab) >= 0) STATE.tab = tab;
+  var dq = q.get('day');
+  if(dq !== null && dq !== ''){ var dn = parseInt(dq, 10); if(!isNaN(dn) && dn >= 0 && dn <= 2) NAT.day = dn; }
   if(q.get('seg') === 'short') STATE.seg = 'short';
   if(q.get('acc') === '1') STATE.acc = true;
   if(q.get('sheet') === 'locations') STATE.sheet = true;
@@ -4292,8 +4908,11 @@ function clockTick(){
 }
 /* 초기화 순서: 저장소 → URL 파라미터 → 렌더 (URL의 lat/lon/name·theme·seg가 localStorage보다 우선) */
 initLocations();
+natLoadCache();
 applyUrl();
 renderAll();
+natWatch();
+radarWatch();
 loadRadar().catch(function(){});
 ensureWeather();
 if(STATE.sheet) STATE.order.forEach(function(id){ var L = locById(id); if(L && !(WXCACHE[id] && WXCACHE[id].wx)) loadWeather(L); });
@@ -4303,6 +4922,7 @@ setInterval(function(){
   if(document.hidden) return;
   ensureWeather();
   if(STATE.tab === 'radar') loadRadar().catch(function(){});
+  if(STATE.tab === 'national' && Date.now() - NAT.at > NAT_TTL) natEnsure();
 }, 10*60*1000);
 var HIDDEN_AT = 0;
 document.addEventListener('visibilitychange', function(){
@@ -4327,7 +4947,9 @@ if(q0.get('scrollTo')){
 
 /* 검증용 내부 노출(비밀값 없음) */
 window.__KW = {
-  version: 'live-2.2', KMA_PROXY_CORS: KMA_PROXY_CORS, dfsGrid: dfsGrid,
+  version: 'web-2.4.5', KMA_PROXY_CORS: KMA_PROXY_CORS, dfsGrid: dfsGrid,
+  national: natViewInfo, natRefresh: function(){ return natLoad(true); }, natPick: natPickCity, natCities: NAT_CITIES,
+  natViewportFor: natViewportFor, natBadgeMetrics: natBadgeMetrics, natBadgeLayout: natBadgeLayout, natDraw: natScheduleDraw,
   kmaBaseNcst: kmaBaseNcst, kmaBaseUltra: kmaBaseUltra, kmaBaseVilage: kmaBaseVilage,
   kmaNcst: kmaNcst, kmaFcst: kmaFcst, applyKmaOverlay: applyKmaOverlay, kmaSkyIcon: kmaSkyIcon,
   kmaMidCity: kmaMidCity, kmaMidTmFcList: kmaMidTmFcList, kmaMidParseTa: kmaMidParseTa, kmaMidParseLand: kmaMidParseLand, kmaWfIcon: kmaWfIcon,
