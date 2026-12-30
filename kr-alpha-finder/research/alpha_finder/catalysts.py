@@ -27,6 +27,18 @@ CATALYST_KINDS = (
     "INDUSTRY_TAILWIND", "FLOW_REVERSAL", "VALUATION_GAP", "POLICY",
 )
 
+#: 리포트의 사람용 촉매 태그 이름(점수는 바꾸지 않는다 — 표시용 라벨).
+CATALYST_LABELS: Mapping[str, str] = {
+    "ORDER_WIN": "수주",
+    "EARNINGS_TURN": "실적 개선",
+    "MARGIN_INFLECTION": "이익률 변곡",
+    "CAPACITY": "증설·설비투자",
+    "INDUSTRY_TAILWIND": "업종 순풍",
+    "FLOW_REVERSAL": "수급 반전(표시만)",
+    "VALUATION_GAP": "가치 갭",
+    "POLICY": "정책",
+}
+
 
 @dataclass(frozen=True)
 class Catalyst:
@@ -124,3 +136,21 @@ def aggregate_strength(catalysts: Iterable[Catalyst]) -> float:
         return 0.0
     tail = sum(strengths[1:]) * 0.3
     return min(1.0, strengths[0] + tail)
+
+
+def catalyst_tag(catalyst: Catalyst) -> Dict[str, object]:
+    """리포트의 촉매 태그 한 칸 — 종류·라벨·근거 공시 번호·가설·강도."""
+
+    return {
+        "tag": catalyst.kind,
+        "label": CATALYST_LABELS.get(catalyst.kind, catalyst.kind),
+        "evidence": list(catalyst.evidence),
+        "hypothesis": catalyst.hypothesis,
+        "strength": round(float(catalyst.strength), 4),
+    }
+
+
+def catalyst_tags(catalysts: Iterable[Catalyst]) -> List[Dict[str, object]]:
+    """후보 옆에 붙는 촉매 태그 목록(순서 보존 — 결정적)."""
+
+    return [catalyst_tag(c) for c in catalysts]

@@ -32,10 +32,11 @@ AF-G0 2순위 구현(무극이 설계 §3.2.3·§3.6). 이 모듈이 고정하�
 from __future__ import annotations
 
 import calendar
+import math
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Dict, List, Mapping, Optional, Sequence, Tuple
+from typing import Callable, Dict, List, Mapping, Optional, Sequence, Tuple
 
 __all__ = [
     "KST",
@@ -67,6 +68,18 @@ __all__ = [
     "single_quarter_values",
     "compute_ttm",
     "ttm_mismatch_ratio",
+    "OPM_FLAT_PP",
+    "SUE_K",
+    "SUE_K_MIN",
+    "EarningsDirection",
+    "fiscal_month_of",
+    "fin_row_available_at",
+    "ytd_rev_yoy",
+    "ytd_op_yoy",
+    "ytd_opm_d",
+    "ytd_turnaround",
+    "ytd_sue_proxy",
+    "earnings_direction",
 ]
 
 KST = timezone(timedelta(hours=9))
@@ -856,4 +869,370 @@ def compute_ttm(
         value=None,
         flags=tuple(flags + ["NO_TTM"]),
         scope=scope,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 이익 방향 — 같은 보고서끼리 누적(YTD) YoY · SUE 대용 (단일분기 차감 없이)
+#
+# TTM 126건은 단일분기 값을 누적에서 차감할 때 생겼다. 그래서 이익 방향은 같은
+# ``reprt_code``(연초 이후 누적)끼리 전년 동기를 비교한다 — 차감이 필요 없다.
+# 모든 값은 PIT 규칙으로 자른다: 사용 행의 늦은 접수일(``asof_dt``) 다음 거래일
+# 00:00 KST 이후에만 그 행을 쓴다(거래일 캘린더가 없으면 다음 달력일, 호출자 주입).
+# 결측·불일치는 0이나 중립값으로 채우지 않고 ``None`` + 명시적 flag로 남긴다.
+# ---------------------------------------------------------------------------
+
+#: 영업이익률 변화가 이 값(%p)보다 작으면 ``FLAT``.
+OPM_FLAT_PP = 0.5
+#: SUE 대용 — 목표 과거 같은 기간 변화 수 / 최소 수
+SUE_K = 8
+SUE_K_MIN = 4
+
+
+def fiscal_month_of(reprt_code: str, fiscal_end: date) -> int:
+    """보고서 종류 × 보고서 결산일 → **사업연도 결산월**(1~12). 6월 결산이면 6."""
+
+    if reprt_code not in REPRT_CODES:
+        raise DartFinError(f"reprt_code는 {tuple(REPRT_CODES)} 중 하나다: {reprt_code!r}")
+    shift = {"11013": 3, "11012": 6, "11014": 9, "11011": 12}[reprt_code]
+    month = fiscal_end.month - shift
+    while month <= 0:
+        month += 12
+    while month > 12:
+        month -= 12
+    return month
+
+
+def fin_row_available_at(
+    row: FinRow,
+    next_trading_day: Optional[Callable[[date], date]] = None,
+) -> datetime:
+    """그 행을 쓸 수 있는 시각 — 사용 행의 **늦은 접수일 다음 거래일 00:00 KST**.
+
+    두 접수일(``rcept_no_dt``·``rcept_dt``)이 다르면 늦은 날(``asof_dt``)을 쓴다.
+    ``next_trading_day`` 를 주면 그 함수로 다음 거래일을 잡고(KRX 달력 등), 없으면
+    다음 달력일을 쓴다.
+    """
+
+    receipt = row.asof_dt
+    if receipt is None:
+        known = [d for d in (row.rcept_no_dt, row.rcept_dt) if d is not None]
+        receipt = max(known) if known else row.rcept_dt
+    nxt = next_trading_day(receipt) if next_trading_day is not None else receipt + timedelta(days=1)
+    return datetime.combine(nxt, time(0, 0), tzinfo=KST)
+
+
+def ytd_rev_yoy(current: Optional[float], prior: Optional[float]) -> Optional[float]:
+    """누적 매출 YoY. 전년 ``<= 0`` 또는 결측 → ``None`` (0으로 채우지 않는다)."""
+
+    if current is None or prior is None or prior <= 0:
+        return None
+    return current / prior - 1.0
+
+
+def ytd_op_yoy(current: Optional[float], prior: Optional[float]) -> Optional[float]:
+    """누적 영업이익 YoY. 전년 ``<= 0`` 또는 결측 → ``None``."""
+
+    if current is None or prior is None or prior <= 0:
+        return None
+    return current / prior - 1.0
+
+
+def ytd_opm_d(
+    op_current: Optional[float],
+    op_prior: Optional[float],
+    rev_current: Optional[float],
+    rev_prior: Optional[float],
+) -> Optional[float]:
+    """영업이익률 변화(%p) = (올해 OPM − 전년 OPM) × 100. 모자라면 ``None``."""
+
+    if op_current is None or op_prior is None or rev_current is None or rev_prior is None:
+        return None
+    if rev_current <= 0 or rev_prior <= 0:
+        return None
+    return (op_current / rev_current - op_prior / rev_prior) * 100.0
+
+
+def ytd_turnaround(op_current: Optional[float], op_prior: Optional[float]) -> Optional[int]:
+    """흑자 전환 — 전년 같은 기간 누적 ``<= 0`` ∧ 올해 ``> 0`` → 1, 아니면 0. 결측 ``None``."""
+
+    if op_current is None or op_prior is None:
+        return None
+    return 1 if (op_prior <= 0 and op_current > 0) else 0
+
+
+def ytd_sue_proxy(
+    current_change: Optional[float],
+    history: Sequence[Optional[float]],
+    *,
+    k: int = SUE_K,
+    k_min: int = SUE_K_MIN,
+) -> Tuple[Optional[float], int, str]:
+    """SUE 대용 = 전년 대비 변화 ÷ 과거 같은 기간 변화 ``k``개의 표본표준편차(ddof=1).
+
+    반환 ``(proxy, sue_n_years, flag)``.
+    ``sue_n_years < k_min`` → ``(None, n, "SUE_INSUFFICIENT_HISTORY")``;
+    표준편차 0 → ``(None, n, "SUE_ZERO_STD")``.
+    """
+
+    used = [float(x) for x in history if x is not None][-k:]
+    n = len(used)
+    if current_change is None or n < k_min:
+        return None, n, "SUE_INSUFFICIENT_HISTORY"
+    mean = sum(used) / n
+    var = sum((x - mean) ** 2 for x in used) / (n - 1)
+    std = math.sqrt(var)
+    if std == 0.0 or not math.isfinite(std):
+        return None, n, "SUE_ZERO_STD"
+    return float(current_change) / std, n, ""
+
+
+@dataclass(frozen=True)
+class EarningsDirection:
+    """같은 보고서끼리 누적 YoY로 본 이익 방향 — 결측·불일치는 ``None`` + flag."""
+
+    ticker: str
+    as_of: datetime
+    bsns_year: Optional[int]
+    reprt_code: str
+    fs_div: Optional[str]
+    fiscal_month: Optional[int]
+    ytd_revenue: Optional[float]
+    ytd_operating_income: Optional[float]
+    prior_revenue: Optional[float]
+    prior_operating_income: Optional[float]
+    ytd_opm: Optional[float]
+    prior_opm: Optional[float]
+    ytd_rev_yoy: Optional[float]
+    ytd_op_yoy: Optional[float]
+    ytd_opm_d: Optional[float]
+    opm_d_flag: str = ""
+    ytd_turnaround: Optional[int] = None
+    ytd_sue_proxy: Optional[float] = None
+    sue_n_years: int = 0
+    #: "" 이면 계산됨. 아니면 비교를 건넌 사유 코드(FS_DIV_MISMATCH 등).
+    skipped: str = ""
+    flags: Tuple[str, ...] = ()
+
+    @property
+    def ok(self) -> bool:
+        return not self.skipped
+
+    def as_dict(self) -> Dict[str, object]:
+        return {
+            "ticker": self.ticker,
+            "as_of": self.as_of.isoformat(),
+            "bsns_year": self.bsns_year,
+            "reprt_code": self.reprt_code,
+            "fs_div": self.fs_div,
+            "fiscal_month": self.fiscal_month,
+            "ytd_revenue": self.ytd_revenue,
+            "ytd_operating_income": self.ytd_operating_income,
+            "prior_revenue": self.prior_revenue,
+            "prior_operating_income": self.prior_operating_income,
+            "ytd_opm": self.ytd_opm,
+            "prior_opm": self.prior_opm,
+            "ytd_rev_yoy": self.ytd_rev_yoy,
+            "ytd_op_yoy": self.ytd_op_yoy,
+            "ytd_opm_d": self.ytd_opm_d,
+            "opm_d_flag": self.opm_d_flag,
+            "ytd_turnaround": self.ytd_turnaround,
+            "ytd_sue_proxy": self.ytd_sue_proxy,
+            "sue_n_years": self.sue_n_years,
+            "skipped": self.skipped,
+            "flags": list(self.flags),
+        }
+
+
+def earnings_direction(
+    rows: Sequence[FinRow],
+    *,
+    as_of: datetime,
+    ticker: Optional[str] = None,
+    reprt_code: Optional[str] = None,
+    fs_div: Optional[str] = None,
+    next_trading_day: Optional[Callable[[date], date]] = None,
+    sue_k: int = SUE_K,
+    sue_k_min: int = SUE_K_MIN,
+) -> EarningsDirection:
+    """``as_of`` 시점에 알 수 있는 **가장 최근 누적 보고서**의 이익 방향.
+
+    * 같은 ``reprt_code``(YTD 누적)끼리 ``bsns_year`` 와 ``bsns_year − 1`` 을 비교한다.
+    * ``fs_div`` 는 한 비교 안에서 고정한다(CFS 우선, 없으면 OFS). 전년 같은 보고서에
+      같은 판이 없으면 ``FS_DIV_MISMATCH`` 로 건넌다.
+    * 결산월(``fiscal_month_of``)이 다르면 ``FISCAL_MONTH_MISMATCH``, 전년 같은
+      ``reprt_code`` 가 없으면 ``REPRT_CODE_MISMATCH`` 로 건넌다.
+    * 행의 사용 가능 시각은 :func:`fin_row_available_at` — 늦은 접수일 다음 거래일
+      00:00 KST. ``as_of`` 는 그 시각 이후에만 그 행을 본다(양쪽 시점 모두).
+    """
+
+    if as_of.tzinfo is None:
+        as_of = as_of.replace(tzinfo=KST)
+    as_of = as_of.astimezone(KST)
+    if reprt_code is not None and reprt_code not in REPRT_CODES:
+        raise DartFinError(f"reprt_code는 {tuple(REPRT_CODES)} 중 하나다: {reprt_code!r}")
+
+    pool = [
+        r for r in rows
+        if (ticker is None or r.ticker == ticker)
+        and fin_row_available_at(r, next_trading_day) <= as_of
+    ]
+    if reprt_code is not None:
+        pool = [r for r in pool if r.reprt_code == reprt_code]
+    revenue_rows = [r for r in pool if is_revenue_row(r)]
+    op_rows = [r for r in pool if is_operating_income_row(r)]
+    resolved_ticker = ticker or (rows[0].ticker if rows else "")
+
+    def _skipped(
+        flag_code: str,
+        *,
+        bsns_year: Optional[int] = None,
+        code: str = "",
+        basis: Optional[str] = None,
+        month: Optional[int] = None,
+    ) -> EarningsDirection:
+        return EarningsDirection(
+            ticker=resolved_ticker, as_of=as_of, bsns_year=bsns_year,
+            reprt_code=code or (reprt_code or ""), fs_div=basis, fiscal_month=month,
+            ytd_revenue=None, ytd_operating_income=None, prior_revenue=None,
+            prior_operating_income=None, ytd_opm=None, prior_opm=None,
+            ytd_rev_yoy=None, ytd_op_yoy=None, ytd_opm_d=None, ytd_turnaround=None,
+            ytd_sue_proxy=None, sue_n_years=0, skipped=flag_code, flags=(flag_code,),
+        )
+
+    if not revenue_rows:
+        return _skipped("NO_AVAILABLE_REPORT")
+
+    # 1) 가장 최근 누적 보고서 (bsns_year, reprt_code)
+    keys = sorted({(r.bsns_year, r.reprt_code) for r in revenue_rows})
+    fiscal_end_by_key = {
+        (y, c): max(r.fiscal_end for r in revenue_rows if r.bsns_year == y and r.reprt_code == c)
+        for y, c in keys
+    }
+    year, code = max(
+        keys,
+        key=lambda key: (fiscal_end_by_key[key], REPRT_PRIORITY.get(key[1], 0), key[0]),
+    )
+
+    current_all = [r for r in revenue_rows if r.bsns_year == year and r.reprt_code == code]
+    if fs_div is not None:
+        basis = fs_div
+    else:
+        try:
+            basis, _ = select_fs_div(current_all)
+        except DartFinError:
+            return _skipped("FS_DIV_MISMATCH", bsns_year=year, code=code)
+    current_rev_rows = [r for r in current_all if r.fs_div == basis]
+    if not current_rev_rows:
+        return _skipped("FS_DIV_MISMATCH", bsns_year=year, code=code, basis=basis)
+
+    # 2) 전년 같은 reprt_code — 같은 fs_div 인가
+    prior_year = int(year) - 1
+    prior_all = [r for r in revenue_rows if r.bsns_year == prior_year and r.reprt_code == code]
+    prior_rev_rows = [r for r in prior_all if r.fs_div == basis]
+    if not prior_rev_rows:
+        flag_code = "FS_DIV_MISMATCH" if prior_all else "REPRT_CODE_MISMATCH"
+        return _skipped(flag_code, bsns_year=year, code=code, basis=basis)
+
+    # 3) 결산월 일치
+    cur_rev_row = latest_rows_by_report(current_rev_rows)[code]
+    prior_rev_row = latest_rows_by_report(prior_rev_rows)[code]
+    cur_month = fiscal_month_of(code, cur_rev_row.fiscal_end)
+    prior_month = fiscal_month_of(code, prior_rev_row.fiscal_end)
+    if cur_month != prior_month:
+        return _skipped(
+            "FISCAL_MONTH_MISMATCH", bsns_year=year, code=code, basis=basis, month=cur_month
+        )
+
+    flags: List[str] = []
+
+    def _cumulative(source, y: int, rcode: str, b: str) -> Optional[float]:
+        picked = latest_rows_by_report(
+            [r for r in source if r.bsns_year == y and r.reprt_code == rcode and r.fs_div == b]
+        )
+        row = picked.get(rcode)
+        return row.cumulative() if row is not None else None
+
+    cur_rev = cur_rev_row.cumulative()
+    prior_rev = prior_rev_row.cumulative()
+    cur_op = _cumulative(op_rows, year, code, basis)
+    prior_op = _cumulative(op_rows, prior_year, code, basis)
+    for label, value in (
+        ("CURRENT_REV_MISSING", cur_rev),
+        ("PRIOR_REV_MISSING", prior_rev),
+        ("CURRENT_OP_MISSING", cur_op),
+        ("PRIOR_OP_MISSING", prior_op),
+    ):
+        if value is None:
+            flags.append(label)
+
+    rev_yoy = ytd_rev_yoy(cur_rev, prior_rev)
+    if rev_yoy is None and cur_rev is not None and prior_rev is not None and prior_rev <= 0:
+        flags.append("REV_YOY_NONPOSITIVE_BASE")
+    op_yoy = ytd_op_yoy(cur_op, prior_op)
+    if op_yoy is None and cur_op is not None and prior_op is not None and prior_op <= 0:
+        flags.append("OP_YOY_NONPOSITIVE_BASE")
+
+    opm = (cur_op / cur_rev) if (cur_op is not None and cur_rev is not None and cur_rev > 0) else None
+    prior_opm = (
+        (prior_op / prior_rev)
+        if (prior_op is not None and prior_rev is not None and prior_rev > 0)
+        else None
+    )
+    opm_d = ytd_opm_d(cur_op, prior_op, cur_rev, prior_rev)
+    opm_d_flag = ""
+    if opm_d is None:
+        if cur_op is not None and prior_op is not None:
+            flags.append("OPM_D_NA")
+    elif abs(opm_d) < OPM_FLAT_PP:
+        opm_d_flag = "FLAT"
+        flags.append("OPM_D_FLAT")
+
+    turnaround = ytd_turnaround(cur_op, prior_op)
+    if turnaround is None:
+        flags.append("TURNAROUND_NA")
+
+    # 4) SUE 대용 — 같은 reprt_code·fs_div·결산월의 과거 누적 영업이익 변화
+    op_by_year: Dict[int, float] = {}
+    for y in range(int(year) - sue_k - 1, int(year) + 1):
+        picked = latest_rows_by_report(
+            [r for r in revenue_rows if r.bsns_year == y and r.reprt_code == code and r.fs_div == basis]
+        )
+        rev_row = picked.get(code)
+        if rev_row is None or fiscal_month_of(code, rev_row.fiscal_end) != cur_month:
+            continue
+        value = _cumulative(op_rows, y, code, basis)
+        if value is not None:
+            op_by_year[y] = value
+    history: List[float] = []
+    for y in range(int(year) - sue_k, int(year)):
+        if y in op_by_year and (y - 1) in op_by_year:
+            history.append(op_by_year[y] - op_by_year[y - 1])
+    current_change = (cur_op - prior_op) if (cur_op is not None and prior_op is not None) else None
+    sue, sue_n, sue_flag = ytd_sue_proxy(current_change, history, k=sue_k, k_min=sue_k_min)
+    if sue_flag:
+        flags.append(sue_flag)
+
+    return EarningsDirection(
+        ticker=resolved_ticker,
+        as_of=as_of,
+        bsns_year=int(year),
+        reprt_code=code,
+        fs_div=basis,
+        fiscal_month=cur_month,
+        ytd_revenue=cur_rev,
+        ytd_operating_income=cur_op,
+        prior_revenue=prior_rev,
+        prior_operating_income=prior_op,
+        ytd_opm=opm,
+        prior_opm=prior_opm,
+        ytd_rev_yoy=rev_yoy,
+        ytd_op_yoy=op_yoy,
+        ytd_opm_d=opm_d,
+        opm_d_flag=opm_d_flag,
+        ytd_turnaround=turnaround,
+        ytd_sue_proxy=sue,
+        sue_n_years=sue_n,
+        skipped="",
+        flags=tuple(flags),
     )
