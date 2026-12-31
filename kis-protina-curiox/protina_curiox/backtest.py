@@ -16,6 +16,7 @@ from typing import Sequence
 from .config import Config
 from .indicators import Bar, atr_series, ma_series, sma, wilder_atr
 from .risk import evaluate_day, new_position
+from .signals import blackout_reason, ma20_band_reason, market_filter as evaluate_market, surge_reason
 
 UNITS = 100  # 포지션을 100단위로 두면 '절반 익절'이 정확히 50단위가 된다
 
@@ -57,6 +58,8 @@ class BacktestResult:
     exposure_pct: float = 0.0
     buy_and_hold_pct: float = 0.0
     equity: list[tuple[str, float]] = field(default_factory=list)
+    blocked_blackout: int = 0
+    blocked_surge: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -65,6 +68,7 @@ class BacktestResult:
             "signals": self.signals, "blocked_market": self.blocked_market,
             "blocked_overheat": self.blocked_overheat,
             "blocked_liquidity": self.blocked_liquidity,
+            "blocked_blackout": self.blocked_blackout, "blocked_surge": self.blocked_surge,
             "total_return_pct": self.total_return_pct, "mdd_pct": self.mdd_pct,
             "win_rate": self.win_rate, "profit_factor": self.profit_factor,
             "avg_r": self.avg_r, "avg_days": self.avg_days,
@@ -72,15 +76,22 @@ class BacktestResult:
         }
 
 
-def _signal(bars: Sequence[Bar], i: int, cfg: Config, *, pullback_only: bool = True) -> tuple[bool, str]:
-    """i번 봉 종가 기준 신호. reasons 는 통계용."""
+def _signal(bars: Sequence[Bar], i: int, cfg: Config, *, pullback_only: bool = True,
+            day: str | None = None) -> tuple[bool, str]:
+    """i번 봉 종가로 신호를, 다음 봉 날짜로 블랙아웃을 판정한다."""
+    if day is None:
+        day = bars[i + 1].date if i + 1 < len(bars) else bars[i].date
+    if blackout_reason(cfg, day):
+        return False, "blocked_blackout"
     e = cfg.entry
     close, prev = bars[i].close, bars[i - 1].close
+    if surge_reason(close, prev, cfg):
+        return False, "blocked_surge"
     ma5 = sma(bars[: i + 1], 5)
     ma10 = sma(bars[: i + 1], 10)
     ma20 = sma(bars[: i + 1], 20)
     ma60 = sma(bars[: i + 1], 60)
-    if not (close > ma20 and ma20 > ma60):
+    if ma20_band_reason(close, ma20, cfg) or not (close > ma20 and ma20 > ma60):
         return False, "no_signal"
     change = (close / prev - 1) * 100
     below = any(bars[i - k].close < sma(bars[: i - k + 1], 5) for k in (1, 2))
@@ -118,8 +129,6 @@ def run_backtest(bars: Sequence[Bar], market_bars: Sequence[Bar], cfg: Config,
 
     ma20_all = ma_series(bars, 20)
     atr_all = atr_series(bars, 14)
-    market_dates = [b.date for b in market_bars]
-    market_close = {b.date: b.close for b in market_bars}
     result = BacktestResult(symbol=symbol, start=start, end=end)
 
     equity = 100.0
@@ -132,10 +141,7 @@ def run_backtest(bars: Sequence[Bar], market_bars: Sequence[Bar], cfg: Config,
     def market_ok(date: str) -> bool:
         if not market_filter:
             return True
-        upto = [d for d in market_dates if d <= date]
-        if len(upto) < 60:
-            return False
-        return market_close[upto[-1]] > sum(market_close[d] for d in upto[-60:]) / 60
+        return evaluate_market([b for b in market_bars if b.date <= date], cfg).ok
 
     def open_trade(bar: Bar, sig: dict) -> None:
         nonlocal position, weight, entry_cost
@@ -208,7 +214,7 @@ def run_backtest(bars: Sequence[Bar], market_bars: Sequence[Bar], cfg: Config,
         result.equity.append((bar.date, equity))
         if i < 61 or i + 1 >= len(bars):
             continue
-        ok, reason = _signal(bars, i, cfg)
+        ok, reason = _signal(bars, i, cfg, day=bars[i + 1].date)
         if ok and not market_ok(bar.date):
             ok, reason = False, "blocked_market"
         if not ok:
@@ -218,6 +224,10 @@ def run_backtest(bars: Sequence[Bar], market_bars: Sequence[Bar], cfg: Config,
                 result.blocked_overheat += 1
             elif reason == "blocked_liquidity":
                 result.blocked_liquidity += 1
+            elif reason == "blocked_blackout":
+                result.blocked_blackout += 1
+            elif reason == "blocked_surge":
+                result.blocked_surge += 1
             continue
         result.signals += 1
         pending = {"signal_date": bar.date, "signal_close": bar.close,

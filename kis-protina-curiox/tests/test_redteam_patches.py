@@ -141,7 +141,7 @@ class PositionCreationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = live_cfg(tmp)
             transport = SpyTransport()
-            feed_obj = feed.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
+            feed_obj = feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET, as_of="2026-12-09")
             code, out = watch(cfg, client_for(cfg, transport), feed_obj)
             self.assertEqual(code, guards.EXIT_OK, out)
 
@@ -168,7 +168,7 @@ class PositionCreationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = live_cfg(tmp)
             transport = SpyTransport()
-            feed_obj = feed.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
+            feed_obj = feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET, as_of="2026-12-09")
             watch(cfg, client_for(cfg, transport), feed_obj)
             sent = len(transport.calls)
             code, out = watch(cfg, client_for(cfg, transport), feed_obj)
@@ -179,7 +179,7 @@ class PositionCreationTest(unittest.TestCase):
     def test_shadow_run_never_writes_position(self):
         with tempfile.TemporaryDirectory() as tmp:
             cfg = shadow_cfg(tmp)
-            feed_obj = feed.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
+            feed_obj = feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET, as_of="2026-12-09")
             code, _out = watch(cfg, client_for(cfg, None), feed_obj)
             self.assertEqual(code, guards.EXIT_LIVE_BLOCKED)
             self.assertIsNone(state_mod.Store(tmp).load_position("468530"),
@@ -196,7 +196,7 @@ class PositionCreationTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {}, clear=True), \
                     mock.patch.object(runner, "build_feed",
                                       lambda cfg, args, client=None:
-                                      feed.SampleFeed([PROTINA, CURIOX], MARKET,
+                                      feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET,
                                                       as_of="2026-12-09")), \
                     mock.patch.object(runner.kis, "now_kst", lambda: in_session), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: transport), \
@@ -405,7 +405,7 @@ class SendSessionGuardTest(unittest.TestCase):
             with mock.patch.dict(os.environ, {}, clear=True), \
                     mock.patch.object(runner, "build_feed",
                                       lambda cfg, args, client=None:
-                                      feed.SampleFeed([PROTINA, CURIOX], MARKET,
+                                      feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET,
                                                       as_of="2026-12-09")), \
                     mock.patch.object(runner.kis, "now_kst", lambda: moment), \
                     mock.patch.object(runner, "_live_transport", lambda cfg, creds: transport), \
@@ -553,7 +553,7 @@ class OrderTransportUnknownTest(unittest.TestCase):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = runner._send_buys(cfg, store, TODAY, client_for(cfg, transport), plans,
-                                     317_300, feed.SampleFeed([PROTINA, CURIOX], MARKET,
+                                     317_300, feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET,
                                                               as_of="2026-12-09"))
         return code, out.getvalue(), store
 
@@ -582,10 +582,10 @@ class OrderTransportUnknownTest(unittest.TestCase):
 
 
 def runner_plans():
-    """468530 진입 계획 1건(샘플 2026-12-09 기준)을 실제 계획기로 만든다."""
+    """밴드 통과 픽스처로 468530 진입 계획 1건을 만든다."""
     cfg = Config()
     cfg.entry.require_market_filter = False
-    feed_obj = feed.SampleFeed([PROTINA, CURIOX], MARKET, as_of="2026-12-09")
+    feed_obj = feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET, as_of="2026-12-09")
     prices, market = feed_obj.load(cfg)
     from protina_curiox import plan as planner, signals
     decision = signals.evaluate_entry(prices["468530"], market, cfg, allow_breakout=False)

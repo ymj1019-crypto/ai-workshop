@@ -20,6 +20,9 @@
   "entry": {
     "require_market_filter": true,
     "market_ma": 60,
+    "market_confirm_days": 2,
+    "ma20_band_pct": 5.0,
+    "surge_block_pct": 10.0,
     "pullback_ma_fast": 5,
     "pullback_ma_slow": 20,
     "pullback_lookback_days": 2,
@@ -34,6 +37,14 @@
     "liquidity_min_eok": 30.0,
     "liquidity_order_share": 0.005
   },
+  "blackouts": [
+    {
+      "name": "AET 2026 (프로티나 학회 12/13~16)",
+      "start": "2026-12-07",
+      "end": "2026-12-18",
+      "note": "계약 공시가 아닌 BD 활동 — D−5~D+2 신규 금지 권고(레드팀 §5 C1)"
+    }
+  ],
   "orders": {
     "ord_dvsn": "00",
     "price_cushion_pct": 0.005,

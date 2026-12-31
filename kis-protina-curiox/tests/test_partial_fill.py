@@ -26,7 +26,6 @@ from protina_curiox import feed, guards, kis, plan as planner, signals, state as
 from protina_curiox.config import Config
 
 SAMPLE = Path(__file__).resolve().parents[1] / "sample"
-PROTINA = str(SAMPLE / "468530_20261210.json")
 CURIOX = str(SAMPLE / "445680_20261210.json")
 MARKET = str(SAMPLE / "kosdaq_20261210.json")
 TODAY = state_mod.today_kst()
@@ -71,11 +70,11 @@ def client_for(cfg, transport):
 
 
 def sample_feed():
-    return feed.SampleFeed([PROTINA, CURIOX], MARKET, as_of=AS_OF)
+    return feed.SampleFeed([_support.ENTRY_FIXTURE, CURIOX], MARKET, as_of=AS_OF)
 
 
 def plans():
-    """샘플 2026-12-09 기준 실제 계획기로 만든 468530 진입 계획 1건."""
+    """밴드 통과 픽스처와 실제 계획기로 만든 468530 진입 계획 1건."""
     cfg = Config()
     cfg.entry.require_market_filter = False
     prices, market = sample_feed().load(cfg)
@@ -112,7 +111,7 @@ def locks(state_dir) -> list[dict]:
 def args_for(**over) -> argparse.Namespace:
     base = dict(source="live", mode="ladder", allow_breakout=False, day=None,
                 interval=60, iterations=1, once=True, force=False, as_of=AS_OF,
-                prices=[PROTINA, CURIOX], market=MARKET, sessions=200, symbol=None,
+                prices=[_support.ENTRY_FIXTURE, CURIOX], market=MARKET, sessions=200, symbol=None,
                 no_market_filter=True, json=False, strict=False, config=None)
     base.update(over)
     return argparse.Namespace(**base)

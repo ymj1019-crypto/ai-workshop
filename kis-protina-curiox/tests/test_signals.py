@@ -50,17 +50,18 @@ class RealDataTest(unittest.TestCase):
         cfg.entry.require_market_filter = False
         decision = signals.evaluate_entry(self.prices, self.market, cfg)
         self.assertEqual(decision.status, "NO_SIGNAL",
-                         "12/10은 3일 연속 상승으로 MA5 위 — 눌림 재돌파 신호가 아니다")
+                         "12/10 종가는 MA20 밴드 밖이다")
 
-    def test_december_9_is_a_pullback_signal(self):
+    def test_december_9_is_outside_ma20_band(self):
         prices = load("468530_20261210.json", as_of="2026-12-09")
         market = load("kosdaq_20261210.json", as_of="2026-12-09")
         cfg = Config()
         cfg.entry.require_market_filter = False
         decision = signals.evaluate_entry(prices, market, cfg)
-        self.assertEqual(decision.status, "ENTER")
-        self.assertEqual(decision.kind, "pullback")
-        self.assertAlmostEqual(decision.signal_close, 69_300)
+        self.assertEqual(decision.status, "NO_SIGNAL")
+        self.assertIsNone(decision.kind)
+        self.assertIsNone(decision.signal_close)
+        self.assertAlmostEqual(decision.reasons["ma20_band"]["gap_pct"], 11.32, places=2)
 
     def test_december_9_blocked_by_market_filter_when_on(self):
         prices = load("468530_20261210.json", as_of="2026-12-09")
@@ -69,7 +70,7 @@ class RealDataTest(unittest.TestCase):
         self.assertEqual(decision.status, "BLOCKED_MARKET")
 
     def test_liquidity_gate_blocks_when_threshold_raised(self):
-        prices = load("468530_20261210.json", as_of="2026-12-09")
+        prices = load(Path(_support.ENTRY_FIXTURE))
         market = load("kosdaq_20261210.json", as_of="2026-12-09")
         cfg = Config()
         cfg.entry.require_market_filter = False

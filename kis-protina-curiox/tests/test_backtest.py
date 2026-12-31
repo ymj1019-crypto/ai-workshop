@@ -63,18 +63,18 @@ class BacktestTest(unittest.TestCase):
         stress = backtest.run_backtest(self.curiox, self.market, Config(), stress_costs=True)
         self.assertLessEqual(stress.total_return_pct, base.total_return_pct + 0.5)
 
-    def test_signal_reproduced_on_december_9(self):
+    def test_december_9_is_outside_ma20_band(self):
         bars = [b for b in self.protina if b.date <= "2026-12-09"]
         i = len(bars) - 1
         ok, kind = backtest._signal(bars, i, Config())
-        self.assertTrue(ok, "12/9 눌림 재돌파 신호가 재현되어야 한다")
-        self.assertEqual(kind, "pullback")
+        self.assertFalse(ok, "12/9 종가는 MA20 밴드 밖이다")
+        self.assertEqual(kind, "no_signal")
 
     def test_no_signal_on_december_10(self):
         bars = self.protina
         i = len(bars) - 1
         ok, _kind = backtest._signal(bars, i, Config())
-        self.assertFalse(ok, "12/10은 3일 연속 MA5 위 — 신호가 아니다")
+        self.assertFalse(ok, "12/10 종가는 MA20 밴드 밖이다")
 
     def test_short_history_rejected(self):
         with self.assertRaises(ValueError):

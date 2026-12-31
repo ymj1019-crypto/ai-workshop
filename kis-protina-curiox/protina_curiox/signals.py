@@ -1,24 +1,25 @@
 """진입 신호 — 눌림 재돌파(기본)·20일 돌파(보조)·과열 필터·시장 필터.
 
 판정 순서(중요)
-  1) 시장 필터(코스닥 60일선) — B안이면 여기서 막히면 끝. 종목 조건을 계산할 필요가 없다.
-  2) 종목 추세(C>MA20 & MA20>MA60)
+  1) 주문일 블랙아웃·급등 차단, 코스닥 MA60 연속 확인
+  2) MA20 이격 밴드와 종목 추세(C>MA20 & MA20>MA60)
   3) 진입 기하(눌림 재돌파 / 돌파)
   4) 과열·유동성 필터 — 신호를 만든 뒤 되돌린다(추격 금지).
 각 단계 결과는 모두 남긴다. "왜 오늘 신호가 없는지"가 로그에 보여야 한다.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Sequence
 
-from .config import Config
+from .config import Config, validate_day
 from .indicators import (
     Bar,
     BarError,
     Snapshot,
     sma,
     snapshot,
+    validate_bars,
     wilder_rsi,
 )
 
@@ -38,23 +39,37 @@ class MarketState:
 
 
 def market_filter(market_bars: Sequence[Bar], cfg: Config) -> MarketState:
-    """코스닥(^KQ11) 종가 > MA60 — B안 시장 필터."""
-    need = cfg.entry.market_ma
+    """코스닥 종가가 각 거래일의 MA60 위에서 연속 마감했는지 확인한다."""
+    days = cfg.entry.market_confirm_days
+    window = cfg.entry.market_ma
+    windows = (60,) if window == 60 else (60, window)
+    need = max(windows) + days - 1
     if not market_bars:
         return MarketState(False, cfg.market_symbol, None, None, None, "지수 데이터 없음")
-    if len(market_bars) < need:
-        return MarketState(False, cfg.market_symbol, market_bars[-1].close, None, None,
-                           f"지수 봉 {len(market_bars)}개 < MA{need} 워밍업 부족")
     close = market_bars[-1].close
-    ma = sma(market_bars, need)
-    return MarketState(close > ma, cfg.market_symbol, close, ma,
-                       (close / ma - 1.0) * 100.0,
-                       f"{cfg.market_symbol} {close:.2f} vs MA{need} {ma:.2f}")
+    if len(market_bars) < need:
+        return MarketState(False, cfg.market_symbol, close, None, None,
+                           f"지수 봉 {len(market_bars)}개 < {need}개 ({days}거래일 확인 부족)")
+    try:
+        validate_bars(market_bars[-need:], need=need)
+    except BarError as exc:
+        return MarketState(False, cfg.market_symbol, close, None, None, str(exc))
+    ma = sma(market_bars, 60)
+    gap = (close / ma - 1.0) * 100.0
+    for index in range(-1, -days - 1, -1):
+        bar = market_bars[index]
+        for period in windows:
+            average = sma(market_bars, period, index=index)
+            if bar.close <= average:
+                return MarketState(False, cfg.market_symbol, close, ma, gap,
+                                   f"{bar.date} 종가 {bar.close:.2f} ≤ MA{period} {average:.2f}")
+    return MarketState(True, cfg.market_symbol, close, ma, gap,
+                       f"MA60 위 {days}거래일 연속 (종가 {close:.2f}, MA60 {ma:.2f})")
 
 
 @dataclass
 class EntryDecision:
-    status: str                     # ENTER | NO_SIGNAL | BLOCKED_MARKET | BLOCKED_OVERHEAT | BLOCKED_LIQUIDITY
+    status: str                     # ENTER | NO_SIGNAL | BLOCKED_*
     kind: str | None                # pullback | breakout
     reasons: dict = field(default_factory=dict)
     snapshot: Snapshot | None = None
@@ -136,18 +151,62 @@ def overheat_checks(bars: Sequence[Bar], cfg: Config, snap: Snapshot) -> dict:
             "change_pct": change, "change5_pct": change5, "rsi14": rsi}
 
 
+def blackout_reason(cfg: Config, day: str) -> dict | None:
+    """주문일에 적용되는 이벤트의 기간과 사유를 돌려준다."""
+    for window in cfg.blackouts:
+        if window.start <= day <= window.end:
+            return {"day": day, **asdict(window)}
+    return None
+
+
+def surge_reason(close: float, prev: float, cfg: Config) -> dict | None:
+    """전일 종가 대비 급등 기준에 도달했는지 판정한다."""
+    limit = cfg.entry.surge_block_pct
+    if close >= prev + prev * limit / 100:
+        return {"reason": "당일 급등", "change_pct": (close - prev) / prev * 100,
+                "limit_pct": limit}
+    return None
+
+
+def ma20_band_reason(close: float, ma20: float, cfg: Config) -> dict | None:
+    """종가가 MA20 밴드 양끝을 포함한 범위에 있는지 판정한다."""
+    limit = cfg.entry.ma20_band_pct
+    width = ma20 * limit / 100
+    if not ma20 - width <= close <= ma20 + width:
+        return {"reason": "MA20 이격 밴드 밖", "close": close, "ma20": ma20,
+                "gap_pct": (close - ma20) / ma20 * 100, "limit_pct": limit}
+    return None
+
+
 def evaluate_entry(bars: Sequence[Bar], market_bars: Sequence[Bar], cfg: Config,
-                   *, allow_breakout: bool = False) -> EntryDecision:
-    """오늘 확정 종가 기준 진입 여부. 체결은 다음 거래일 시가(계획기가 만든다)."""
+                   *, allow_breakout: bool = False, day: str | None = None) -> EntryDecision:
+    """확정 종가 기준 진입 여부를 보고 블랙아웃은 주문일로 판정한다."""
+    if day is not None:
+        validate_day(day, name="day")
+    elif bars:
+        day = bars[-1].date
+    blackout = blackout_reason(cfg, day) if day is not None else None
     try:
         snap = snapshot(bars)
     except BarError as exc:
-        return EntryDecision("NO_SIGNAL", None, {"error": str(exc)}, None, None, None)
+        if not blackout:
+            return EntryDecision("NO_SIGNAL", None, {"error": str(exc)})
+        snap = None
+    if blackout:
+        return EntryDecision("BLOCKED_BLACKOUT", None, {"blackout": blackout}, snap)
+
+    surge = surge_reason(bars[-1].close, bars[-2].close, cfg)
+    if surge:
+        return EntryDecision("BLOCKED_SURGE", None, {"surge": surge}, snap)
 
     market = market_filter(market_bars, cfg)
     if cfg.entry.require_market_filter and not market.ok:
         return EntryDecision("BLOCKED_MARKET", None,
                              {"market": market.to_dict()}, snap, market, None)
+
+    band = ma20_band_reason(snap.close, snap.ma20, cfg)
+    if band:
+        return EntryDecision("NO_SIGNAL", None, {"ma20_band": band}, snap, market)
 
     trend = _trend(bars, cfg)
     if not (trend["close_above_ma20"] and trend["ma20_above_ma60"]):
