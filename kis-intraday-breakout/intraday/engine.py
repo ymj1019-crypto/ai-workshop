@@ -238,12 +238,14 @@ class Engine:
 
     def finish_day(self) -> list[dict]:
         """봉이 끝난 뒤 남은 대기 신호를 버린다(다음 날로 넘기지 않는다)."""
-        events = []
-        for symbol, entry in self.pending.items():
-            events.append({"type": "pending_dropped", "date": self.day, "symbol": symbol,
-                           "hhmm": entry.decision.hhmm, **self._tags(symbol)})
+        events = [self.pending_drop_event(symbol, entry.decision.hhmm, "SESSION_CLOSED")
+                  for symbol, entry in self.pending.items()]
         self.pending.clear()
         return events
+
+    def pending_drop_event(self, symbol: str, hhmm: int | None, reason: str) -> dict:
+        return {"type": "pending_dropped", "date": self.day, "symbol": symbol,
+                "hhmm": hhmm, "reason": reason, **self._tags(symbol)}
 
     # ------------------------------------------------------------ 게이트·금지 기록
     def _tags(self, symbol: str) -> dict:

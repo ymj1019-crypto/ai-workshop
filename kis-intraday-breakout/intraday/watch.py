@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Protocol
 
 from .bars1m import Bar
-from .clock import fmt, now_kst, today_kst
+from .clock import SESSION_CLOSE, fmt, now_kst
 from .config import Config, symbol_market, symbol_name
 from .engine import DayContext, Engine, PendingEntry
 from .feed_naver import SymbolSample, daily_stats, load_index_rows
@@ -267,7 +267,10 @@ def run_once(cfg: Config, feed: ShadowFeed, store: Store, log: ShadowLog, *,
              day: str | None = None, drop_forming: bool = True,
              spread_ticks: int = 1) -> ShadowRun:
     """처리한 봉으로 누적값을 복원하고 새 봉만 판정한다."""
-    day = str(day or today_kst())
+    started = now_kst()
+    today = started.date().isoformat()
+    day = str(day or today)
+    session_closed = day == today and started.hour * 100 + started.minute > SESSION_CLOSE
     store.ensure()
     progress = store.load_progress(day)
     circuit = store.load_circuit(day)
@@ -287,16 +290,33 @@ def run_once(cfg: Config, feed: ShadowFeed, store: Store, log: ShadowLog, *,
     engine = Engine(cfg, store, circuit=circuit, day=day)
     engine.start_day(day, contexts)
     engine.trades.extend(trades)
-    for symbol, data in pending.items():
-        if symbol not in contexts or symbol in engine.positions:
-            continue
-        entry = PendingEntry.from_loop_dict(data)
-        if (entry is not None and entry.decision.symbol == symbol
-                and entry.decision.hhmm == progress.get(symbol)
-                and store.load_position(symbol) is None):
-            engine.pending[symbol] = entry
-
     run = ShadowRun(day=day)
+    for symbol, data in pending.items():
+        entry = PendingEntry.from_loop_dict(data)
+        if symbol not in contexts:
+            reason = "NO_CONTEXT"
+        elif symbol in engine.positions:
+            reason = "ALREADY_HELD"
+        elif entry is None:
+            reason = "INVALID_PENDING"
+        elif entry.decision.symbol != symbol:
+            reason = "SYMBOL_MISMATCH"
+        elif entry.decision.hhmm != progress.get(symbol):
+            reason = "PROGRESS_MISMATCH"
+        elif store.load_position(symbol) is not None:
+            reason = "ALREADY_HELD"
+        else:
+            engine.pending[symbol] = entry
+            continue
+
+        decision = data.get("decision") if isinstance(data, dict) else None
+        hhmm = decision.get("hhmm") if isinstance(decision, dict) else None
+        if type(hhmm) is not int or not 0 <= hhmm <= 2359 or hhmm % 100 >= 60:
+            hhmm = None
+        event = engine.pending_drop_event(symbol, hhmm, reason)
+        log.write(event)
+        run.events.append(event)
+
     try:
         for hhmm, symbol, bar in streams:
             if hhmm <= progress.get(symbol, 0):
@@ -315,7 +335,7 @@ def run_once(cfg: Config, feed: ShadowFeed, store: Store, log: ShadowLog, *,
                 run.events.append(event)
 
         completed = [progress[symbol] for symbol in contexts if symbol in progress]
-        if completed and min(completed) >= 1530:
+        if session_closed or (completed and min(completed) >= SESSION_CLOSE):
             for event in engine.finish_day():
                 log.write(event)
                 run.events.append(event)
