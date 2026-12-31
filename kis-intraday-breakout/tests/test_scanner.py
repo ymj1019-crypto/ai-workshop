@@ -6,6 +6,8 @@ import io
 import json
 import os
 import shutil
+import subprocess
+import sys
 import unittest
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -1456,11 +1458,45 @@ class RunLockTest(TempCase):
                     pass
             self.assertEqual(ctx.exception.code, 12)
             self.assertIn("동시 실행 잠금", ctx.exception.message)
+            self.assertIn(f"PID {os.getpid()} · 모드 static", ctx.exception.message)
             status = store.run_lock_status()
             self.assertEqual(status["pid"], os.getpid())
             self.assertEqual(status["mode"], "static")
         with store.run_lock("scanner", note="watch") as payload:
             self.assertEqual(payload["mode"], "scanner")
+
+    def test_lock_status_visible_and_blocking_from_other_process(self):
+        store = Store(self.cfg.state_path).ensure()
+        code = ("import json, sys\n"
+                "from intraday.errors import DuplicateBlocked\n"
+                "from intraday.state import Store\n"
+                "store = Store(sys.argv[1])\n"
+                "status = store.run_lock_status()\n"
+                "try:\n"
+                "    with store.run_lock('scanner'):\n"
+                "        blocked = False\n"
+                "except DuplicateBlocked:\n"
+                "    blocked = True\n"
+                "print(json.dumps([blocked, status.get('pid'), status.get('mode')]))\n")
+
+        def probe():
+            done = subprocess.run([sys.executable, "-c", code, str(self.cfg.state_path)],
+                                  cwd=TRACK, capture_output=True, text=True, timeout=30)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return json.loads(done.stdout)
+
+        with store.run_lock("static", note="watch"):
+            self.assertEqual(probe(), [True, os.getpid(), "static"])
+        self.assertFalse(probe()[0])
+
+    def test_lock_status_reads_old_format_and_ignores_corrupt(self):
+        store = Store(self.cfg.state_path).ensure()
+        self.assertEqual(store.run_lock_status(), {})
+        store.run_lock_path.write_text('{"pid": 7, "mode": "static"}', encoding="utf-8")
+        self.assertEqual(store.run_lock_status(), {"pid": 7, "mode": "static"})
+        for raw in (b"", b"{bad", b"\xff\xfe", b"[1]"):
+            store.run_lock_path.write_bytes(raw)
+            self.assertEqual(store.run_lock_status(), {})
 
     def test_separate_state_dirs_do_not_conflict(self):
         a = Store(self.tmp / "state-a").ensure()
