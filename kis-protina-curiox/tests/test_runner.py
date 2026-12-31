@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import _support
@@ -121,6 +122,49 @@ class PlanCliTest(unittest.TestCase):
         code, _out, err = run(["plan", "--symbol", "005930"])
         self.assertEqual(code, guards.EXIT_SYMBOL_GUARD)
         self.assertIn("종목 가드", err)
+
+
+class QuoteGuardsTest(unittest.TestCase):
+    def check_quote(self, *, ask1, bid1):
+        decision = SimpleNamespace(signal_close=10_000)
+        plan = SimpleNamespace(tranches=[SimpleNamespace(limit_price=10_000)])
+        quote = runner.kis.Quote(symbol="468530", last=10_000, ask1=ask1, bid1=bid1, volume=100)
+        runner._quote_guards(runner.Config(), decision, plan, quote)
+
+    def test_zero_ask_blocks_entry(self):
+        with self.assertRaises(guards.PlanInvalid):
+            self.check_quote(ask1=0, bid1=10_000)
+
+    def test_zero_bid_blocks_entry(self):
+        with self.assertRaises(guards.PlanInvalid):
+            # Keep the apparent spread within the limit so it cannot mask the missing bid.
+            self.check_quote(ask1=1, bid1=0)
+
+    def test_both_quotes_zero_block_entry(self):
+        with self.assertRaises(guards.PlanInvalid):
+            self.check_quote(ask1=0, bid1=0)
+
+    def test_crossed_book_blocks_entry(self):
+        with self.assertRaises(guards.PlanInvalid):
+            self.check_quote(ask1=10_000, bid1=10_010)
+
+    def test_normal_book_passes(self):
+        self.check_quote(ask1=10_010, bid1=10_000)
+
+    def test_zero_quote_does_not_block_exit(self):
+        for ask1, bid1, expected_price in ((0, 9_990, 9_990), (10_010, 0, 10_000), (0, 0, 10_000)):
+            with self.subTest(ask1=ask1, bid1=bid1):
+                quote = runner.kis.Quote(symbol="468530", last=10_000, ask1=ask1,
+                                         bid1=bid1, volume=100)
+                store = mock.Mock(has_order_key=mock.Mock(return_value=False))
+                client = mock.Mock(place_order=mock.Mock(return_value={}))
+                position = SimpleNamespace(pending_exit=None)
+                with contextlib.redirect_stdout(io.StringIO()):
+                    result = runner._send_exit(runner.Config(), store, "2026-12-10", client,
+                                               quote.symbol, position, qty=1, reason="stop", quote=quote)
+                self.assertEqual(result, guards.EXIT_OK)
+                client.place_order.assert_called_once_with(symbol=quote.symbol, side="sell", qty=1,
+                                                           price=expected_price, dry_run=False)
 
 
 class SendCliTest(unittest.TestCase):

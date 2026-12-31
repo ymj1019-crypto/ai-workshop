@@ -245,6 +245,11 @@ def _live_transport(cfg: Config, creds: kis.Credentials):
 
 def _quote_guards(cfg: Config, decision, entry_plan, quote: kis.Quote) -> None:
     """실주문 직전 시세 대조 — 갭 취소·슬리피지·스프레드. 하나라도 어긋나면 주문하지 않는다."""
+    if quote.ask1 <= 0 or quote.bid1 <= 0 or quote.bid1 > quote.ask1:
+        raise guards.PlanInvalid(
+            f"최우선 호가가 비어 있거나 역전되어 진입 주문을 하지 않습니다"
+            f"(매수 {quote.bid1:,}원 / 매도 {quote.ask1:,}원)."
+        )
     guards.check_gap(decision.signal_close, quote.last,
                      up_pct=cfg.entry.gap_up_cancel_pct,
                      down_pct=cfg.entry.gap_down_cancel_pct)
