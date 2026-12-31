@@ -4,13 +4,17 @@ from __future__ import annotations
 import json
 import unittest
 from dataclasses import replace
+from datetime import datetime
+from unittest.mock import patch
 
 from _support import TempCase
+from test_feed import KIS_LIVE
 
 from intraday import config as config_mod
 from intraday import feed_naver, simulator, watch
 from intraday.bars1m import Bar
-from intraday.feed_rest import Quote
+from intraday.clock import KST
+from intraday.feed_rest import Quote, parse_quote
 from intraday.shadow import ShadowLog, summarize
 from intraday.state import Store, atomic_write_json
 
@@ -210,6 +214,32 @@ class GateTaggingTest(TempCase):
         summary = self.store.read_summary(DAY)
         self.assertEqual(summary["circuit"]["entries"], 0)
         self.assertEqual(summary["gates"]["468530"]["cross_check"], "SKIPPED_MISSING")
+
+
+class WatchViTest(TempCase):
+    @patch("intraday.watch.now_kst", return_value=datetime(2026, 12, 1, 10, tzinfo=KST))
+    def test_engine_cooldown_for_active_or_unknown_kis_vi(self, _now):
+        feed = StubFeed(simulator.make_sample("win"))
+        store = Store(self.cfg.state_path).ensure()
+        symbol = "468530"
+        for code in ("N", "Y", "0", "1", "?", "", None):
+            with self.subTest(code=code):
+                out = dict(KIS_LIVE["price"]["output"])
+                if code is None:
+                    del out["vi_cls_code"]
+                else:
+                    out["vi_cls_code"] = code
+                quote = parse_quote(symbol, {**KIS_LIVE["price"], "output": out})
+                feed.quote = lambda _symbol: quote
+                contexts = watch._contexts(self.cfg, feed, DAY)
+                engine = watch.Engine(self.cfg, store, day=DAY)
+                engine.start_day(DAY, contexts)
+                bar = replace(feed.minute_bars(symbol)[0], hhmm=959)
+                events = engine.on_bar(symbol, bar, ask1_qty=100_000)
+                minute = next(event for event in events if event["type"] == "minute")
+                self.assertEqual("F5" in minute["codes"], code != "N")
+                self.assertEqual(contexts[symbol].vi_triggers, int(code != "N"))
+                self.assertEqual(contexts[symbol].vi_last_hhmm, None if code == "N" else 1000)
 
 
 class NaverIndexFileTest(TempCase):

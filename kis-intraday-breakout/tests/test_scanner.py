@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from _support import TempCase, make_config
+from test_feed import KIS_LIVE
 
 import runner
 from intraday import clock, feed_rest, ratelimit, scanner
@@ -76,7 +77,7 @@ def make_daily(count: int = 65, *, base: int = 10_000, step: int = 10,
 
 def make_quote(symbol: str = "123450", *, last: int = 12_000, open_: int = 11_500,
                ask1: int = 12_010, bid1: int = 12_000, change: float = 5.0,
-               volume: int = 2_000_000, vi: str = "0", halted: bool = False,
+               volume: int = 2_000_000, vi: str = "N", halted: bool = False,
                prev_close: int = 0) -> Quote:
     return Quote(symbol=symbol, last=last, open=open_, high=last, low=open_,
                  ask1=ask1, bid1=bid1, ask1_qty=5_000, bid1_qty=4_000,
@@ -378,15 +379,11 @@ class UniverseGateTest(TempCase):
         day = clock.today_kst()
         write_watchlist(cfg.watchlist_path(day), day, [make_entry("123450", last_seen_hhmm=905)],
                         generated_at=clock.now_kst().isoformat(timespec="seconds"))
-        payload = {"rt_cd": "0", "output": {
-            "stck_prpr": "12000", "stck_oprc": "11500", "stck_hgpr": "12100",
-            "stck_lwpr": "11400", "askp1": "12010", "bidp1": "12000",
-            "askp_rsqn1": "10", "bidp_rsqn1": "10", "acml_vol": "1000",
-            "acml_tr_pbmn": "12000000", "prdy_ctrt": "5.0", "vi_cls_code": "0",
-            "trht_yn": "N"}}
-        opener = FakeOpener(payload)
-        feed = feed_rest.build_feed(cfg, environ={"KIS_ACCESS_TOKEN": "t"}, opener=opener)
-        self.assertEqual(feed.quote("123450").last, 12_000)
+        def transport(_base, _path, tr, _params, _body):
+            return KIS_LIVE["price" if tr == feed_rest.TR_PRICE else "book"]
+
+        feed = feed_rest.RestFeed(cfg, transport)
+        self.assertEqual(feed.quote("123450").last, 110_700)
         with self.assertRaises(ConfigError):
             feed.quote("005930")
 
@@ -572,8 +569,8 @@ class RankTransportTest(unittest.TestCase):
             transport(feed_rest.BASE_URL_LIVE, feed_rest.PATH_RANK_VOLUME,
                       feed_rest.TR_RANK_VOLUME, {}, {"body": 1})
 
-    def test_whitelist_has_exactly_seven_read_only_trs(self):
-        self.assertEqual(len(feed_rest.READ_ONLY_TRS), 7)
+    def test_whitelist_has_exactly_eight_read_only_trs(self):
+        self.assertEqual(len(feed_rest.READ_ONLY_TRS), 8)
         self.assertIn(feed_rest.TR_RANK_VOLUME_POWER, feed_rest.READ_ONLY_TRS)
         self.assertIn(feed_rest.PATH_RANK_VOLUME_POWER, feed_rest.READ_ONLY_PATHS)
         forbidden = {"TTTC0802U", "TTTC0801U", "VTTC0802U", "VTTC0801U"}
@@ -781,6 +778,26 @@ class S1FilterTest(TempCase):
         self.assertIn("C8", bad.reasons)
         no_book = evaluate_s1(self.cand, make_quote(ask1=0, bid1=0), self.daily, DAY, cfg, 1000)
         self.assertIn("C8", no_book.reasons)
+
+    def test_s1_with_recorded_price_and_book(self):
+        transport = lambda _base, _path, tr, _params, _body: (
+            KIS_LIVE["price" if tr == feed_rest.TR_PRICE else "book"])
+        quote = feed_rest.RestFeed(None, transport).quote("468530")
+        result = evaluate_s1(self.cand, quote, self.daily, DAY, self.cfg, 901)
+        self.assertFalse({"F5", "F6", "C8"} & set(result.reasons), result.reasons)
+
+    def test_s1_blocks_active_or_unknown_kis_vi(self):
+        for code in ("Y", "0", "1", "?", "", None):
+            with self.subTest(code=code):
+                out = dict(KIS_LIVE["price"]["output"])
+                if code is None:
+                    del out["vi_cls_code"]
+                else:
+                    out["vi_cls_code"] = code
+                quote = feed_rest.parse_quote("468530", {**KIS_LIVE["price"], "output": out})
+                self.assertEqual(quote.vi_code, code or "UNKNOWN")
+                result = evaluate_s1(self.cand, quote, self.daily, DAY, self.cfg, 901)
+                self.assertIn("F5", result.reasons)
 
     def test_vi_and_halted_excluded(self):
         vi = evaluate_s1(self.cand, make_quote(vi="1"), self.daily, DAY, self.cfg, 1000)
@@ -1253,6 +1270,32 @@ class KisProviderRetryTest(TempCase):
         def daily_bars(self, symbol, start, end):
             raise QuoteFailed("not used")
 
+    def test_quote_counts_each_call_and_retries_only_book(self):
+        for retry in (False, True):
+            with self.subTest(retry=retry):
+                calls = []
+                book_tr = "FHKST01010200"
+
+                def transport(_base, _path, tr, _params, _body):
+                    calls.append(tr)
+                    if tr == feed_rest.TR_PRICE:
+                        return KIS_LIVE["price"]
+                    if retry and calls.count(book_tr) == 1:
+                        return {"rt_cd": "1", "msg_cd": "EGW00201"}
+                    return KIS_LIVE["book"]
+
+                fake = FakeClock()
+                _watch, scan = make_pacers(self.cfg.api, clock=fake, sleeper=fake.sleep)
+                with mock.patch.object(scan, "wait", wraps=scan.wait) as wait:
+                    provider = KisScannerProvider(self.cfg, feed_rest.RestFeed(self.cfg, transport),
+                                                  pacer=scan, sleeper=fake.sleep,
+                                                  rand=mock.Mock(uniform=lambda a, b: 0.0))
+                    provider.quote("468530")
+                self.assertEqual(calls, [feed_rest.TR_PRICE] + [book_tr] * (1 + retry))
+                self.assertEqual(provider.calls, len(calls))
+                self.assertEqual(wait.call_count, len(calls))
+                self.assertEqual(len(scan.retry_delays), int(retry))
+
     def test_rate_limited_then_success(self):
         cfg = scanner_cfg(self.tmp)
         fake = FakeClock()
@@ -1306,7 +1349,8 @@ class WatchIncrementalTest(TempCase):
             self.daily += 1
             return make_daily(5, end=date.today().isoformat())
 
-    def test_minute_cache_and_incremental_since(self):
+    @mock.patch("intraday.watch.now_kst", return_value=datetime(2026, 12, 29, 10, tzinfo=clock.KST))
+    def test_minute_cache_and_incremental_since(self, _now):
         from intraday.watch import KisShadowFeed
         cfg = scanner_cfg(self.tmp)
         rest = self.StubRest()
@@ -1323,6 +1367,55 @@ class WatchIncrementalTest(TempCase):
         self.assertEqual((rest.paged, rest.since), (1, 1))
         self.assertEqual(rest.last_after, 931)
 
+    def test_minute_requests_follow_clock_and_refresh_forming_bar(self):
+        from intraday.watch import KisShadowFeed
+
+        for scanner_mode in (False, True):
+            with self.subTest(scanner_mode=scanner_mode):
+                requests = []
+                forming = ""
+                template = KIS_LIVE["minute"]["output2"][0]
+                start = datetime(2026, 12, 29, 9, tzinfo=clock.KST)
+
+                def transport(_base, _path, tr, params, _body):
+                    self.assertEqual(tr, feed_rest.TR_MINUTE)
+                    hour = params["FID_INPUT_HOUR_1"]
+                    requests.append(hour)
+                    if hour == "153000":
+                        return KIS_LIVE["minute"]
+                    cursor = start.replace(hour=int(hour[:2]), minute=int(hour[2:4]))
+                    rows = []
+                    for offset in range(1, -29, -1):
+                        moment = cursor + timedelta(minutes=offset)
+                        if moment < start:
+                            break
+                        stamp = moment.strftime("%H%M") + "00"
+                        rows.append({**template, "stck_cntg_hour": stamp,
+                                     "cntg_vol": "10" if stamp == forming else "100"})
+                    return {**KIS_LIVE["minute"], "output2": rows}
+
+                cfg = scanner_cfg(self.tmp) if scanner_mode else self.cfg
+                feed = KisShadowFeed(cfg, feed_rest.RestFeed(self.cfg, transport))
+                with mock.patch("intraday.watch.now_kst") as now:
+                    for hour, minute, count in ((9, 1, 2), (9, 5, 6), (10, 0, 61)):
+                        now.return_value = start.replace(hour=hour, minute=minute, second=2)
+                        forming = now.return_value.strftime("%H%M") + "00"
+                        feed.begin_cycle()
+                        first_request = len(requests)
+                        bars = feed.minute_bars("468530")
+                        self.assertEqual(requests[first_request], now.return_value.strftime("%H%M%S"))
+                        self.assertEqual(len(bars), count)
+                        self.assertEqual((bars[-1].hhmm, bars[-1].volume), (hour * 100 + minute, 10))
+                        self.assertTrue(all(bar.cum_volume == 0 for bar in bars))
+                        if minute != 1:
+                            self.assertEqual(next(bar.volume for bar in bars if bar.hhmm == 901), 100)
+                        if scanner_mode:
+                            self.assertEqual(feed._minute_last["468530"], bars[-2].hhmm)
+                    now.return_value = start - timedelta(seconds=1)
+                    requests.clear()
+                    self.assertEqual(feed.minute_bars("468530"), [])
+                    self.assertEqual(requests, [])
+
     def test_scanner_daily_cache_in_watch_feed(self):
         from intraday.watch import KisShadowFeed
         cfg = scanner_cfg(self.tmp)
@@ -1334,7 +1427,8 @@ class WatchIncrementalTest(TempCase):
         self.assertEqual(len(rows2), 5)
         self.assertEqual(rest.daily, 1)            # 1일 1캐시
 
-    def test_static_mode_still_uses_paged(self):
+    @mock.patch("intraday.watch.now_kst", return_value=datetime(2026, 12, 29, 10, tzinfo=clock.KST))
+    def test_static_mode_still_uses_paged(self, _now):
         from intraday.watch import KisShadowFeed
         cfg = make_config(self.tmp)                # static
         rest = self.StubRest()

@@ -152,7 +152,7 @@ def evaluate(ctx: EntryContext, cfg: Config) -> EntryDecision:
 
     # ---------------------------------------------------------- F6 거래정지·단일가
     if ctx.halted:
-        failures.append(_fail("F6", "ban", "거래정지(TRHT_YN=Y)"))
+        failures.append(_fail("F6", "ban", "거래정지 또는 거래 상태 미확인"))
     elif ctx.empty_streak >= int(chase.halt_empty_bars):
         failures.append(_fail("F6", "ban",
                               f"1분봉 {ctx.empty_streak}개 연속 무체결 ≥ {chase.halt_empty_bars}"))

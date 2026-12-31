@@ -5,7 +5,7 @@
 * `shadow` — 네이버 공개 분봉(인증 없음). 호가가 없어 C8(스프레드)·F7(잔량)은 가정값으로
   통과시키고, RVOL·VWAP·돌파·눌림·청산은 실제 분봉으로 판정한다. 집 PC 첫 실행에서
   자격증명 없이 파이프라인을 확인할 때 쓴다.
-* `kis` — KIS REST 현재가·1분봉·일봉. 스프레드·호가잔량·`vi_cls_code`·`trht_yn` 까지 실제값.
+* `kis` — KIS REST 현재가·호가·1분봉·일봉. 현재가 응답으로 VI와 거래정지를 판정한다.
 
 하루 안에서 다시 돌려도 같은 봉을 두 번 처리하지 않는다(`progress-{day}.json`). 공유 락이
 이미 있으면 그 종목은 진입하지 않으므로(종료코드 12) 재실행이 주문을 겹쳐 만들지도 않는다.
@@ -130,30 +130,32 @@ class KisShadowFeed:
         return self.feed.quote(symbol)
 
     def minute_bars(self, symbol: str) -> list[Bar]:
+        current = now_kst()
+        hhmm = current.hour * 100 + current.minute
+        if hhmm < 900:
+            return []
+        hour = min(current.strftime("%H%M%S"), "153000")
         if self.cfg is None or not getattr(self.cfg, "is_scanner", False):
-            return self.feed.minute_bars_paged(symbol)
+            return [bar for bar in self.feed.minute_bars_paged(symbol, hour=hour) if bar.hhmm <= hhmm]
         # 스캐너 감시 모드(뮤즈·무극이 지적: 하루 치 재페이지 금지):
         # 주기 첫 조회는 마지막 봉 이후만 증분 1콜, 같은 주기 두 번째 호출은 메모 캐시(0콜).
         import time
         now = time.monotonic()
         hit = self._minute_cache.get(symbol)
         if hit is not None and now - hit[0] < float(self.minute_cache_seconds):
-            return list(hit[1])
-        hour = now_kst().strftime("%H%M%S")
+            return [bar for bar in hit[1] if bar.hhmm <= hhmm]
         last = int(self._minute_last.get(symbol, 0))
         if last <= 0:
-            fresh = self.feed.minute_bars_paged(symbol, max_calls=14)
+            fresh = self.feed.minute_bars_paged(symbol, hour=hour, max_calls=14)
         else:
             fresh = self.feed.minute_bars_since(symbol, after_hhmm=last, hour=hour,
                                                 max_calls=4)
         merged = {int(bar.hhmm): bar for bar in (hit[1] if hit else ())}
         for bar in fresh:
             merged[int(bar.hhmm)] = bar
-        bars = [merged[key] for key in sorted(merged)]
+        bars = [merged[key] for key in sorted(merged) if key <= hhmm]
         self._minute_cache[symbol] = (now, bars)
-        if bars:
-            self._minute_last[symbol] = max(bars[-1].hhmm,
-                                            int(self._minute_last.get(symbol, 0)))
+        self._minute_last[symbol] = max((bar.hhmm for bar in bars if bar.hhmm < hhmm), default=last)
         return list(bars)
 
     def daily_rows(self, symbol: str) -> list[dict]:
@@ -239,7 +241,8 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
             day_open = float(quote.open)
         if day_open <= 0 and bars:
             day_open = float(bars[0].open)
-        vi_triggers = 1 if (quote is not None and quote.vi_code not in ("", "0")) else 0
+        vi_active = quote is not None and quote.vi_active
+        vi_last_hhmm = int(now_kst().strftime("%H%M")) if vi_active else None
         # 종목 시장별 게이트 태그 — 코스피(034020)에는 코스닥 60일선 필터를 오적용하지 않는다.
         symbol_gates = gates_for_market(gates, symbol_market(symbol))
         contexts[symbol] = DayContext(
@@ -247,7 +250,8 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
             prev_close=check.prev_close if check.prev_close > 0 else stats.prev_close,
             prev_high=stats.prev_high,
             avg_volume_20=stats.avg_volume_20, avg_turnover_20=stats.avg_turnover_20,
-            ma5=stats.ma5, day_open=day_open, vi_triggers=vi_triggers,
+            ma5=stats.ma5, day_open=day_open, vi_triggers=int(vi_active),
+            vi_last_hhmm=vi_last_hhmm,
             halted=bool(quote.halted) if quote is not None else False,
             gates=symbol_gates, prev_close_source=check.source or primary_source,
             prev_close_alt=check.secondary_close,
