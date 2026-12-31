@@ -60,6 +60,10 @@ python3 -m unittest discover -s kis-intraday-breakout/tests -v    # 테스트 43
 `kis` 는 접근토큰이 필요하고 **토큰을 발급하지 않습니다**(POST 없음) — `KIS_ACCESS_TOKEN`
 환경변수, 또는 스윙 트랙이 남긴 `state/token_cache.json` 을 **읽기만** 씁니다.
 
+감시는 `progress-{day}.json` 까지의 봉으로 당일 지표를 복원하고 새 봉부터 판정합니다.
+`loop-{day}.json` 에 종료 거래와 대기 신호를 저장합니다. 신호 시각이 해당 종목의 진행 시각과 같고 보유 포지션이 없을 때만 다음 봉에서 체결을 판정합니다.
+대기 신호는 15:30 봉 처리 후 폐기하며 다음 거래일로 넘어가지 않습니다.
+
 ## 구조
 
 ```

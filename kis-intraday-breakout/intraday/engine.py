@@ -19,7 +19,8 @@ v0 는 섀도이므로 `state="filled"` 는 **모의 체결**이다. 주문을 �
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from math import isfinite
 from pathlib import Path
 
 from .bars1m import Bar, MinuteState, avg_minute_turnover, rvol, turnover_ratio
@@ -98,6 +99,55 @@ class PendingEntry:
                 "breakout_kind": self.decision.breakout_kind,
                 "breakout_ref": self.decision.breakout_ref}
 
+    def to_loop_dict(self) -> dict:
+        """재시작 때 필요한 대기 신호 전체를 저장한다."""
+        data = asdict(self)
+        data["decision"]["failures"] = list(data["decision"]["failures"])
+        return data
+
+    @classmethod
+    def from_loop_dict(cls, data: dict) -> PendingEntry | None:
+        """형식이 잘못된 대기 신호는 복원하지 않는다."""
+        if not isinstance(data, dict) or not isinstance(data.get("decision"), dict):
+            return None
+        try:
+            decision = data["decision"].copy()
+            failures = decision.pop("failures")
+            budget = data["budget"]
+            symbol = decision["symbol"]
+            qty = data["qty"]
+            limit_price = data["limit_price"]
+            lock_key_used = data["lock_key_used"]
+            hhmm = decision["hhmm"]
+            if (type(qty) is not int or qty <= 0
+                    or type(limit_price) is not int or limit_price <= 0
+                    or not isinstance(lock_key_used, str) or not lock_key_used
+                    or not isinstance(symbol, str) or not symbol
+                    or type(hhmm) is not int or not 900 <= hhmm <= 1530 or hhmm % 100 >= 60
+                    or type(decision["limit_price"]) is not int
+                    or decision["limit_price"] != limit_price
+                    or decision["ok"] is not True or decision["permanent_ban"] is not False
+                    or failures != []
+                    or not isinstance(decision["breakout_kind"], str)
+                    or not isinstance(decision["checks"], dict)
+                    or any(type(decision[key]) not in (int, float) or not isfinite(decision[key])
+                           for key in ("price", "breakout_ref"))
+                    or not isinstance(budget, dict)):
+                return None
+            for key, default in asdict(Budget(symbol)).items():
+                value = budget[key]
+                if isinstance(default, float):
+                    if type(value) not in (int, float) or not isfinite(value):
+                        return None
+                elif type(value) is not type(default):
+                    return None
+            if budget["symbol"] != symbol or budget["blocked"] or budget["budget_krw"] <= 0:
+                return None
+            return cls(decision=EntryDecision(**decision), qty=qty, limit_price=limit_price,
+                       budget=Budget(**budget), lock_key_used=lock_key_used)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return None
+
 
 @dataclass
 class SymbolRuntime:
@@ -147,6 +197,10 @@ class Engine:
                 self.positions[symbol] = position
 
     # ------------------------------------------------------------ 봉 하나
+    def warm(self, symbol: str, bar: Bar) -> None:
+        """처리한 봉으로 분봉 누적값만 복원한다."""
+        self.runtimes[symbol].state.add(bar)
+
     def on_bar(self, symbol: str, bar: Bar, *, spread_ticks: int = 1,
                ask1_qty: int = 0, quote_price: float | None = None,
                ask1: float = 0.0) -> list[dict]:
