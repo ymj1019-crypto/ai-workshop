@@ -182,7 +182,8 @@ def run_backtest(bars: Sequence[Bar], market_bars: Sequence[Bar], cfg: Config,
                                              atr14=atr_all[i] or 1.0, cfg=cfg)
             trade = result.trades[-1]
             for action in actions:
-                if action.price is None or action.qty <= 0:
+                if (action.kind not in {"take_profit", "stop", "gap_stop", "trend_exit", "time_exit"}
+                        or action.price is None or action.qty <= 0):
                     continue
                 fraction = action.kind == "take_profit"
                 fetch = action.price * (1 - sell_cost)

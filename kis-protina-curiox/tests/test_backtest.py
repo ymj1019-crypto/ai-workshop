@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import unittest
+from datetime import date, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 import _support
 
@@ -79,6 +81,53 @@ class BacktestTest(unittest.TestCase):
     def test_short_history_rejected(self):
         with self.assertRaises(ValueError):
             backtest.run_backtest(self.protina[:30], self.market, Config())
+
+
+class TradeReturnTest(unittest.TestCase):
+    def run_trade(self, daily_prices):
+        start = date(2026, 1, 1)
+        prices = [(100, 101, 99, 100)] * 63 + daily_prices
+        bars = [
+            Bar(date=(start + timedelta(days=i)).isoformat(), open=op, high=high,
+                low=low, close=close, volume=1)
+            for i, (op, high, low, close) in enumerate(prices)
+        ]
+        with patch.object(backtest, "_signal", return_value=(True, "pullback")):
+            result = backtest.run_backtest(bars, [], Config(), market_filter=False)
+        self.assertEqual(len(result.trades), 1)
+        trade = result.trades[0]
+        self.assertEqual(trade.exit_date, bars[-1].date)
+        return trade
+
+    def test_breakeven_then_stop(self):
+        trade = self.run_trade([
+            (100, 111, 99, 110),
+            (105, 106, 100, 101),
+        ])
+        self.assertEqual(trade.exit_reason, "stop")
+        self.assertAlmostEqual(trade.exit_price, 100.15)
+        self.assertAlmostEqual(trade.return_pct, 0.99685 / 1.00015 - 1)
+
+    def test_trailing_stop_rises_over_multiple_days_before_exit(self):
+        trade = self.run_trade([
+            (100, 113, 100, 113),  # ATR 2.79, stop 106
+            (113, 114, 112, 114),  # ATR 2.73, stop 107
+            (114, 115, 113, 115),  # ATR 2.68, stop 108
+            (110, 111, 107, 109),
+        ])
+        self.assertEqual(trade.exit_reason, "stop")
+        self.assertEqual(trade.exit_price, 108)
+        self.assertAlmostEqual(trade.return_pct, 108 * 0.99685 / (100.15 * 1.00015) - 1)
+
+    def test_half_take_profit_then_remaining_exit(self):
+        trade = self.run_trade([
+            (100, 117, 99, 110),  # 50 shares at the rounded 2R target of 116
+            (99, 100, 98, 99),    # 50 shares at the gap-stop open of 99
+        ])
+        self.assertEqual(trade.exit_reason, "gap_stop")
+        self.assertEqual(trade.exit_price, 99)
+        self.assertAlmostEqual(trade.return_pct,
+                               ((116 + 99) / 2) * 0.99685 / (100.15 * 1.00015) - 1)
 
 
 class CorrelationTest(unittest.TestCase):
