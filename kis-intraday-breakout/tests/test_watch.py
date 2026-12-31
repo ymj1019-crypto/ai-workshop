@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import unittest
+from dataclasses import replace
 
 from _support import TempCase
 
@@ -62,6 +63,9 @@ def index_rows(count: int = 70, *, start: float = 700.0, step: float = 1.0) -> l
 class StubGateFeed(StubFeed):
     """게이트 입력(지수 일봉·대조 소스)을 함께 주는 스텁."""
 
+    daily_source = "kis"
+    cross_source = "naver_regular_close"
+
     def __init__(self, sample, *, market=None, cross=None):
         super().__init__(sample)
         self.market = market if market is not None else []
@@ -95,7 +99,7 @@ class GateTaggingTest(TempCase):
         self.assertEqual(summary["normal"]["entries"], 0)
 
     def test_filter_on_gives_normal_bucket(self):
-        feed = StubGateFeed(self.sample, market=index_rows(70, step=1.0))
+        feed = StubGateFeed(self.sample, market=index_rows(70, step=1.0), cross=self.sample.daily)
         run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
         entry = [event for event in run.events if event["type"] == "entry"][0]
         self.assertEqual(entry["market_filter"], "ON")
@@ -128,6 +132,7 @@ class GateTaggingTest(TempCase):
         self.assertEqual([e for e in run.events if e["type"] == "entry"], [])
         minute = [e for e in run.events if e["type"] == "minute"][0]
         self.assertIn("D1", minute["codes"])
+        self.assertEqual(minute["cross_check"], "MISMATCH")
         self.assertEqual(run.summary["circuit"]["entries"], 0)
 
     def test_prev_close_agreement_recorded(self):
@@ -136,7 +141,75 @@ class GateTaggingTest(TempCase):
         run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
         entry = [event for event in run.events if event["type"] == "entry"][0]
         self.assertEqual(entry["sample_bucket"], "normal")
+        self.assertEqual(entry["cross_check"], "OK")
         self.assertTrue(self.store.read_summary(DAY)["gates"]["468530"]["market"]["state"])
+
+    def test_missing_or_stale_cross_check_observes_in_shadow_and_blocks_live_cfg(self):
+        stale = {"date": self.sample.daily[0]["date"], "close": 69_500}
+        for cross, status in [([], "SKIPPED_MISSING"), ([stale], "SKIPPED_STALE")]:
+            for dry_run, allow_live in [(True, False), (False, False), (True, True), (False, True)]:
+                with self.subTest(status=status, dry_run=dry_run, allow_live=allow_live):
+                    folder = self.tmp / f"{status}-{dry_run}-{allow_live}"
+                    cfg = replace(self.cfg, dry_run=dry_run, allow_live=allow_live,
+                                  shared_lock_dir=str(folder / "locks"))
+                    store = Store(folder / "output")
+                    log = ShadowLog(folder / "events", DAY)
+                    feed = StubGateFeed(self.sample, cross=cross)
+                    run = watch.run_once(cfg, feed, store, log, day=DAY, drop_forming=False)
+                    shadow = dry_run and not allow_live
+                    self.assertEqual(run.summary["circuit"]["entries"], int(shadow))
+                    minutes = [event for event in run.events if event["type"] == "minute"]
+                    self.assertTrue(minutes)
+                    self.assertTrue(all(("D1" in event["codes"]) == (not shadow)
+                                        for event in minutes))
+                    self.assertTrue(all(event["cross_check"] == status for event in minutes))
+                    record = store.read_summary(DAY)["gates"]["468530"]
+                    self.assertEqual(record["cross_check"], status)
+                    if cross:
+                        self.assertEqual(record["prev_close_alt_date"], stale["date"])
+                        self.assertEqual(record["prev_close_alt"], stale["close"])
+
+    def test_stale_or_missing_kis_close_blocks_even_in_shadow(self):
+        last = max(row["date"] for row in self.sample.daily if row["date"] < DAY)
+        close = next(row["close"] for row in self.sample.daily if row["date"] == last)
+        for status in ("PRIMARY_STALE", "PRIMARY_MISSING"):
+            with self.subTest(status=status):
+                rows = [] if status == "PRIMARY_MISSING" else [
+                    {**row, "close": close} for row in self.sample.daily if row["date"] < last]
+                feed = StubGateFeed(self.sample, cross=[{"date": last, "close": close}])
+                feed.daily_rows = lambda _symbol, rows=rows: rows
+                folder = self.tmp / status
+                run = watch.run_once(replace(self.cfg, shared_lock_dir=str(folder / "locks")),
+                                     feed, Store(folder / "out"), ShadowLog(folder / "events", DAY),
+                                     day=DAY, drop_forming=False)
+                minutes = [event for event in run.events if event["type"] == "minute"]
+                self.assertTrue(minutes)
+                self.assertTrue(all(event["cross_check"] == status and "D1" in event["codes"]
+                                    for event in minutes))
+                self.assertEqual(run.summary["circuit"]["entries"], 0)
+
+    def test_unverified_close_is_not_counted_as_normal_sample(self):
+        for cross, bucket in (([], "unverified"),
+                              (self.sample.daily, "normal")):
+            with self.subTest(bucket=bucket):
+                folder = self.tmp / bucket
+                feed = StubGateFeed(self.sample, market=index_rows(), cross=cross)
+                store = Store(folder / "out")
+                run = watch.run_once(replace(self.cfg, shared_lock_dir=str(folder / "locks")),
+                                     feed, store, ShadowLog(folder / "events", DAY),
+                                     day=DAY, drop_forming=False)
+                entry = [event for event in run.events if event["type"] == "entry"][0]
+                self.assertEqual(entry["sample_bucket"], bucket)
+                self.assertEqual(store.read_summary(DAY)["gates"]["468530"]["sample_bucket"], bucket)
+
+    def test_summary_records_cross_check_without_any_bars(self):
+        feed = StubGateFeed(self.sample)
+        feed.minute_bars = lambda _symbol: []
+        run = watch.run_once(self.cfg, feed, self.store, self.log, day=DAY, drop_forming=False)
+        self.assertEqual(run.events, [])
+        summary = self.store.read_summary(DAY)
+        self.assertEqual(summary["circuit"]["entries"], 0)
+        self.assertEqual(summary["gates"]["468530"]["cross_check"], "SKIPPED_MISSING")
 
 
 class NaverIndexFileTest(TempCase):
@@ -239,9 +312,14 @@ class NaverFeedTest(TempCase):
         feed = watch.NaverShadowFeed(symbols=("468530",), opener=self._opener())
         store = Store(self.cfg.state_path).ensure()
         log = ShadowLog(self.cfg.log_path, "2026-12-01")
-        run = watch.run_once(self.cfg, feed, store, log, day="2026-12-01", drop_forming=False)
+        cfg = replace(self.cfg, dry_run=False, allow_live=True)
+        run = watch.run_once(cfg, feed, store, log, day="2026-12-01", drop_forming=False)
         self.assertEqual(run.summary["feed"], "shadow(naver)")
         self.assertEqual(run.processed["468530"], 901)
+        self.assertTrue(run.events)
+        for event in run.events:
+            self.assertEqual(event["cross_check"], "NOT_APPLICABLE")
+            self.assertNotIn("D1", event["codes"])
 
 
 class AtomicWriteTest(TempCase):

@@ -105,7 +105,7 @@ class NaverShadowFeed:
 class KisShadowFeed:
     """KIS REST 피드 — 현재가·1분봉·일봉을 조회만 한다(주문 메서드 없음).
 
-    전일 종가는 **KIS 실값**을 쓰고(레드팀 지적 3번), 네이버 일봉을 부 소스로 대조한다.
+    전일 종가는 **KIS 실값**을 쓰고(레드팀 지적 3번), 네이버 15:30 정규장 종가를 부 소스로 대조한다.
     지수 일봉은 시장 필터(코스닥 60일선) 계산에 쓴다.
     """
 
@@ -113,7 +113,7 @@ class KisShadowFeed:
     feed: RestFeed
     name: str = "kis(rest)"
     daily_source: str = "kis"
-    cross_source: str = "naver"
+    cross_source: str = "naver_regular_close"
     cross_enabled: bool = True
     _index_rows: list[dict] = field(default_factory=list)
     _index_loaded: bool = False
@@ -170,15 +170,13 @@ class KisShadowFeed:
         return self.feed.daily_bars(symbol, start, end)
 
     def cross_daily(self, symbol: str) -> list[dict]:
-        """부 소스(네이버) 일봉 — 대조용. 실패하면 빈 목록(대조 생략, 단일 소스로 기록)."""
+        """대조용 네이버 15:30 정규장 종가. 조회 실패 시 빈 목록."""
         if not self.cross_enabled:
             return []
-        from .feed_naver import fetch_daily
+        from .feed_naver import fetch_regular_closes
         from .errors import QuoteFailed
-        today = now_kst().date()
-        start = today.replace(year=today.year - 1).strftime("%Y%m%d")
         try:
-            return fetch_daily(symbol, start=start, end=today.strftime("%Y%m%d"))
+            return fetch_regular_closes(symbol)
         except QuoteFailed:
             return []
 
@@ -224,7 +222,10 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
         stats = daily_stats(rows, day)
         bars = feed.minute_bars(symbol)
         quote = feed.quote(symbol)
-        cross = getattr(feed, "cross_daily", lambda _symbol: [])(symbol)
+        cross = (
+            None if primary_source == "naver"
+            else getattr(feed, "cross_daily", lambda _symbol: None)(symbol)
+        )
         check = resolve_prev_close(rows, cross, day,
                                    tolerance_pct=cfg.gates.prev_close_tolerance_pct,
                                    primary_source=primary_source or "kis",
@@ -251,7 +252,8 @@ def _contexts(cfg: Config, feed: ShadowFeed, day: str) -> dict[str, DayContext]:
             gates=symbol_gates, prev_close_source=check.source or primary_source,
             prev_close_alt=check.secondary_close,
             prev_close_agreement=check.agreement,
-            prev_close_conflict=check.conflict)
+            prev_close_conflict=check.conflict, cross_check=check.cross_check,
+            prev_close_alt_date=check.secondary_date)
     return contexts
 
 

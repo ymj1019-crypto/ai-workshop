@@ -19,7 +19,7 @@
 |---|---|---|---|
 | 1 | KIS 일봉 키 불일치 → 전일 종가 0 → **항상 차단** | `parse_daily_rows` 가 네이버 파서와 **같은 키**(`date/open/high/low/close/volume`, 날짜 `YYYY-MM-DD`)를 낸다 | `feed_rest.py` / `tests/test_feed.py::KisDailyKeyAlignmentTest` |
 | 2 | F1(+10%)이 **기록만 되고 집행 안 됨** → 고점 이탈 후 재진입 | 매 봉 +10% 를 감시해 `state/bans-{day}.json` 에 영구 기록, 진입 게이트가 그 기록을 읽어 차단(재시작해도 유지) | `engine.py`(`_watch_f1`·`_apply_day_blocks`) / `state.py` / `tests/test_engine.py::F1PermanentBanTest` |
-| 3 | 전일 종가 소스 미확정(네이버 68,900 vs 실제 67,500) | 전일 종가는 **KIS 실값**을 쓰고 네이버 일봉과 대조. 허용 오차(기본 0.3%) 밖이면 **낮은 값 채택 + 그날 그 종목 진입 차단**(`D1`). 12/14 리허설은 **무효 표본**으로 표시 | `gates.py::resolve_prev_close` / `watch.py::_contexts` / `tests/test_gates.py::PrevCloseSourceTest` |
+| 3 | 전일 종가 소스 미확정(네이버 68,900 vs 실제 67,500) | 전일 종가는 **KIS 실값**을 쓰고 네이버 15:30 정규장 종가와 대조. 허용 오차(기본 0.3%) 밖이면 **낮은 값 채택 + 그날 그 종목 진입 차단**(`D1`). 12/14 리허설은 **무효 표본**으로 표시 | `gates.py::resolve_prev_close` / `watch.py::_contexts` / `tests/test_gates.py::PrevCloseSourceTest` |
 | 4 | 시장 필터·AET 블랙아웃 상태가 기록·집계에 없음 | 모든 사건에 `market_filter`·`market_ma60`·`blackout`·`sample_bucket` 필드를 붙이고, 요약·리허설 집계를 **정상/필터·블랙아웃/미검증**으로 분리 | `gates.py` / `engine.py::_tags` / `shadow.py::summarize` / `replay.py::totals` / `tests/test_watch.py`·`test_replay.py` |
 
 > **진입을 막는 것은 2·3번뿐입니다.** 설계 §1.2 가 시장 필터를 이 트랙의 **필수 조건으로 두지
@@ -338,7 +338,7 @@ C1~C9·F1~F7 각 조건의 통과/차단, E1~E7 우선순위(E1 > E4 같은 봉)
 | VI | 실시간 체결 컬럼에 VI 발동 코드가 없습니다. 현재는 현재가 조회의 `vi_cls_code`·`trht_yn` 만 씁니다(F5 대체 판정 4종 중 2종). |
 | 과거 1분봉 | KIS 는 당일 30건·전일 미제공 → **과거 백테스트 불가**. 8거래일 표본은 성과 평가가 아닙니다(설계 §4.1). |
 | 비용 상수 | 거래세 0.20%(2026-01-01 시행 증권거래세법 시행령 대통령령 제36001호 — 코스피 0.05%+농어촌특별세 0.15%, 코스닥 0.20%). 위탁 0.015% 는 저장소 기존 보고서 상수로 계좌 수수료 재확인 필요. |
-| 전일 종가 소스 | **v0.2 에서 KIS 실값으로 확정**했습니다(`watch --source kis` 는 KIS 일봉, 네이버는 대조용). 단 리허설(네이버 단일 소스)은 `single_source` 로 남고, 12/14 처럼 두 소스가 갈린 표본은 `D1` 차단·무효 표본으로 처리됩니다. KIS 일봉이 아직 실호출로 확인되지 않았습니다. |
+| 전일 종가 소스 | `watch --source kis` 는 KIS 일봉과 네이버 15:30 분봉 종가(`naver_regular_close`)를 대조합니다. 대조값이 없거나 더 오래되면 `single_source` 와 함께 사건·종목별 요약에 `SKIPPED_MISSING` 또는 `SKIPPED_STALE` 을 기록합니다(오래된 값의 날짜·종가 포함). 섀도는 관측을 계속하며, `DRY_RUN=false` 또는 `ALLOW_LIVE=true` 인 엔진 설정은 대조 생략을 `D1` 로 차단합니다. 대조하지 못한 표본은 `normal` 이 아니라 `unverified` 로 셉니다. KIS 종가가 없거나 네이버보다 오래되면 섀도에서도 `D1` 입니다. 허용 오차(기본 0.3%)를 넘으면 항상 `D1` 입니다. 새 표본의 `daily` 는 같은 날짜의 15:30 봉이 있을 때만 `close` 를 교체합니다. `siseJson` 종가에는 넥스트레이드 시간외 거래가 반영될 수 있습니다. |
 | 지수 일봉 필드 | `FHKUP03500100` 의 지수 필드명(`bstp_nmix_prpr`)은 **2026-12-24 실호출로 확인**됐습니다. 1회 최대 50건이라 `RestFeed.index_daily` 가 날짜 범위를 과거로 밀며 반복 조회합니다(기본 100거래일·최대 4회). |
 | 시장 필터 해석 | 필터는 **진입 필수 조건이 아닙니다**(설계 §1.2). 태그·집계 분리용이므로 필터 OFF 인 날에도 규칙이 서면 진입합니다. 실전에서 막을지는 승격 단계에서 사람이 정합니다. |
 | S3 기준 | 일일 손실 한도를 **80만 원(합산 상한)의 2%** 로 계산합니다. 슬리브 총액을 다르게 볼 여지가 있습니다. |

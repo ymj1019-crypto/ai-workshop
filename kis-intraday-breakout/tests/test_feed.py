@@ -6,9 +6,13 @@ import unittest
 import urllib.parse
 from datetime import date, timedelta
 
+from unittest.mock import patch
+
 from _support import TempCase
 
 from intraday import feed_naver, feed_rest
+from intraday.gates import resolve_prev_close
+from intraday.watch import KisShadowFeed
 from intraday.errors import LiveBlocked, QuoteFailed
 
 
@@ -426,6 +430,72 @@ class NaverParseTest(unittest.TestCase):
         revived = feed_naver.SymbolSample.from_dict(sample.to_dict())
         self.assertEqual([b.hhmm for b in revived.bars("2026-12-14")],
                          [b.hhmm for b in sample.bars("2026-12-14")])
+
+
+
+class NaverRegularCloseTest(unittest.TestCase):
+    """12/23 섀도에서 쓰인 12/22 정규장 종가와 네이버 일봉의 실측값."""
+
+    def test_observed_after_hours_mismatches_but_regular_close_agrees(self):
+        shadow = KisShadowFeed(cfg=None, feed=None)
+        for symbol, regular, after_hours in (("468530", 93_200, 92_600),
+                                             ("445680", 57_800, 58_300)):
+            with self.subTest(symbol=symbol):
+                primary = [{"date": "2026-12-22", "close": regular}]
+                daily_text = f'[["20261222", 90000, 95000, 55000, {after_hours}, 100]]'
+                old = resolve_prev_close(primary, feed_naver.parse_daily_payload(daily_text),
+                                         "2026-12-23")
+                self.assertEqual(old.agreement, "mismatch")
+                self.assertGreater(old.diff_pct, 0.3)
+
+                minutes = (f'<item data="202612221530|null|null|null|{regular}|100" />'
+                           f'<item data="202612221959|null|null|null|{after_hours}|200" />')
+                with patch.object(feed_naver.urllib.request, "urlopen", FakeOpener(minutes.encode())):
+                    cross = shadow.cross_daily(symbol)
+                check = resolve_prev_close(primary, cross, "2026-12-23",
+                                           secondary_source=shadow.cross_source)
+                self.assertEqual(check.agreement, "ok")
+                self.assertEqual(check.prev_close, regular)
+                self.assertEqual(check.secondary_source, "naver_regular_close")
+
+    def test_closing_rows_only_include_dates_with_a_1530_bar(self):
+        minutes = (MINUTE_XML +
+                   '<item data="202612151529|null|null|null|78000|100" />'
+                   '<item data="202612151531|null|null|null|77900|101" />')
+        days = feed_naver.parse_minute_payload(minutes, "468530")
+        expected = [{"date": "2026-12-14", "close": 77_100}]
+        self.assertEqual(feed_naver.regular_close_rows(days), expected)
+        opener = FakeOpener(minutes.encode())
+        self.assertEqual(feed_naver.fetch_regular_closes("468530", opener=opener), expected)
+        self.assertEqual(len(opener.requests), 1)
+        self.assertIn("timeframe=minute", opener.requests[0].full_url)
+
+    def test_sample_changes_only_close_on_matching_dates(self):
+        daily = (DAILY_TEXT +
+                 '["20261214", 72000, 79000, 71000, 77000, 258000],'
+                 '["20261215", 77500, 79000, 76000, 77900, 200000]')
+        minutes = MINUTE_XML + '<item data="202612151529|null|null|null|78000|100" />'
+        sample = feed_naver.build_sample("468530", minutes, daily, fetched_at="now")
+        expected = feed_naver.parse_daily_payload(daily)
+        expected[2]["close"] = 77_100
+        self.assertEqual(sample.daily, expected)
+
+    def test_fetch_failure_raises_and_shadow_uses_single_source(self):
+        with patch.object(feed_naver.urllib.request, "urlopen", side_effect=TimeoutError) as opener:
+            shadow = KisShadowFeed(cfg=None, feed=None)
+            cross = shadow.cross_daily("468530")
+            self.assertEqual(cross, [])
+            self.assertEqual(resolve_prev_close([{"date": "2026-12-22", "close": 93_200}],
+                                                cross, "2026-12-23").agreement, "single_source")
+            with self.assertRaises(QuoteFailed):
+                feed_naver.fetch_regular_closes("468530", opener=opener)
+
+    def test_fetch_distinguishes_missing_1530_from_an_invalid_payload(self):
+        minutes = b'<item data="202612151529|null|null|null|78000|100" />'
+        self.assertEqual(feed_naver.fetch_regular_closes("468530", opener=FakeOpener(minutes)),
+                         [])
+        with self.assertRaises(QuoteFailed):
+            feed_naver.fetch_regular_closes("468530", opener=FakeOpener(b"<empty/>"))
 
 
 class DailyStatsTest(unittest.TestCase):

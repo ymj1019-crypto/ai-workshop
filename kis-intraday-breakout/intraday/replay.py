@@ -272,7 +272,7 @@ def _run_day(cfg: Config, samples: dict[str, SymbolSample], date: str, store: St
             ma5=stats.ma5, day_open=day_open, gates=symbol_gates,
             prev_close_source=check.source or _source_tag(sample),
             prev_close_alt=check.secondary_close, prev_close_agreement=check.agreement,
-            prev_close_conflict=check.conflict)
+            prev_close_conflict=check.conflict, cross_check=check.cross_check)
         day.context[symbol] = {"stats": stats.to_dict(), "day_open": day_open,
                                "bars": len(bars), "prev_close_check": check.to_dict()}
         streams.extend((bar.hhmm, symbol, bar) for bar in bars)
