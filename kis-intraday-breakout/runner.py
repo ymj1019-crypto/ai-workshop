@@ -240,6 +240,7 @@ def cmd_watch(cfg: Config, args) -> int:
         print(f"[감시] {day} · 소스 {feed.name} · 주기 {args.interval}s · {'단발' if args.once else '반복'}")
 
         while True:
+            cycle_started = now_kst()
             if isinstance(feed, watch.NaverShadowFeed):
                 feed.refresh()
             if hasattr(feed, "begin_cycle"):
@@ -249,7 +250,8 @@ def cmd_watch(cfg: Config, args) -> int:
             print(watch.describe(run))
             if args.once:
                 break
-            if not args.force and not clock.in_session():
+            # If this cycle crossed the close, let the next one fetch the completed close bar.
+            if not args.force and not clock.in_session() and not clock.in_session(cycle_started):
                 print("[종료] 장 시간(09:00~15:30 KST)이 아닙니다. --force 로 무시할 수 있습니다.")
                 break
             time.sleep(max(5, int(args.interval)))

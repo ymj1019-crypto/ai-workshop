@@ -5,7 +5,10 @@ import json
 import unittest
 from dataclasses import replace
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import patch
+
+import runner
 
 from _support import TempCase
 from test_feed import KIS_LIVE
@@ -15,6 +18,7 @@ from intraday import feed_naver, simulator, watch
 from intraday.bars1m import Bar
 from intraday.clock import KST
 from intraday.errors import QuoteFailed
+from intraday.exit_rules import Position
 from intraday.feed_rest import Quote, parse_quote
 from intraday.shadow import ShadowLog, summarize
 from intraday.state import Store, atomic_write_json
@@ -407,11 +411,21 @@ class WatchLoopTest(TempCase):
     def test_invalid_pending_is_discarded(self):
         samples = [simulator.make_sample("win")]
         count = self._signal_count(samples)
-        for case in ("stale", "corrupt", "other-day", "bad-qty", "bad-budget"):
+        cases = {
+            "stale": "PROGRESS_MISMATCH", "wrong-symbol": "SYMBOL_MISMATCH",
+            "outside-contexts": "NO_CONTEXT", "held": "ALREADY_HELD",
+            "held-prior-day": "ALREADY_HELD", "bad-qty": "INVALID_PENDING",
+            "bad-budget": "INVALID_PENDING", "bad-decision": "INVALID_PENDING",
+            "bad-entry": "INVALID_PENDING", "corrupt": None, "other-day": None,
+        }
+        for case, reason in cases.items():
             with self.subTest(case=case):
                 folder = self.tmp / case
                 _, store, _ = self._cycle(folder, samples, DAY, count)
                 path = store.dir / f"loop-{DAY}.json"
+                symbol = samples[0].symbol
+                hhmm = samples[0].bars(DAY)[count - 1].hhmm
+                bars = count + int(reason is not None)
                 if case == "corrupt":
                     path.write_text("{", encoding="utf-8")
                 elif case == "other-day":
@@ -420,15 +434,113 @@ class WatchLoopTest(TempCase):
                     saved = json.loads(path.read_text(encoding="utf-8"))
                     pending = saved["pending"][samples[0].symbol]
                     if case == "stale":
-                        pending["decision"]["hhmm"] -= 1
+                        hhmm -= 1
+                        pending["decision"]["hhmm"] = hhmm
+                    elif case == "wrong-symbol":
+                        pending["decision"]["symbol"] = pending["budget"]["symbol"] = "445680"
+                    elif case == "outside-contexts":
+                        saved["pending"]["445680"] = saved["pending"].pop(symbol)
+                        symbol = "445680"
+                    elif case in ("held", "held-prior-day"):
+                        entry_date = DAY if case == "held" else "2026-11-30"
+                        store.save_position(Position(symbol, entry_date, 1, 70_000, hhmm))
+                        bars = count
+                    elif case == "bad-decision":
+                        pending["decision"] = []
+                        hhmm = None
+                    elif case == "bad-entry":
+                        saved["pending"][symbol] = None
+                        hhmm = None
                     elif case == "bad-qty":
                         pending["qty"] = "10"
                     else:
                         pending["budget"]["budget_krw"] = []
                     atomic_write_json(path, saved)
-                run, store, _ = self._cycle(folder, samples, DAY, count + 1)
+                run, store, _ = self._cycle(folder, samples, DAY, bars)
                 self.assertEqual(run.summary["circuit"]["entries"], 0)
                 self.assertEqual(store.read_orders(DAY), [])
+
+                dropped = [event for event in run.events if event["type"] == "pending_dropped"]
+                self.assertEqual(len(dropped), int(reason is not None))
+                if reason is not None:
+                    event = dropped[0]
+                    self.assertEqual((event["date"], event["symbol"], event["hhmm"], event["reason"]),
+                                     (DAY, symbol, hhmm, reason))
+                pending, _ = store.load_loop(DAY)
+                if bars > count:
+                    self.assertEqual(set(pending), {samples[0].symbol})
+                    replacement = pending[samples[0].symbol]["decision"]
+                    self.assertEqual(replacement["hhmm"], samples[0].bars(DAY)[count].hhmm)
+                else:
+                    self.assertEqual(pending, {})
+                again, store, _ = self._cycle(folder, samples, DAY, bars)
+                self.assertEqual(again.events, [])
+                self.assertEqual(store.load_loop(DAY)[0], pending)
+                log = ShadowLog(folder / "events", DAY)
+                self.assertEqual([event for event in log.read() if event["type"] == "pending_dropped"],
+                                 dropped)
+
+    @patch("intraday.watch.now_kst")
+    def test_close_drops_pending_once_when_one_symbol_lacks_close_bar(self, now):
+        samples = [simulator.make_sample("win"), simulator.make_sample("win", symbol="445680")]
+        symbol, other = (sample.symbol for sample in samples)
+        now.return_value = datetime(2026, 12, 1, 10, tzinfo=KST)
+        count = self._signal_count(samples[:1])
+        folder = self.tmp / "missing-close"
+        _, store, feed = self._cycle(folder, samples, DAY, count)
+        pending, trades = store.load_loop(DAY)
+        pending = {symbol: pending[symbol]}
+        store.save_loop(DAY, pending, trades)
+        universe = replace(self.cfg.universe, static_symbols=[symbol, other])
+        cfg = replace(self.cfg, universe=universe, shared_lock_dir=str(folder / "locks"))
+        log = ShadowLog(folder / "events", DAY)
+        partial_bars = feed.minute_bars
+        feed.minute_bars = lambda ticker: (
+            partial_bars(ticker) if ticker == symbol else [samples[1].bars(DAY)[-1]])
+
+        now.return_value = datetime(2026, 12, 1, 15, 30, 59, tzinfo=KST)
+        before = watch.run_once(cfg, feed, store, log, day=DAY)
+        self.assertEqual(before.events, [])
+        self.assertEqual(store.load_loop(DAY)[0], pending)
+
+        now.return_value = datetime(2026, 12, 1, 15, 31, tzinfo=KST)
+        closed = watch.run_once(cfg, feed, store, log, day=DAY)
+        self.assertEqual(closed.processed, {other: 1530})
+        dropped = [event for event in closed.events if event["type"] == "pending_dropped"]
+        self.assertEqual(len(dropped), 1)
+        event = dropped[0]
+        self.assertEqual((event["date"], event["symbol"], event["hhmm"], event["reason"]),
+                         (DAY, symbol, pending[symbol]["decision"]["hhmm"], "SESSION_CLOSED"))
+        self.assertIn("sample_bucket", event)
+        self.assertEqual(store.load_loop(DAY)[0], {})
+        self.assertEqual(store.read_orders(DAY), [])
+        self.assertEqual(watch.run_once(cfg, feed, store, log, day=DAY).events, [])
+        self.assertEqual([event for event in log.read() if event["type"] == "pending_dropped"],
+                         dropped)
+
+    def test_runner_runs_a_close_cycle_if_previous_cycle_crosses_close(self):
+        moments = [datetime(2026, 12, 1, 15, 30, 59, tzinfo=KST),
+                   datetime(2026, 12, 1, 15, 31, tzinfo=KST)]
+        cycle_times = []
+
+        def run_cycle(*args, **kwargs):
+            cycle_times.append(moments[0])
+            if len(moments) > 1:
+                moments.pop(0)
+            return watch.ShadowRun(DAY)
+
+        args = SimpleNamespace(date=DAY, source="shadow", interval=60, once=False,
+                               force=False, spread_ticks=1)
+        expected = moments[:]
+        with (patch("runner.now_kst", side_effect=lambda: moments[0]),
+              patch("intraday.clock.now_kst", side_effect=lambda: moments[0]),
+              patch.object(watch.NaverShadowFeed, "refresh"),
+              patch.object(watch, "run_once", side_effect=run_cycle),
+              patch("runner.time.sleep") as sleep,
+              patch("builtins.print")):
+            self.assertEqual(runner.cmd_watch(self.cfg, args), 0)
+        self.assertEqual(cycle_times, expected)
+        sleep.assert_called_once_with(60)
 
     def test_quote_failure_after_other_symbol_fill_can_resume(self):
         samples = [simulator.make_sample("win", symbol="445680"),
