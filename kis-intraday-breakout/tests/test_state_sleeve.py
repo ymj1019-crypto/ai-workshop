@@ -60,6 +60,22 @@ class StoreTest(TempCase):
         self.assertEqual(self.store.symbol_totals(DAY, "468530").amount_krw, 100_000)
         self.assertEqual(self.store.daily_totals(DAY).count, 2)
 
+    def test_journal_treats_missing_or_empty_side_as_buy(self):
+        self.store.record_order(DAY, {"symbol": "468530", "state": "sent", "amount_krw": 100_000})
+        self.store.record_order(DAY, {"symbol": "445680", "state": "sent", "side": "",
+                                      "amount_krw": 50_000})
+        self.assertEqual(self.store.daily_totals(DAY).amount_krw, 150_000)
+
+    def test_journal_only_clear_sell_is_excluded(self):
+        for side in (" SELL ", "Sell", "sell"):
+            self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                          "amount_krw": 100_000})
+        self.assertEqual(self.store.daily_totals(DAY).amount_krw, 0)
+        for side in ("BUY", " buy ", "매수", None):
+            self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                          "amount_krw": 100_000})
+        self.assertEqual(self.store.daily_totals(DAY).amount_krw, 400_000)
+
     def test_journal_missing_day(self):
         self.assertEqual(self.store.read_orders("2026-01-01"), [])
 
@@ -206,6 +222,89 @@ class ExposureTest(TempCase):
         budget = compute_budget(self.cfg, "468530", DAY, self.store)
         self.assertAlmostEqual(budget.own_symbol_krw, 300_000)
         self.assertAlmostEqual(budget.budget_krw, 100_000)
+
+    def test_sale_does_not_consume_daily_buy_budget(self):
+        self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": "buy",
+                                      "amount_krw": 400_000, "label": "entry"})
+        self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": "sell",
+                                      "amount_krw": 400_000, "label": "exit"})
+
+        totals = self.store.daily_totals(DAY)
+        self.assertEqual(totals.amount_krw, 400_000)
+        self.assertEqual(totals.count, 2)
+        self.assertEqual(totals.labels, ["entry", "exit"])
+        budget = compute_budget(self.cfg, "445680", DAY, self.store)
+        self.assertFalse(budget.blocked)
+        self.assertEqual(budget.total_left, 400_000)
+        self.assertEqual(budget.budget_krw, 400_000)
+
+    def test_symbol_cap_uses_daily_buy_total(self):
+        def record(side, amount):
+            self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                          "amount_krw": amount})
+
+        record("buy", 150_000)
+        record("sell", 160_000)
+        self.assertEqual(self.store.symbol_totals(DAY, "468530").amount_krw, 150_000)
+        self.assertEqual(compute_budget(self.cfg, "468530", DAY, self.store).budget_krw, 250_000)
+        # 종목 한도를 다 쓰면 전량 청산해도 그날 같은 종목은 다시 살 수 없다
+        record("buy", 250_000)
+        record("sell", 260_000)
+        budget = compute_budget(self.cfg, "468530", DAY, self.store)
+        self.assertEqual(budget.per_symbol_left, 0)
+        self.assertEqual(budget.budget_krw, 0)
+
+    def test_reentry_closed_from_ninety_percent_of_symbol_cap(self):
+        for bought, closed in ((359_999, False), (360_000, True), (372_400, True)):
+            with self.subTest(bought=bought):
+                store = Store(self.tmp / f"own-{bought}").ensure()
+                for side in ("buy", "sell"):
+                    store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                             "amount_krw": bought})
+                budget = compute_budget(self.cfg, "468530", DAY, store)
+                self.assertEqual(budget.blocked, closed)
+                self.assertEqual(budget.blocked_reason, "symbol_reentry_closed" if closed else "")
+                self.assertEqual(budget.budget_krw, 0 if closed else 400_000 - bought)
+                # 다른 종목은 합산 잔여 안에서 그대로 살 수 있다
+                other = compute_budget(self.cfg, "445680", DAY, store)
+                self.assertFalse(other.blocked)
+                self.assertEqual(other.budget_krw, 400_000)
+
+    def test_sale_does_not_restore_exhausted_daily_buy_budget(self):
+        for symbol in ("468530", "445680"):
+            self.store.record_order(DAY, {"symbol": symbol, "state": "filled", "side": "buy",
+                                          "amount_krw": 400_000})
+        self.store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": "sell",
+                                      "amount_krw": 400_000})
+
+        self.assertEqual(self.store.daily_totals(DAY).amount_krw, 800_000)
+        budget = compute_budget(self.cfg, "034020", DAY, self.store)
+        self.assertFalse(budget.blocked)
+        self.assertEqual(budget.per_symbol_left, 400_000)
+        self.assertEqual(budget.total_left, 0)
+        self.assertEqual(budget.budget_krw, 0)
+
+    def test_invalid_own_amount_blocks_new_entry(self):
+        for index, (side, amount) in enumerate((
+                ("buy", -400_000), ("sell", -400_000), ("buy", float("nan")),
+                ("buy", float("inf")), ("buy", "abc"))):
+            with self.subTest(side=side, amount=amount):
+                store = Store(self.tmp / f"own-{index}").ensure()
+                store.record_order(DAY, {"symbol": "468530", "state": "filled", "side": side,
+                                         "amount_krw": amount})
+                with self.assertRaises(ValueError):
+                    store.daily_totals(DAY)
+                budget = compute_budget(self.cfg, "468530", DAY, store)
+                self.assertTrue(budget.blocked)
+                self.assertEqual(budget.blocked_reason, "own_journal_invalid")
+                self.assertEqual(budget.budget_krw, 0)
+
+    def test_swing_journal_side_is_normalized(self):
+        rows = [{"symbol": "468530", "state": "filled", "side": side, "amount_krw": 100_000}
+                for side in ("BUY", " buy ", "SELL")]
+        (self.swing / f"orders-{DAY}.jsonl").write_text(
+            "\n".join(json.dumps(row) for row in rows), encoding="utf-8")
+        self.assertEqual(read_swing_exposure(self.swing, ("468530",), DAY).total, 200_000)
 
     def test_corrupt_position_is_warning(self):
         (self.swing / "position-468530.json").write_text("{bad json", encoding="utf-8")

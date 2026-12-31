@@ -235,6 +235,8 @@ python3 kis-intraday-breakout/runner.py --config kis-intraday-breakout/config.do
 2. **노출은 읽기 전용** — `state/position-*.json`(qty×avg_price)과 `orders-{day}.jsonl`
    (`side=buy`·`state in sent/accepted/filled`)을 **읽기만** 해 스윙 사용액을 구합니다.
 3. **예산** — `min(40만 − 같은 종목 사용액, 80만 − 합산 사용액)`.
+   자기 사용액은 **당일 매수 총액**이다(팔아도 줄지 않는다). 그날 한 종목을 한도의 90% 이상
+   샀으면 남은 금액이 있어도 그 종목은 재진입하지 않는다(`symbol_reentry_closed`).
 
 > **v0 기본값은 `shared_lock_dir: "state"`(자기 폴더)입니다.** 섀도 실행이 스윙의 실제 락을
 > 점유하면 스윙의 실주문을 막아버리기 때문입니다. 위 1번(구조적 동시 보유 차단)은 **실전

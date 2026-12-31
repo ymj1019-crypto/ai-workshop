@@ -9,11 +9,13 @@ from _support import TempCase
 
 from intraday import simulator
 from intraday.bars1m import Bar
-from intraday.engine import DayContext, Engine
+from intraday.engine import DayContext, Engine, PendingEntry, SymbolRuntime
+from intraday.entry import EntryDecision
 from intraday.exit_rules import Position
 from intraday.feed_naver import daily_stats
 from intraday.gates import build_day_gates
 from intraday.limits import CircuitBreaker
+from intraday.sleeve import compute_budget, lock_key
 from intraday.state import Store
 
 DAY_WIN = "2026-12-01"
@@ -87,6 +89,48 @@ class EntryFlowTest(TempCase):
         entry = kinds(events, "entry")[0]
         self.assertEqual(first_exit["qty"], entry["qty"] // 2)
         self.assertEqual(first_exit["kind"], "E4")
+
+
+class SimultaneousSignalCapTest(TempCase):
+    """같은 분에 여러 종목 신호가 나도 체결 직전 예산을 다시 봐 합산 캡을 지킨다."""
+
+    SYMBOLS = ("468530", "445680", "034020")
+
+    def _fill_all(self, qty=40, limit=10_000):
+        store = Store(self.cfg.state_path).ensure()
+        engine = Engine(self.cfg, store, circuit=CircuitBreaker(day=DAY_WIN), day=DAY_WIN,
+                        lock_dir=store.dir)
+        for symbol in self.SYMBOLS:       # 셋 다 체결 전이라 각자 40만 예산을 받는다
+            budget = compute_budget(self.cfg, symbol, DAY_WIN, store)
+            self.assertEqual(budget.budget_krw, 400_000)
+            decision = EntryDecision(symbol=symbol, hhmm=1000, price=float(limit), ok=True,
+                                     breakout_kind="B1", breakout_ref=float(limit),
+                                     limit_price=limit)
+            engine.pending[symbol] = PendingEntry(decision=decision, qty=qty, limit_price=limit,
+                                                  budget=budget, lock_key_used=lock_key(symbol))
+        events = []
+        for symbol in self.SYMBOLS:
+            bar = Bar(hhmm=1001, open=limit, high=limit, low=limit, close=limit, volume=1_000)
+            engine._try_fill(symbol, SymbolRuntime(), bar, events)
+        return store, engine, events
+
+    def test_third_fill_is_blocked_at_total_cap(self):
+        store, engine, events = self._fill_all()
+        self.assertEqual(store.daily_totals(DAY_WIN).amount_krw, 800_000)
+        self.assertEqual([e["symbol"] for e in kinds(events, "entry")], list(self.SYMBOLS[:2]))
+        blocked = kinds(events, "cap_blocked")
+        self.assertEqual([e["symbol"] for e in blocked], ["034020"])
+        self.assertEqual(blocked[0]["budget"]["total_left"], 0)
+        # 막힌 종목은 락·포지션·진입 횟수를 남기지 않는다
+        self.assertFalse((store.dir / f"{DAY_WIN}-send-034020.lock").exists())
+        self.assertNotIn("034020", engine.positions)
+        self.assertEqual(engine.circuit.entries, 2)
+
+    def test_all_fill_when_total_fits(self):
+        store, _, events = self._fill_all(qty=20)
+        self.assertEqual(len(kinds(events, "entry")), 3)
+        self.assertEqual(kinds(events, "cap_blocked"), [])
+        self.assertEqual(store.daily_totals(DAY_WIN).amount_krw, 600_000)
 
 
 class StopFlowTest(TempCase):

@@ -362,6 +362,15 @@ class Engine:
                            **self._tags(symbol)})
             return False
         fill_price = min(limit, reference + tick)
+        # 신호 때 받은 예산은 같은 분의 다른 종목 체결로 줄었을 수 있다 → 체결 직전에 다시 본다.
+        budget = compute_budget(self.cfg, symbol, self.day, self.store, self.exposure)
+        if entry.qty * limit > budget.budget_krw:
+            events.append({"type": "cap_blocked", "date": self.day, "hhmm": bar.hhmm,
+                           "symbol": symbol, "limit_price": entry.limit_price, "qty": entry.qty,
+                           "budget": budget.to_dict(),
+                           "reason": "체결 직전 예산 재확인에서 한도 초과 — 진입하지 않음",
+                           **self._tags(symbol)})
+            return False
         # 공유 락 점유 — 이미 있으면 그 종목은 오늘 진입 불가(동시 보유 구조적 차단)
         try:
             lock_path = acquire_shared_lock(self.lock_dir, self.day, symbol,

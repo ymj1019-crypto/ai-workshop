@@ -21,9 +21,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import SYMBOLS, Config
-from .state import SENT_STATES, Store
+from .state import SENT_STATES, Store, is_buy_side
 
 SWING_LOCK_STATE = "intraday-sent"
+
+# 그날 그 종목 매수 총액이 종목 한도의 이 비율 이상이면 남은 금액으로 재진입하지 않는다
+# (2026-12-28 사용자 결정 — 소액 재진입이 섀도 표본에 섞이는 것을 막는다).
+REENTRY_CLOSE_RATIO = 0.9
 
 
 @dataclass(frozen=True)
@@ -67,7 +71,7 @@ def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(
     """스윙 `state/` 를 **읽기만** 해 종목별·합산 노출을 구한다.
 
     * 포지션 파일: `qty × avg_price` (이월 보유 포함 — 스윙은 20일 보유한다).
-    * 당일 장부: `side=buy` 이고 `state in SENT_STATES` 인 줄의 `amount_krw`.
+    * 당일 장부: `side` 가 `sell` 이 아니고 `state in SENT_STATES` 인 줄의 `amount_krw`.
     * 종목별로 둘 중 **큰 값**을 쓴다(포지션이 아직 파일에 안 생긴 순간에도 이중 계산이 없다).
 
     누락·손상·읽기 실패·비정상 값은 `warnings` 에 남고 `ok=False` 가 된다. 이 상태를
@@ -133,8 +137,7 @@ def read_swing_exposure(state_dir: str | Path, symbols: tuple[str, ...] = tuple(
                     continue
                 if row.get("state") not in SENT_STATES:
                     continue
-                side = str(row.get("side") or "buy")
-                if side != "buy":
+                if not is_buy_side(row.get("side")):
                     continue
                 code = str(row.get("symbol") or "")
                 if not code:
@@ -185,11 +188,20 @@ def compute_budget(cfg: Config, symbol: str, day: str, own: Store,
     `strict`(기본은 `cfg.swing_exposure_strict`)가 True 이고 스윙 노출을 확정할 수 없으면
     (`swing.ok is False`) 예산을 0으로 두고 `blocked=True` 로 표시해 신규 진입을 보류한다.
     fail-open 상태에서 80만 합산 상한이 깨지는 경로를 막는 것이 목적이다.
+
+    당일 자기 매수가 종목 한도의 90%(`REENTRY_CLOSE_RATIO`) 이상이면 잔여 금액이 있어도
+    그 종목은 `blocked=True`(`symbol_reentry_closed`)로 둔다.
     """
     symbol = str(symbol)
     swing = swing or read_swing_exposure(cfg.swing_state_path, cfg.symbols, day)
-    own_symbol = own.symbol_totals(day, symbol).amount_krw
-    own_total = own.daily_totals(day).amount_krw
+    try:
+        own_total = own.daily_totals(day).amount_krw
+        own_symbol = own.symbol_totals(day, symbol).amount_krw
+    except ValueError:
+        # 자기 장부를 믿을 수 없으면 신규 진입만 막는다(예외로 멈추면 보유분 청산까지 멈춘다).
+        return Budget(symbol=symbol, swing_symbol_krw=swing.get(symbol),
+                      swing_total_krw=swing.total, blocked=True,
+                      blocked_reason="own_journal_invalid")
     use_strict = bool(getattr(cfg, "swing_exposure_strict", False)) if strict is None else bool(strict)
 
     if use_strict and not swing.ok:
@@ -202,10 +214,12 @@ def compute_budget(cfg: Config, symbol: str, day: str, own: Store,
     total_used = swing.total + own_total
     per_left = cfg.effective_per_symbol_cap - per_symbol_used
     total_left = cfg.effective_total_cap - total_used
-    return Budget(symbol=symbol, budget_krw=max(0.0, min(per_left, total_left)),
+    closed = own_symbol > 0 and own_symbol >= cfg.effective_per_symbol_cap * REENTRY_CLOSE_RATIO
+    return Budget(symbol=symbol, budget_krw=0.0 if closed else max(0.0, min(per_left, total_left)),
                   per_symbol_left=per_left, total_left=total_left,
                   swing_symbol_krw=swing.get(symbol), swing_total_krw=swing.total,
-                  own_symbol_krw=own_symbol, own_total_krw=own_total)
+                  own_symbol_krw=own_symbol, own_total_krw=own_total,
+                  blocked=closed, blocked_reason="symbol_reentry_closed" if closed else "")
 
 
 # ---------------------------------------------------------------- 공유 락
